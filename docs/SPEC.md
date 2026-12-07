@@ -297,3 +297,4 @@ Target running time: ≤15 minutes, with a timer on screen.
 - Manager HQ: modern white lighthouse on a gold-neon hex deck, cyan/violet light bands, holographic ring, 3 AI robots (crate, tablet, scanner) and server pods, in the tree area left of Assets (clear of all zones).
 - Online: lantern lit, rotating beams over the city, blinking antenna, sign "🟢 {name} อยู่ในเมือง". Offline: dim, no beams, "⚪ Manager ออฟไลน์".
 - Tap the tower or the 👑 HQ pill (city view) to zoom in; in HQ view banners hide and the mission card shows as a small pill (tap → back to city, expanded).
+- v0.14.1 (Dew): every emoji reaction rises above the sender's own position — Manager/host on stage, award recipient, or their crowd spot.

@@ -320,6 +320,14 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
   const award = [...s.fx].reverse().find(f => f.kind === 'award' && age(f) < 7000);
   const awardee = award ? s.users.find(u => u.id === award.userId) : undefined;
   const PODIUM_X = [0, -1.3, 1.3], PODIUM_H = [1.2, 0.8, 0.5];
+  // each reaction rises above the head of whoever sent it: Manager / host on stage, award recipient, or their spot in the crowd
+  const emojiPos = (id?: string) => {
+    const mi = managers.findIndex(m => m.id === id);
+    if (mi >= 0) return new Vector3(-3.6 - mi * 1.1, 0.8, PLAZA[2] - 5.2);
+    if (host && host.id === id) return new Vector3(3.6, 0.8, PLAZA[2] - 5.2);
+    if (awardee && awardee.id === id) return new Vector3(-2.2, 0.8, PLAZA[2] - 4.2);
+    return spots[attendees.findIndex(u => u.id === id)] ?? new Vector3(0, 0.1, PLAZA[2]);
+  };
   return (
     <group>
       <mesh position={[PLAZA[0], 0.02, PLAZA[2]]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[7.5, 48]} /><meshStandardMaterial color="#1e1b4b" emissive="#7c3aed" emissiveIntensity={0.15} /></mesh>
@@ -351,7 +359,7 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
       {attendees.map((u, i) => u.id === awardee?.id ? null : <Person key={u.id} s={s} u={u} me={me} color={u.role === 'observer' ? '#94a3b8' : deptById(u.deptId).color} position={[spots[i]?.x ?? 0, 0.1, spots[i]?.z ?? PLAZA[2]]} rotationY={Math.PI} scale={0.85} tag={attendees.length <= 14} />)}
       {fx.map(f => f.kind === 'fireworks'
         ? <Fireworks key={f.id} color={deptById(f.deptId).color} born={Date.parse(f.at)} />
-        : <FloatingEmoji key={f.id} emoji={f.emoji!} born={Date.parse(f.at)} position={spots[attendees.findIndex(u => u.id === f.userId)] ?? new Vector3(0, 0.1, PLAZA[2])} />)}
+        : <FloatingEmoji key={f.id} emoji={f.emoji!} born={Date.parse(f.at)} position={emojiPos(f.userId)} />)}
     </group>
   );
 }
