@@ -12,7 +12,7 @@ export function LmPicker({ user, value, onChange }: { user: User; value: string[
         {lms.map(l => (
           <button key={l.id} className={'mission ' + (value.includes(l.id) ? 'on' : '')} onClick={() => toggle(l.id)}>
             <span>{value.includes(l.id) ? '☑️' : '⬜'} <b>{l.code}</b> {l.titleTh}</span>
-            <span className="tag">ทุกวัน{l.cadenceTh ? ` (${l.cadenceTh})` : ''}{l.kind === 'quantity' ? ` · กรอกจำนวน (${l.unit})` : ' · กดครั้งเดียว'}</span>
+            <span className="tag">{l.frequency === 'daily' ? 'ทุกวัน' : l.frequency === 'weekly' ? 'ทุกสัปดาห์ (ก่อนศุกร์ 16:00)' : 'เมื่อมีเหตุการณ์'}{l.kind === 'quantity' ? ` · กรอกจำนวน (${l.unit})` : ' · กดครั้งเดียว'}</span>
           </button>
         ))}
       </div>

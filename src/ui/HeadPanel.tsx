@@ -1,19 +1,14 @@
 import { useState } from 'react';
 import { activeLms, deptById, DeptId, lmById } from '../game/catalog';
-import { GameState, lmDoneNow, LmRequest, playerLevel, streakOf, User } from '../game/economy';
-import { bkkDateKey, bkkWeekday, isoWeekKey } from '../game/time';
+import { GameState, lmDoneNow, LmRequest, playerLevel, playerLmPct, streakOf, User, weekPeriod } from '../game/economy';
+import { bkkDateKey, isoWeekKey } from '../game/time';
 import { nowIso, uid, useGame, useNow, useStore } from './hooks';
 
 const d2 = (iso: string) => { const d = new Date(Date.parse(iso) + 7 * 3600000).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`; };
 const ATT: Record<string, string> = { early: '⭐ ก่อนเวลา', on_time: '✅ ตรงเวลา', late: '⏰ สาย', shift: '🏭 เข้ากะ', absent: '❌ ขาด' };
 
-/** Week-to-date LM % for one member (every LM is daily: workdays so far × LMs taken). */
-export function memberWeek(s: GameState, u: User, now: Date) {
-  const wd = bkkWeekday(now); const days = wd === 0 || wd === 6 ? 5 : wd; const week = isoWeekKey(now);
-  const exp = u.activeLmIds.length * days;
-  const done = u.activeLmIds.reduce((n, id) => n + Math.min(days, new Set(s.logs.filter(l => l.userId === u.id && l.lmId === id && isoWeekKey(new Date(l.at)) === week).map(l => l.dateKey)).size), 0);
-  return { done, exp, pct: exp ? Math.round((done / exp) * 100) : 0 };
-}
+/** Week-to-date LM % for one member — same rule as the team ranking (daily every workday, weekly once by Friday). */
+export const memberWeek = (s: GameState, u: User, now: Date) => playerLmPct(s, u, now, weekPeriod(isoWeekKey(now)));
 export const todayDone = (s: GameState, u: User, now: Date) => u.activeLmIds.filter(id => lmDoneNow(s, u.id, id, now)).length;
 const lastMeeting = (s: GameState, now: Date) => Object.keys(s.attendance).filter(k => k <= bkkDateKey(now)).sort().pop();
 
@@ -32,13 +27,13 @@ export function HeadPanel({ user, dept: deptId, onClose, toast }: { user: User; 
   const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
   const lms = activeLms(deptId); const lm = lastMeeting(s, now);
   const reqs = (s.lmRequests ?? []).filter(r => r.deptId === deptId).sort((a, b) => b.at.localeCompare(a.at));
-  const [form, setForm] = useState<null | { op: LmRequest['op']; lmId?: string; titleTh: string; kind: 'check' | 'quantity'; unit: string; reason: string }>(null);
+  const [form, setForm] = useState<null | { op: LmRequest['op']; lmId?: string; titleTh: string; kind: 'check' | 'quantity'; unit: string; frequency: 'daily' | 'weekly'; reason: string }>(null);
   const canAssign = isHead || user.role === 'manager'; const [edit, setEdit] = useState<{ id: string; lms: string[] } | null>(null);
   const saveAssign = () => { if (!edit) return; const e = store.dispatch({ type: 'assignLms', by: user.id, userId: edit.id, lmIds: edit.lms, at: nowIso() }); if (e) return toast(e); toast('กำหนด LM ให้สมาชิกแล้ว ✅', true); setEdit(null); };
   const allDone = members.filter(m => m.activeLmIds.length && todayDone(s, m, now) === m.activeLmIds.length).length;
   const send = () => {
     if (!form) return;
-    const e = store.dispatch({ type: 'requestLm', req: { id: uid(), deptId, by: user.id, at: nowIso(), op: form.op, lmId: form.lmId, titleTh: form.titleTh, kind: form.kind, unit: form.kind === 'quantity' ? form.unit : undefined, reason: form.reason } });
+    const e = store.dispatch({ type: 'requestLm', req: { id: uid(), deptId, by: user.id, at: nowIso(), op: form.op, lmId: form.lmId, titleTh: form.titleTh, kind: form.kind, unit: form.kind === 'quantity' ? form.unit : undefined, frequency: form.frequency, reason: form.reason } });
     if (e) return toast(e); toast('ส่งคำขอให้ Manager อนุมัติแล้ว 📨', true); setForm(null);
   };
   return (
@@ -66,25 +61,26 @@ export function HeadPanel({ user, dept: deptId, onClose, toast }: { user: User; 
         <b>🎯 กำหนด LM ของ {m.gameName}</b>
         <small className="muted">พนักงานเลือกไว้: {m.activeLmIds.map(id => lmById(id)?.code).join(', ') || '—'}{m.lmSetBy ? ` · กำหนดล่าสุดโดย ${s.users.find(u => u.id === m.lmSetBy)?.gameName} ${d2(m.lmSetAt!)}` : ''}</small>
         <div className="assign-chips">{lms.map(l => { const on = edit.lms.includes(l.id); return <button key={l.id} className={on ? 'on' : ''} onClick={() => setEdit({ ...edit, lms: on ? edit.lms.filter(x => x !== l.id) : [...edit.lms, l.id] })}>{on ? '✅' : '⬜'} {l.code} {l.titleTh}</button>; })}</div>
-        <small className="muted">หลังหัวหน้ากำหนดแล้ว พนักงานจะเปลี่ยนเองไม่ได้ · ทุกข้อเล่นทุกวัน</small>
+        <small className="muted">หลังหัวหน้ากำหนดแล้ว พนักงานจะเปลี่ยนเองไม่ได้</small>
         <div className="lm-act"><button className="ghost" onClick={() => setEdit(null)}>ยกเลิก</button><button className="primary" disabled={!edit.lms.length} onClick={saveAssign}>บันทึก LM ของ {m.gameName}</button></div>
       </div>; })()}
       <small className="muted">แถวเขียว = ทำครบวันนี้ · แดง = ยังไม่ทำเลย · ใช้ปุ่ม 🔔 สะกิด ในหน้าโซนทีมเพื่อเตือนเพื่อน</small>
 
-      <h4>🎯 LM ของแผนก (เล่นทุกวันทุกข้อ)</h4>
-      <ul className="members">{lms.map(l => <li key={l.id}><span><span className="tag" style={{ background: dept.color, color: "#0b1230" }}>{l.code}</span> {l.titleTh}{l.kind === 'quantity' ? <small> · กรอกจำนวน ({l.unit})</small> : ''}{l.cadenceTh ? <small> · {l.cadenceTh}</small> : ''}</span>
-        {isHead && <span className="stepper"><button className="sm" onClick={() => setForm({ op: 'edit', lmId: l.id, titleTh: l.titleTh, kind: l.kind, unit: l.unit ?? '', reason: '' })}>✏️</button>
-          <button className="sm" disabled={lms.length <= 1} onClick={() => setForm({ op: 'remove', lmId: l.id, titleTh: l.titleTh, kind: l.kind, unit: l.unit ?? '', reason: '' })}>🗑️</button></span>}</li>)}</ul>
+      <h4>🎯 LM ของแผนก</h4>
+      <ul className="members">{lms.map(l => <li key={l.id}><span><span className="tag" style={{ background: dept.color, color: "#0b1230" }}>{l.code}</span> {l.titleTh}{l.kind === 'quantity' ? <small> · กรอกจำนวน ({l.unit})</small> : ''}<small> · {l.frequency === 'daily' ? '📅 รายวัน' : l.frequency === 'weekly' ? '🗓️ รายสัปดาห์' : '⚡ เมื่อมีเหตุการณ์'}</small></span>
+        {isHead && <span className="stepper"><button className="sm" onClick={() => setForm({ op: 'edit', lmId: l.id, titleTh: l.titleTh, kind: l.kind, unit: l.unit ?? '', frequency: l.frequency === 'weekly' ? 'weekly' : 'daily', reason: '' })}>✏️</button>
+          <button className="sm" disabled={lms.length <= 1} onClick={() => setForm({ op: 'remove', lmId: l.id, titleTh: l.titleTh, kind: l.kind, unit: l.unit ?? '', frequency: l.frequency === 'weekly' ? 'weekly' : 'daily', reason: '' })}>🗑️</button></span>}</li>)}</ul>
       {isHead ? (form ? <div className="form">
         <b>{form.op === 'add' ? '➕ ขอเพิ่ม LM ใหม่' : form.op === 'edit' ? `✏️ ขอปรับ ${lmById(form.lmId!)?.code}` : `🗑️ ขอยกเลิก ${lmById(form.lmId!)?.code}: ${form.titleTh}`}</b>
         {form.op !== 'remove' && <>
           <input placeholder="ชื่อ LM เช่น ตรวจ ASN ก่อนรับสินค้า" value={form.titleTh} onChange={e => setForm({ ...form, titleTh: e.target.value })} />
-          <div className="head-row"><select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as any })} style={{ width: 'auto' }}><option value="check">กดครั้งเดียว (ทำแล้ว)</option><option value="quantity">กรอกจำนวน</option></select>
+          <div className="head-row"><select value={form.frequency} onChange={e => setForm({ ...form, frequency: e.target.value as any })} style={{ width: 'auto' }}><option value="daily">📅 รายวัน (ทุกวันทำงาน)</option><option value="weekly">🗓️ รายสัปดาห์ (ก่อนศุกร์ 16:00)</option></select>
+            <select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as any })} style={{ width: 'auto' }}><option value="check">กดครั้งเดียว (ทำแล้ว)</option><option value="quantity">กรอกจำนวน</option></select>
             {form.kind === 'quantity' && <input placeholder="หน่วย เช่น พาเลท" value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} style={{ width: 140 }} />}</div></>}
         <input placeholder="เหตุผลที่ขอเปลี่ยน (Manager ใช้พิจารณา + ขึ้นประกาศ)" value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })} />
-        <small className="muted">ทุก LM เล่นทุกวัน · Manager อนุมัติแล้วจะมีผลทันที และขึ้นบอร์ดประกาศให้ทุกคนเห็นจนถึงประชุมศุกร์ถัดไป</small>
+        <small className="muted">% ของทุกคนคิดแบบเดียวกัน: รายวัน = ทุกวันทำงาน, รายสัปดาห์ = สัปดาห์ละครั้ง · Manager อนุมัติแล้วจะมีผลทันที และขึ้นบอร์ดประกาศให้ทุกคนเห็นจนถึงประชุมศุกร์ถัดไป</small>
         <div className="lm-act"><button className="ghost" onClick={() => setForm(null)}>ยกเลิก</button><button className="primary" onClick={send}>📨 ส่งให้ Manager อนุมัติ</button></div>
-      </div> : <button onClick={() => setForm({ op: 'add', titleTh: '', kind: 'check', unit: '', reason: '' })}>➕ ขอเพิ่ม LM ใหม่</button>)
+      </div> : <button onClick={() => setForm({ op: 'add', titleTh: '', kind: 'check', unit: '', frequency: 'daily', reason: '' })}>➕ ขอเพิ่ม LM ใหม่</button>)
         : <small className="muted">{user.role === 'manager' ? 'อนุมัติคำขอได้ที่ 🛠️ Manager → คำขอเปลี่ยน LM' : 'เฉพาะหัวหน้าแผนกที่ Manager แต่งตั้งขอเปลี่ยน LM ได้'}</small>}
 
       <h4>🗂️ ประวัติการขอเปลี่ยน LM ({reqs.length})</h4>

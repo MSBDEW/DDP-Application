@@ -223,3 +223,18 @@ test('decoration mode: store keeps it, place brings it back, sell refunds the sa
   s = run(s, { type: 'sellDecoration', userId: 'a', instId: id });
   expect(s.decorations.length).toBe(0); expect(bricksOf(s, 'admin')).toBe(before);
 });
+
+test('weekly LM once per ISO week', () => {
+  let s = run(base(), { type: 'register', user: { id: 'b', username: 'bo', passHash: 'x', firstName: 'B', lastName: 'O', gameName: 'Bo', deptId: 'solution', avatar: { body: 'm', hair: 0, skin: '#fff' } } },
+    { type: 'approveUser', by: 'm', userId: 'b' }, { type: 'setActiveLms', userId: 'b', lmIds: ['sol-1', 'sol-2'] },
+    { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-07T03:00:00Z' });
+  expect(applyAction(s, { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-10T03:00:00Z' }).error).toBeTruthy();
+  expect(applyAction(s, { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-14T03:00:00Z' }).error).toBeUndefined();
+});
+
+test('weekly LM: 15 before Friday 16:00, 10 after', () => {
+  let s = run(base(), { type: 'register', user: { id: 'b', username: 'bo', passHash: 'x', firstName: 'B', lastName: 'O', gameName: 'Bo', deptId: 'solution', avatar: { body: 'm', hair: 0, skin: '#fff' } } },
+    { type: 'approveUser', by: 'm', userId: 'b' }, { type: 'setActiveLms', userId: 'b', lmIds: ['sol-1', 'sol-2'] },
+    { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-11T08:00:00Z' }, { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-18T10:00:00Z' });
+  expect(coinsOf(s, 'b')).toBe(25);
+});

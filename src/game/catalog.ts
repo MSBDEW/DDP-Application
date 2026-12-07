@@ -6,7 +6,7 @@ export interface Department {
 export interface LeadMeasure {
   id: string; deptId: DeptId; code: string; titleTh: string;
   frequency: 'daily' | 'weekly' | 'event'; kind: 'check' | 'quantity'; unit?: string;
-  /** Real-world cadence note; in the game every LM is played daily so all teams play equally. */
+  /** Optional note on the real-world cadence. */
   cadenceTh?: string; retired?: boolean;
 }
 
@@ -25,14 +25,14 @@ export const DEPARTMENTS: Department[] = [
 
 export const LMS: LeadMeasure[] = [
   { id: 'sol-1', deptId: 'solution', code: 'LM1', titleTh: 'ตรวจ To-do ใน App WIN', frequency: 'daily', kind: 'check' },
-  { id: 'sol-2', deptId: 'solution', code: 'LM2', titleTh: 'อัปเดต Project ประจำสัปดาห์', frequency: 'daily', kind: 'check', cadenceTh: 'งานจริงรายสัปดาห์' },
+  { id: 'sol-2', deptId: 'solution', code: 'LM2', titleTh: 'อัปเดต Project ประจำสัปดาห์', frequency: 'weekly', kind: 'check' },
   { id: 'adm-1', deptId: 'admin', code: 'LM1', titleTh: 'ตรวจ Shipment Interface จาก E-POD ครบทุก Order', frequency: 'daily', kind: 'check' },
   { id: 'adm-2', deptId: 'admin', code: 'LM2', titleTh: 'ตรวจ Shipment Order ค้างในหน้า Plan Shipment', frequency: 'daily', kind: 'check' },
   { id: 'adm-3', deptId: 'admin', code: 'LM3', titleTh: 'ตรวจเอกสารรับสินค้า RN ก่อนส่งบัญชี', frequency: 'daily', kind: 'check' },
   { id: 'adm-4', deptId: 'admin', code: 'LM4', titleTh: 'ตรวจ Runwave เมื่อข้อมูล WMS ≠ SOA', frequency: 'daily', kind: 'check' },
   { id: 'ast-1', deptId: 'asset', code: 'LM1', titleTh: 'นับพาเลทเปล่า และคืน/โอนเมื่อเกิน 1,350', frequency: 'daily', kind: 'quantity', unit: 'พาเลท' },
-  { id: 'ast-2', deptId: 'asset', code: 'LM2', titleTh: 'ส่งพาเลทให้บริษัทในเครือ / Loscam บางนา', frequency: 'daily', cadenceTh: 'เมื่อมีงาน · วันที่ไม่มีให้กรอก 0', kind: 'quantity', unit: 'พาเลท' },
-  { id: 'ast-3', deptId: 'asset', code: 'LM3', titleTh: 'คัดแยกพาเลทชำรุดส่งซ่อม', frequency: 'daily', cadenceTh: 'เมื่อมีงาน · วันที่ไม่มีให้กรอก 0', kind: 'quantity', unit: 'พาเลท' },
+  { id: 'ast-2', deptId: 'asset', code: 'LM2', titleTh: 'ส่งพาเลทให้บริษัทในเครือ / Loscam บางนา', frequency: 'event', kind: 'quantity', unit: 'พาเลท' },
+  { id: 'ast-3', deptId: 'asset', code: 'LM3', titleTh: 'คัดแยกพาเลทชำรุดส่งซ่อม', frequency: 'event', kind: 'quantity', unit: 'พาเลท' },
   { id: 'inv-1', deptId: 'inventory', code: 'LM1', titleTh: 'ตรวจ Stock ระหว่าง SOA กับ WMS', frequency: 'daily', kind: 'check' },
   { id: 'inv-2', deptId: 'inventory', code: 'LM2', titleTh: 'ตรวจ Transaction ระหว่าง BMS กับ WMS', frequency: 'daily', kind: 'check' },
 ];

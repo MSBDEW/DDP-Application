@@ -6,9 +6,9 @@ const base = () => run(emptyState(), reg('m', 'manager'), reg('h'), reg('a'), { 
   { type: 'setActiveLms', userId: 'a', lmIds: ['adm-1', 'adm-4'] });
 const req = (over: Partial<any> = {}) => ({ type: 'requestLm', req: { id: 'r1', deptId: 'admin', by: 'h', at: '2026-12-07T03:00:00Z', op: 'add', titleTh: 'ตรวจ ASN ก่อนรับสินค้า', kind: 'check', reason: 'ลดเคสรับผิด', ...over } } as Action);
 
-test('every LM is played daily (weekly/event become daily)', () => {
-  expect(activeLms().every(l => l.frequency === 'daily')).toBe(true);
-  expect(lmById('sol-2')?.cadenceTh).toBeTruthy();
+test('LMs keep their real cadence', () => {
+  expect(lmById('sol-2')?.frequency).toBe('weekly');
+  expect(activeLms().filter(l => l.frequency === 'daily').length).toBeGreaterThan(5);
 });
 
 test('only the head the Manager appointed can request an LM change', () => {
@@ -43,6 +43,15 @@ test('Manager approves add / edit / remove; change is logged and pinned on the n
 });
 
 import { deptLmPct, deptRankByPct, weekPeriod } from './economy';
+test('weekly LM counts once a week (on Friday) in the % — fair against daily LMs', () => {
+  let s = run(base(), { type: 'register', user: { id: 's', username: 's', passHash: 'x', firstName: 's', lastName: 's', gameName: 'S', deptId: 'solution', avatar: { body: 'n', hair: 0, skin: '#fff' } } },
+    { type: 'approveUser', by: 'm', userId: 's' }, { type: 'setActiveLms', userId: 's', lmIds: ['sol-1', 'sol-2'] });
+  for (const d of ['07', '08', '09', '10', '11']) s = run(s, { type: 'logLm', userId: 's', lmId: 'sol-1', at: `2026-12-${d}T03:00:00Z` });
+  s = run(s, { type: 'logLm', userId: 's', lmId: 'sol-2', at: '2026-12-09T03:00:00Z' });
+  expect(deptLmPct(s, 'solution', new Date('2026-12-10T10:00:00Z'), weekPeriod('2026-W50'))).toMatchObject({ done: 4, exp: 4, pct: 100 }); // weekly not due yet
+  expect(deptLmPct(s, 'solution', new Date('2026-12-11T10:00:00Z'), weekPeriod('2026-W50'))).toMatchObject({ done: 6, exp: 6, pct: 100 });
+});
+
 test('department ranking uses LM completion %, so team size and number of LMs do not matter', () => {
   expect(weekPeriod('2026-W50')).toMatchObject({ from: '2026-12-07', to: '2026-12-13' });
   // admin: 2 members × 2 LMs, all done on Mon; solution (manager m only, no players) → 0

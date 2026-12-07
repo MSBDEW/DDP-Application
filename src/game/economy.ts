@@ -33,7 +33,7 @@ export interface MeetingState { date: string; hostId?: string; order: DeptId[]; 
 export interface DailyRec { board?: boolean; quiz?: 'right' | 'wrong'; minutes?: number; news?: string[]; newsAll?: boolean }
 export interface Notice { id: string; title: string; text: string; by: string; at: string; until?: string }
 /** A dept head asks to add / edit / remove one of the department's LMs; the Manager approves or rejects. Kept forever as the change log. */
-export interface LmRequest { id: string; deptId: DeptId; by: string; at: string; op: 'add' | 'edit' | 'remove'; lmId?: string; titleTh: string; kind: 'check' | 'quantity'; unit?: string; reason: string;
+export interface LmRequest { id: string; deptId: DeptId; by: string; at: string; op: 'add' | 'edit' | 'remove'; lmId?: string; titleTh: string; kind: 'check' | 'quantity'; unit?: string; frequency?: 'daily' | 'weekly'; reason: string;
   status: 'pending' | 'approved' | 'rejected'; decidedBy?: string; decidedAt?: string; note?: string; resultLmId?: string; before?: string }
 export interface WorkCase { n: number; note: string; fix?: string; by: string; at: string }
 export interface Announcement { id: string; month: string; title: string; text: string; winners: { kind: 'user' | 'dept'; id: string; coins: number; bricks: number }[]; by: string; at: string }
@@ -163,21 +163,29 @@ const addDays = (k: string, n: number) => { const d = new Date(k + 'T00:00:00Z')
 /** ISO week (Mon–Sun) as BKK date keys. */
 export const weekPeriod = (week: string): Period => { const [y, w] = week.split('-W').map(Number); const jan4 = new Date(Date.UTC(y, 0, 4)); const mon = addDays(jan4.toISOString().slice(0, 10), -((jan4.getUTCDay() + 6) % 7) + (w - 1) * 7); return { key: 'w' + week, from: mon, to: addDays(mon, 6) }; };
 export const monthPeriod = (month: string): Period => ({ key: 'm' + month, from: month + '-01', to: month + '-31' });
-/** LM completion % of a department over the workdays of a period (up to today).
- *  Every member × every LM they play × every workday counts once, so team size and number of LMs never change the ratio. */
-export function deptLmPct(s: GameState, deptId: DeptId, now: Date, period: Period) {
-  const today = bkkDateKey(now);
-  return memo(s, `dpct|${deptId}|${today}|${period.key}`, () => {
-    const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player' && u.activeLmIds.length);
-    const done = memo(s, 'dset|' + deptId, () => new Set(s.logs.filter(l => l.deptId === deptId).map(l => `${l.userId}|${l.lmId}|${l.dateKey}`)));
-    let exp = 0, ok = 0; const end = period.to < today ? period.to : today;
-    for (let k = period.from < SEASON_START ? SEASON_START : period.from; k <= end; k = addDays(k, 1)) {
-      const wd = new Date(k + 'T05:00:00Z').getUTCDay(); if (wd === 0 || wd === 6) continue;
-      for (const m of members) for (const id of m.activeLmIds) { exp++; if (done.has(`${m.id}|${id}|${k}`)) ok++; }
+/** LM completion % for a set of players over a period (up to today). Daily LM = expected every workday; weekly LM = expected once a week,
+ *  counted on its Friday deadline; event LMs are extra and never expected. Same rule for every player and team, so team size,
+ *  number of LMs and daily/weekly mix never change the ratio. */
+export function lmPctOf(s: GameState, players: User[], now: Date, period: Period) {
+  const today = bkkDateKey(now); let exp = 0, ok = 0;
+  const done = memo(s, 'lmset', () => new Set(s.logs.flatMap(l => [`${l.userId}|${l.lmId}|${l.dateKey}`, `${l.userId}|${l.lmId}|${l.occ}`])));
+  const end = period.to < today ? period.to : today;
+  for (let k = period.from < SEASON_START ? SEASON_START : period.from; k <= end; k = addDays(k, 1)) {
+    const wd = new Date(k + 'T05:00:00Z').getUTCDay(); if (wd === 0 || wd === 6) continue;
+    const wk = wd === 5 ? isoWeekKey(new Date(k + 'T05:00:00Z')) : '';
+    for (const m of players) for (const id of m.activeLmIds) {
+      const f = lmById(id)?.frequency;
+      if (f === 'daily') { exp++; if (done.has(`${m.id}|${id}|${k}`)) ok++; }
+      else if (f === 'weekly' && wk) { exp++; if (done.has(`${m.id}|${id}|${wk}`)) ok++; }
     }
-    return { done: ok, exp, pct: exp ? Math.round((ok / exp) * 1000) / 10 : 0 };
-  });
+  }
+  return { done: ok, exp, pct: exp ? Math.round((ok / exp) * 1000) / 10 : 0 };
 }
+export function deptLmPct(s: GameState, deptId: DeptId, now: Date, period: Period) {
+  return memo(s, `dpct|${deptId}|${bkkDateKey(now)}|${period.key}`, () =>
+    lmPctOf(s, s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player'), now, period));
+}
+export const playerLmPct = (s: GameState, u: User, now: Date, period: Period) => memo(s, `ppct|${u.id}|${bkkDateKey(now)}|${period.key}`, () => lmPctOf(s, [u], now, period));
 /** Departments ranked by LM completion % in a period (tie → higher average points per member). */
 export function deptRankByPct(s: GameState, now: Date, period: Period, points: (e: LedgerEntry) => boolean) {
   return DEPARTMENTS.map(d => ({ d, pct: deptLmPct(s, d.id, now, period).pct, avg: deptAvgPoints(s, d.id, points).avg })).sort((a, b) => b.pct - a.pct || b.avg - a.avg);
@@ -467,7 +475,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (r.op === 'remove' && activeLms(r.deptId).length <= 1) return fail('แผนกต้องมี LM อย่างน้อย 1 ข้อ');
       if (!r.reason.trim()) return fail('ใส่เหตุผลที่ขอเปลี่ยน');
       if (r.lmId && (s.lmRequests ?? []).some(x => x.status === 'pending' && x.lmId === r.lmId)) return fail('LM นี้มีคำขอรออนุมัติอยู่แล้ว');
-      const req: LmRequest = { ...r, titleTh: (r.op === 'remove' ? cur!.titleTh : r.titleTh).trim(), reason: r.reason.trim(), status: 'pending', before: cur ? `${cur.code} ${cur.titleTh}` : undefined };
+      const req: LmRequest = { ...r, titleTh: (r.op === 'remove' ? cur!.titleTh : r.titleTh).trim(), reason: r.reason.trim(), status: 'pending', before: cur ? `${cur.code} ${cur.titleTh} (${cur.frequency === 'weekly' ? 'รายสัปดาห์' : cur.frequency === 'daily' ? 'รายวัน' : 'เมื่อมีเหตุการณ์'})` : undefined };
       return ok({ lmRequests: [...(s.lmRequests ?? []), req] });
     }
     case 'decideLm': {
@@ -477,10 +485,10 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (!a.approve) return ok({ lmRequests: (s.lmRequests ?? []).map(x => (x.id === r.id ? decided : x)) });
       const custom = { ...(s.lmCustom ?? {}) }; let users = s.users; let lm: LeadMeasure;
       if (r.op === 'add') {
-        lm = { id: `${r.deptId}-c${Date.parse(r.at).toString(36)}`, deptId: r.deptId, code: nextLmCode(r.deptId), titleTh: r.titleTh, frequency: 'daily', kind: r.kind, unit: r.kind === 'quantity' ? r.unit || 'รายการ' : undefined };
+        lm = { id: `${r.deptId}-c${Date.parse(r.at).toString(36)}`, deptId: r.deptId, code: nextLmCode(r.deptId), titleTh: r.titleTh, frequency: r.frequency ?? 'daily', kind: r.kind, unit: r.kind === 'quantity' ? r.unit || 'รายการ' : undefined };
       } else {
         const cur = lmById(r.lmId!); if (!cur || cur.retired) return fail('LM นี้ถูกลบไปแล้ว');
-        lm = r.op === 'edit' ? { ...cur, titleTh: r.titleTh, kind: r.kind, unit: r.kind === 'quantity' ? r.unit || cur.unit || 'รายการ' : undefined } : { ...cur, retired: true };
+        lm = r.op === 'edit' ? { ...cur, titleTh: r.titleTh, frequency: r.frequency ?? cur.frequency, kind: r.kind, unit: r.kind === 'quantity' ? r.unit || cur.unit || 'รายการ' : undefined } : { ...cur, retired: true };
         if (r.op === 'remove') users = s.users.map(u => (u.activeLmIds.includes(cur.id) ? { ...u, activeLmIds: u.activeLmIds.filter(x => x !== cur.id) } : u));
       }
       custom[lm.id] = lm; setLmRegistry(custom);
@@ -488,7 +496,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const now = new Date(a.at); let until = new Date(nextMeetingDay(now) + 'T09:00:00Z'); if (until <= now) until = new Date(until.getTime() + 7 * 86400000);
       const verb = r.op === 'add' ? 'เพิ่ม' : r.op === 'edit' ? 'ปรับ' : 'ยกเลิก';
       const notice: Notice = { id: `lm-${r.id}`, by: a.by, at: a.at, until: until.toISOString(), title: `🎯 ${deptById(r.deptId).nameTh} ${verb} ${lm.code}: ${lm.titleTh}`,
-        text: `${r.op === 'edit' && r.before ? `เดิม: ${r.before}\n` : ''}เหตุผล: ${r.reason}\nหัวหน้าแผนก ${userById(s, r.by)?.gameName ?? ''} ขอเมื่อ ${r.at.slice(0, 10)} · Manager อนุมัติ ${a.at.slice(0, 10)} · มีผลทันที (เล่นทุกวัน)${r.op === 'add' ? ' · สมาชิกเพิ่ม LM นี้ได้ที่ "แก้ไข LM"' : ''}` };
+        text: `${r.op === 'edit' && r.before ? `เดิม: ${r.before}\n` : ''}เหตุผล: ${r.reason}\nหัวหน้าแผนก ${userById(s, r.by)?.gameName ?? ''} ขอเมื่อ ${r.at.slice(0, 10)} · Manager อนุมัติ ${a.at.slice(0, 10)} · มีผลทันที · ${lm.frequency === 'weekly' ? 'ทำทุกสัปดาห์ (ก่อนศุกร์ 16:00)' : lm.frequency === 'daily' ? 'ทำทุกวัน' : 'เมื่อมีเหตุการณ์'}${r.op === 'add' ? ' · สมาชิกเพิ่ม LM นี้ได้ที่ "แก้ไข LM"' : ''}` };
       return ok({ lmCustom: custom, users, notices: [...(s.notices ?? []), notice], lmRequests: (s.lmRequests ?? []).map(x => (x.id === r.id ? { ...decided, resultLmId: lm.id } : x)) });
     }
     case 'setDeptMinLms': {

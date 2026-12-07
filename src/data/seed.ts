@@ -27,7 +27,7 @@ export function seedState(now: Date): GameState {
     people.forEach(([id, , , , , lms], i) => lms.forEach((lm, j) => {
       const l = lmById(lm)!;
       if ((i * 7 + back * 3 + j * 2) % 5 === 0) return;
-      if (l.cadenceTh?.startsWith('เมื่อมีงาน') && (back + i) % 3) return;
+      if (l.frequency === 'event' && (back + i) % 3) return;
       acts.push({ type: 'logLm', userId: id, lmId: lm, at: d.toISOString(), value: l.kind === 'quantity' ? 1380 - back * 5 : undefined });
     }));
   }
