@@ -5,10 +5,11 @@ import { lazy, Suspense, useEffect, useState , useRef} from 'react';
 import { deptById, DEPARTMENTS, lmById, minLmsFor, PROFIT_TARGET } from '../game/catalog';
 import { Avatar, bricksOf, coinsOf, lmDoneNow, streakOf, User, playerLevel, nudgesFor, pendingDailyLms, specialOf, unreadNews, REWARD } from '../game/economy';
 import { DECORATIONS } from '../game/catalog';
-import { DailyChips, GuideSheet, QuizSheet, SpecialSheet } from './DailyUI';
+import { DailyChips, dailyItems, GuideSheet, QuizSheet, SpecialSheet } from './DailyUI';
 import { awardMonth, monthTh } from './ManagerPanel';
 import { bkkWeekday } from '../game/time';
-import { fmt, nowIso, stopPlacing, useGame, useNow, usePlacing, useSky, useStore } from './hooks';
+import { local } from '../data/safeStorage';
+import { fmt, nowIso, selectDeco, stopPlacing, useGame, useNow, usePlacing, useSky, useStore } from './hooks';
 import { SEASON_TH } from '../game/sky';
 import type { View } from './App';
 import { ZonePanel } from './ZonePanel';
@@ -19,6 +20,7 @@ import { AvatarEditor } from './AvatarEditor';
 import { LmPicker } from './LmPicker';
 import { BoardPage } from './BoardPage';
 import { NewsCenter } from './NewsCenter';
+import { DecorMode } from './DecorMode';
 
 const AvatarPreview = lazy(() => import('./AvatarPreview').then(m => ({ default: m.AvatarPreview })));
 type Sheet = null | 'zone' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news';
@@ -56,7 +58,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
 
   // tap on empty city space closes whatever is open (zone view falls back to the city)
   useEffect(() => {
-    const h = () => setSheet(cur => { if (cur) return null; if (view.kind === 'zone') onView({ kind: 'city' }); return null; });
+    const h = () => { if (view.kind === 'decor') return selectDeco(null); setSheet(cur => { if (cur) return null; if (view.kind === 'zone') onView({ kind: 'city' }); return null; }); };
     window.addEventListener(EMPTY_CLICK, h); return () => window.removeEventListener(EMPTY_CLICK, h);
   }, [view, onView]);
 
@@ -83,6 +85,15 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   // reward sound whenever my coins go up (LM, quiz, special, award…)
   const myCoins = coinsOf(s, user.id); const lastCoins = useRef(myCoins);
   useEffect(() => { if (myCoins > lastCoins.current) sfx('coin'); lastCoins.current = myCoins; }, [myCoins]);
+  // mission card can be folded (remembered on this device) so the city/zone stays visible on phones
+  const [lmMin, setLmMin] = useState(() => local.getItem('ddpcity.lmMin') === '1');
+  const toggleLm = () => setLmMin(v => { local.setItem('ddpcity.lmMin', v ? '0' : '1'); return !v; });
+  const dailyList = dailyItems(s, user, now); const dailyDone = { done: dailyList.filter(i => i.done).length, total: dailyList.length };
+
+  if (view.kind === 'decor') return <>
+    <DecorMode user={user} dept={view.dept} toast={show} onExit={() => { onView({ kind: 'zone', dept: view.dept }); setSheet('zone'); }} />
+    {toast && <div className={'toast ' + (toast.good ? 'good' : '')}>{toast.text}</div>}
+  </>;
   return (
     <>
       <header className="topbar">
@@ -128,8 +139,10 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
       ) : (
         <>
           {!isMgr && lms.length > 0 && sheet === null && (
+            lmMin ? <button className={'lm-mini ' + (open.length === 0 ? 'done' : '')} onClick={toggleLm}>
+              🎯 ภารกิจวันนี้ <b>{lms.length - open.length}/{lms.length}</b>{open.length === 0 ? ' ✅' : ''} · 📋 ประจำวัน <b>{dailyDone.done}/{dailyDone.total}</b><span className="chev">▲ ขยาย</span></button> :
             <section className={'lm-card ' + (open.length === 0 ? 'done' : '')}>
-              <div className="lm-head"><b>ภารกิจวันนี้</b><span>{lms.length - open.length}/{lms.length} เสร็จ</span><button className="sm" onClick={openLms}>แก้ไข LM</button></div>
+              <div className="lm-head"><b>ภารกิจวันนี้</b><span>{lms.length - open.length}/{lms.length} เสร็จ</span><button className="sm" onClick={openLms}>แก้ไข LM</button><button className="sm fold" onClick={toggleLm} title="ย่อ">▼ ย่อ</button></div>
               {pendingDailyLms(s, user.id, bkkDateKey(now)).length > 0 && nudgesFor(s, user.id, bkkDateKey(now)).length > 0 &&
                 <div className="nudge-in">🔔 {[...new Set(nudgesFor(s, user.id, bkkDateKey(now)).map(n => s.users.find(u => u.id === n.from)?.gameName))].join(', ')} สะกิดคุณ: ทำ LM ให้ครบวันนี้ ทีมรออยู่นะ 💪</div>}
               {lms.map(lm => { const done = lmDoneNow(s, user.id, lm.id, now); return (
@@ -155,7 +168,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </>
       )}
 
-      {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} toast={show} />}
+      {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} toast={show} />}
       {view.kind === 'city' && sheet === null && (
         <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button>{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
       )}

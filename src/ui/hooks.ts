@@ -66,3 +66,11 @@ export function useLevelPreview() {
   useEffect(() => { const h = () => setV(getLevelPreview()); window.addEventListener('ddp:lvpreview', h); return () => window.removeEventListener('ddp:lvpreview', h); }, []);
   return v;
 }
+
+/** Decoration mode: which placed item is selected (tapped on the zone floor). */
+export function selectDeco(instId: string | null) { window.dispatchEvent(new CustomEvent('ddp:decor-sel', { detail: instId })); }
+export function useDecoSel(): string | null {
+  const [p, setP] = useState<string | null>(null);
+  useEffect(() => { const h = (e: Event) => setP((e as CustomEvent).detail); window.addEventListener('ddp:decor-sel', h); return () => window.removeEventListener('ddp:decor-sel', h); }, []);
+  return p;
+}

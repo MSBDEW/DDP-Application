@@ -11,7 +11,7 @@ import { Hud } from './Hud';
 import type { DeptId } from '../game/catalog';
 
 const CityScene = lazy(() => import('../three/CityScene'));
-export type View = { kind: 'city' } | { kind: 'zone'; dept: DeptId } | { kind: 'meeting' };
+export type View = { kind: 'city' } | { kind: 'zone'; dept: DeptId } | { kind: 'decor'; dept: DeptId } | { kind: 'meeting' };
 const SESSION = 'ddpcity.session';
 
 /** In the published artifact every device shares one database; elsewhere (local preview/tests) data stays in this browser. */

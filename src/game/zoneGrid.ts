@@ -46,14 +46,14 @@ export const cellsOf = (decoId: string, gx: number, gz: number): [number, number
   BIG_DECOS.has(decoId) ? [[gx, gz], [gx + 1, gz], [gx, gz + 1], [gx + 1, gz + 1]] : [[gx, gz]];
 export const decoPos = (decoId: string, gx: number, gz: number): [number, number] => (BIG_DECOS.has(decoId) ? [gx + 0.5, gz + 0.5] : [gx, gz]);
 
-export interface Placed { id: string; decoId: string; gx?: number; gz?: number }
+export interface Placed { id: string; decoId: string; gx?: number; gz?: number; stored?: boolean }
 /** Resolve every decoration to a cell: keep valid saved positions, auto-place the rest in the first free spot (back rows first). */
 export function layoutZone(decos: Placed[], level: number) {
   const h = zoneHalf(level); const taken = reservedCells(level); const out: (Placed & { gx: number; gz: number })[] = [];
   const fits = (decoId: string, gx: number, gz: number) => cellsOf(decoId, gx, gz).every(([x, z]) => Math.abs(x) <= h && Math.abs(z) <= h && !taken.has(key(x, z)));
   const take = (d: Placed, gx: number, gz: number) => { cellsOf(d.decoId, gx, gz).forEach(([x, z]) => taken.add(key(x, z))); out.push({ ...d, gx, gz }); };
   const later: Placed[] = [];
-  for (const d of decos) (d.gx != null && d.gz != null && fits(d.decoId, d.gx, d.gz) ? take(d, d.gx, d.gz) : later.push(d));
+  for (const d of decos) if (!d.stored) (d.gx != null && d.gz != null && fits(d.decoId, d.gx, d.gz) ? take(d, d.gx, d.gz) : later.push(d));
   for (const d of later) {
     let done = false;
     for (let z = -h; z <= h && !done; z++) for (const x of sideFirst(h)) { if (fits(d.decoId, x, z)) { take(d, x, z); done = true; break; } }

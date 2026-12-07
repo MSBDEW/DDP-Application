@@ -219,3 +219,20 @@ test('reading every news item today pays once', () => {
   s = run(s, { type: 'readNews', userId: 'a', itemId: 'nt-n1', at: '2026-12-08T03:00:00Z' }, { type: 'readNews', userId: 'a', itemId: 'nt-n2', at: '2026-12-08T03:00:00Z' });
   expect(coinsOf(s, 'a')).toBe(6);
 });
+
+test('decoration mode: store keeps it, place brings it back, sell refunds the same price', () => {
+  let s = run(base(), { type: 'approveUser', by: 'm', userId: 'a' }, { type: 'claimSanta', userId: 'a', at: '2026-12-07T03:00:00Z' },
+    { type: 'claimSanta', userId: 'a', at: '2026-12-08T03:00:00Z' });
+  const before = bricksOf(s, 'admin');
+  s = run(s, { type: 'buyDecoration', userId: 'a', decoId: 'flowers', at: '2026-12-08T04:00:00Z' });
+  const id = s.decorations[0].id; const cost = before - bricksOf(s, 'admin');
+  expect(cost).toBeGreaterThan(0);
+  s = run(s, { type: 'storeDecoration', userId: 'a', instId: id });
+  expect(s.decorations[0].stored).toBe(true);
+  expect(bricksOf(s, 'admin')).toBe(before - cost);
+  s = run(s, { type: 'placeDecoration', userId: 'a', instId: id, gx: 4, gz: 3 });
+  expect(s.decorations[0].stored).toBeUndefined(); expect(s.decorations[0].gx).toBe(4);
+  expect(applyAction(s, { type: 'sellDecoration', userId: 'x-other', instId: id }).error).toBeTruthy();
+  s = run(s, { type: 'sellDecoration', userId: 'a', instId: id });
+  expect(s.decorations.length).toBe(0); expect(bricksOf(s, 'admin')).toBe(before);
+});

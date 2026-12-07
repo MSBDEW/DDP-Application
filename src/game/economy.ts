@@ -33,7 +33,7 @@ export interface Notice { id: string; title: string; text: string; by: string; a
 export interface WorkCase { n: number; note: string; fix?: string; by: string; at: string }
 export interface Announcement { id: string; month: string; title: string; text: string; winners: { kind: 'user' | 'dept'; id: string; coins: number; bricks: number }[]; by: string; at: string }
 export interface Special { month: string; kind: 'quiz' | 'hunt'; coins: number; bricks: number; by: string; at: string; done: Record<string, number> }
-export interface PlacedDeco { id: string; deptId: DeptId; decoId: string; by: string; at: string; gx?: number; gz?: number }
+export interface PlacedDeco { id: string; deptId: DeptId; decoId: string; by: string; at: string; gx?: number; gz?: number; stored?: boolean; paid?: number }
 export interface Nudge { from: string; to: string; at: string }
 export interface FxEvent { id: string; kind: 'emoji' | 'fireworks' | 'award'; userId: string; deptId: DeptId; emoji?: string; text?: string; by?: string; at: string }
 
@@ -58,6 +58,8 @@ export type Action =
   | { type: 'logLm'; userId: string; lmId: string; value?: number; at: string }
   | { type: 'buyDecoration'; userId: string; decoId: string; at: string }
   | { type: 'placeDecoration'; userId: string; instId: string; gx: number; gz: number; at?: string }
+  | { type: 'storeDecoration'; userId: string; instId: string }
+  | { type: 'sellDecoration'; userId: string; instId: string }
   | { type: 'readBoard'; userId: string; at: string }
   | { type: 'answerQuiz'; userId: string; at: string; choice: number }
   | { type: 'playTick'; userId: string; at: string }
@@ -184,9 +186,12 @@ export function disciplinedPlayers(s: GameState, now: Date, n = 5) {
     .sort((a, b) => b.streak - a.streak).slice(0, n);
 }
 
+/** Selling back returns exactly what the team paid (same price as bought). */
+export const decoRefund = (x: PlacedDeco) => x.paid ?? DECORATIONS.find(d => d.id === x.decoId)?.cost ?? 0;
+
 // ---------- reducer ----------
 /** Observers (executives / DDP team) watch and join meetings but never log LMs, spend team bricks or count toward a department. */
-const OBSERVER_BLOCKED = new Set<Action['type']>(['setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue']);
+const OBSERVER_BLOCKED = new Set<Action['type']>(['setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue']);
 const actorOf = (a: Action): string | undefined => (a as any).userId ?? (a as any).by ?? (a as any).from ?? (a as any).issue?.by;
 export const isObserver = (s: GameState, id?: string) => !!id && userById(s, id)?.role === 'observer';
 export function applyAction(s: GameState, a: Action): { state: GameState; error?: string } {
@@ -269,20 +274,33 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const tl = teamLevel(s, u.deptId, new Date(a.at)).level;
       if (tl < d.minLevel) return fail(`ทีมต้องถึง Lv${d.minLevel} ก่อน`);
       if (bricksOf(s, u.deptId) < d.cost) return fail('อิฐทีมไม่พอ');
-      const inst: PlacedDeco = { id: `${a.at}-${u.id}`, deptId: u.deptId, decoId: d.id, by: u.id, at: a.at };
-      const mine = s.decorations.filter(x => x.deptId === u.deptId);
+      const inst: PlacedDeco = { id: `${a.at}-${u.id}`, deptId: u.deptId, decoId: d.id, by: u.id, at: a.at, paid: d.cost };
+      const mine = s.decorations.filter(x => x.deptId === u.deptId && !x.stored);
       const lay = layoutZone([...mine, inst], tl); const spot = lay.placed.find(x => x.id === inst.id);
-      if (!spot) return fail('พื้นที่โซนเต็มแล้ว ทีมต้องขึ้นเลเวลเพื่อขยายพื้นที่');
-      return ok({ spent: { ...s.spent, [u.deptId]: s.spent[u.deptId] + d.cost }, decorations: [...s.decorations, { ...inst, gx: spot.gx, gz: spot.gz }] });
+      // zone full → the item goes to the team's storage instead of failing
+      const placed: PlacedDeco = spot ? { ...inst, gx: spot.gx, gz: spot.gz } : { ...inst, stored: true };
+      return ok({ spent: { ...s.spent, [u.deptId]: s.spent[u.deptId] + d.cost }, decorations: [...s.decorations, placed] });
     }
     case 'placeDecoration': {
       const u = userById(s, a.userId); const inst = s.decorations.find(x => x.id === a.instId);
       if (!u || !inst || (u.deptId !== inst.deptId && u.role !== 'manager')) return fail('จัดวางได้เฉพาะโซนทีมตัวเอง');
       const tl = teamLevel(s, inst.deptId, a.at ? new Date(a.at) : new Date()).level;
-      const others = s.decorations.filter(x => x.deptId === inst.deptId && x.id !== inst.id);
+      const others = s.decorations.filter(x => x.deptId === inst.deptId && x.id !== inst.id && !x.stored);
       const lay = layoutZone(others, tl);
       if (!lay.fits(inst.decoId, a.gx, a.gz)) return fail('วางตรงนี้ไม่ได้ (ทับของอื่น บ้าน หรือที่ยืนของทีม)');
-      return ok({ decorations: s.decorations.map(x => (x.id === inst.id ? { ...x, gx: a.gx, gz: a.gz } : x)) });
+      return ok({ decorations: s.decorations.map(x => (x.id === inst.id ? { ...x, gx: a.gx, gz: a.gz, stored: undefined } : x)) });
+    }
+    case 'storeDecoration': {
+      const u = userById(s, a.userId); const inst = s.decorations.find(x => x.id === a.instId);
+      if (!u || !inst || (u.deptId !== inst.deptId && u.role !== 'manager')) return fail('จัดเก็บได้เฉพาะของโซนทีมตัวเอง');
+      if (inst.stored) return fail('ของชิ้นนี้อยู่ในคลังแล้ว');
+      return ok({ decorations: s.decorations.map(x => (x.id === inst.id ? { ...x, stored: true, gx: undefined, gz: undefined } : x)) });
+    }
+    case 'sellDecoration': {
+      const u = userById(s, a.userId); const inst = s.decorations.find(x => x.id === a.instId);
+      if (!u || !inst || (u.deptId !== inst.deptId && u.role !== 'manager')) return fail('ขายคืนได้เฉพาะของโซนทีมตัวเอง');
+      const refund = decoRefund(inst);
+      return ok({ spent: { ...s.spent, [inst.deptId]: s.spent[inst.deptId] - refund }, decorations: s.decorations.filter(x => x.id !== inst.id) });
     }
     case 'buyFireworks': {
       const u = userById(s, a.userId); if (!u || u.status !== 'approved') return fail('ไม่ได้รับอนุญาต');

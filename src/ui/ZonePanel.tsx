@@ -5,7 +5,7 @@ import { bkkDateKey, nextMeetingDay } from '../game/time';
 import { zoneSize } from '../game/zoneGrid';
 import { fmt, nowIso, startPlacing, uid, useGame, useNow, useStore } from './hooks';
 
-export function ZonePanel({ user, dept: deptId, onClose, onSwitch, toast }: { user: User; dept: DeptId; onClose: () => void; onSwitch: (d: DeptId) => void; toast: (t: string, g?: boolean) => void }) {
+export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, toast }: { user: User; dept: DeptId; onClose: () => void; onSwitch: (d: DeptId) => void; onDecor: () => void; toast: (t: string, g?: boolean) => void }) {
   const s = useGame(); const store = useStore(); const now = useNow(10000);
   const dept = deptById(deptId); const mine = deptId === user.deptId && user.role === 'player';
   const isMgr = user.role === 'manager'; const headId = s.deptHead?.[deptId]; const isHead = headId === user.id;
@@ -93,14 +93,9 @@ export function ZonePanel({ user, dept: deptId, onClose, onSwitch, toast }: { us
         {members.map(m => <li key={m.id}><span><b>{m.gameName}</b>{m.id === headId && ' 👔'}{canNudge(m) && <button className="sm nudge" onClick={() => nudge(m)}>🔔 สะกิด</button>} <small className="lv">Lv{playerLevel(s, m.id).level}</small> <small>{m.activeLmIds.map(id => { const l = lmById(id)!; return `${lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'}${l.code}`; }).join('  ')}</small></span><span>🔥{streakOf(s, m.id, now)}</span></li>)}
       </ul>
       {(mine || isMgr) && <>
-        <h4>🏡 ของตกแต่งในโซน ({decos.length}) <small className="muted">· พื้นที่ {zoneSize(lvl)}×{zoneSize(lvl)} ช่อง</small></h4>
-        <ul className="members">{decos.map(x => { const d = DECORATIONS.find(y => y.id === x.decoId)!; return (
-          <li key={x.id}><span>{d.emoji} {d.nameTh}</span><button className="sm" onClick={() => { startPlacing(x.id, deptId); onClose(); }}>↔️ ย้าย</button></li>); })}
-          {!decos.length && <li className="muted">ยังไม่มีของตกแต่ง</li>}</ul>
-        <h4>🛒 ร้านของตกแต่ง (ใช้อิฐทีม · ปลดล็อกตามระดับทีม)</h4>
-        <div className="shop-grid">
-          {DECORATIONS.map(d => { const locked = lvl < d.minLevel; return <button key={d.id} className={'shop ' + d.tier + (locked ? ' locked' : '')} onClick={() => buy(d.id)} disabled={locked || bricks < d.cost}><span className="emo">{d.emoji}</span>{d.nameTh}<b>{locked ? `🔒 ทีม Lv${d.minLevel}` : `🧱${d.cost}`}</b></button>; })}
-        </div>
+        <h4>🏡 ของตกแต่งในโซน <small className="muted">· วางแล้ว {decos.filter(x => !x.stored).length} · ในคลัง {decos.filter(x => x.stored).length} · พื้นที่ {zoneSize(lvl)}×{zoneSize(lvl)} ช่อง</small></h4>
+        <button className="primary big" onClick={onDecor}>🎨 เข้าโหมดตกแต่ง (🧱 {fmt(bricks)})</button>
+        <small className="muted">เห็นแค่พื้นที่โซนกับของที่ซื้อได้ · แตะของบนพื้นเพื่อย้าย เก็บเข้าคลัง หรือขายคืนราคาเดิม</small>
       </>}
     </aside>
   );
