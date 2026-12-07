@@ -42,9 +42,9 @@ export class SharedStore implements DataStore {
   status: SyncStatus = 'loading';
   onError?: (msg: string) => void;
 
-  constructor(private db: Db, private opts: { compact?: boolean; now?: () => number } = {}) {
+  constructor(private db: Db, private opts: { compact?: boolean; now?: () => number; initial?: (now: Date) => GameState } = {}) {
     const cached = local.getItem(CACHE);
-    this.state = cached ? safeParse(cached) ?? seedState(new Date()) : seedState(new Date());
+    this.state = cached ? safeParse(cached) ?? this.initial(new Date()) : this.initial(new Date());
     const slow = setTimeout(() => { if (this.status === 'loading') { this.status = 'slow'; this.emit(); } }, 10_000);
     this.unsubs.push(db.collection('snap').onSnapshot(q => { this.onSnap(q); if (!q.metadata.fromCache) clearTimeout(slow); }, () => { clearTimeout(slow); this.status = 'error'; this.emit(); }));
     this.unsubs.push(db.collection('acts').onSnapshot(q => this.onActs(q), () => { this.status = 'error'; this.emit(); }));
@@ -105,7 +105,9 @@ export class SharedStore implements DataStore {
     return undefined;
   }
   /** Manager: start over from the demo city for everyone. */
-  reset() { void this.writeBase(seedState(new Date(this.now())), this.maxId()); }
+  /** Start state: demo seed for previews, an empty city for the real release (first sign-up becomes Manager). */
+  private initial(now: Date) { return (this.opts.initial ?? seedState)(now); }
+  reset() { void this.writeBase(this.initial(new Date(this.now())), this.maxId()); }
   setReadonly() { this.status = 'readonly'; this.emit(); }
 
   private maxId() { const ids = [...this.acts.keys(), ...this.pending.keys()].sort(); return ids.length ? ids[ids.length - 1] : this.upto; }
@@ -122,7 +124,7 @@ export class SharedStore implements DataStore {
       const lock = await this.db.doc('meta/lock').acquire({ holder: this.client, ttlMs: 30_000 });
       if (!lock.acquired) return;
       if ((await this.db.doc('snap/head').get()).exists) return;
-      await this.writeBase(seedState(new Date(this.now())), '0');
+      await this.writeBase(this.initial(new Date(this.now())), '0');
     } catch (e: any) { if (e?.code === 'invalid_argument') this.setReadonly(); }
     finally { this.initing = false; }
   }

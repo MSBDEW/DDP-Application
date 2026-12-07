@@ -1,6 +1,8 @@
 import { local } from './safeStorage';
 import { Action, applyAction, GameState } from '../game/economy';
 import { seedState } from './seed';
+import { emptyState } from '../game/economy';
+const start = (now: Date) => (new URLSearchParams(location.search).has('fresh') ? emptyState() : seedState(now));
 import type { DataStore } from './store';
 
 const KEY = 'ddpcity.v9';
@@ -12,7 +14,7 @@ export class LocalStore implements DataStore {
   private ch: BroadcastChannel | null = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('ddpcity') : null;
   constructor() {
     const raw = local.getItem(KEY);
-    this.state = raw ? JSON.parse(raw) : seedState(new Date());
+    this.state = raw ? JSON.parse(raw) : start(new Date());
     if (!raw) this.save();
     this.ch?.addEventListener('message', () => { this.state = JSON.parse(local.getItem(KEY)!); this.emit(); });
     window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { this.state = JSON.parse(e.newValue); this.emit(); } });
@@ -27,7 +29,7 @@ export class LocalStore implements DataStore {
     return undefined;
   }
   subscribe(fn: () => void) { this.subs.add(fn); return () => { this.subs.delete(fn); }; }
-  reset() { this.state = seedState(new Date()); this.save(); this.ch?.postMessage('changed'); this.emit(); }
+  reset() { this.state = start(new Date()); this.save(); this.ch?.postMessage('changed'); this.emit(); }
   private save() { local.setItem(KEY, JSON.stringify(this.state)); }
   private emit() { this.subs.forEach(f => f()); }
 }

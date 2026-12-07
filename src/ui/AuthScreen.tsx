@@ -4,7 +4,8 @@ import { sha256, uid, useGame, useStore } from './hooks';
 
 export function AuthScreen({ onLogin }: { onLogin: (id: string) => void }) {
   const s = useGame(); const store = useStore();
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const noManager = !s.users.some(u => u.role === 'manager');
+  const [mode, setMode] = useState<'login' | 'signup'>(noManager ? 'signup' : 'login');
   const [f, setF] = useState({ username: '', password: '', firstName: '', lastName: '', gameName: '', deptId: 'solution' as DeptId, role: 'player' as 'player' | 'observer' });
   const [err, setErr] = useState('');
   const set = (k: keyof typeof f) => (e: any) => setF({ ...f, [k]: e.target.value });
@@ -21,7 +22,7 @@ export function AuthScreen({ onLogin }: { onLogin: (id: string) => void }) {
     if (f.password.length < 4) return setErr('รหัสผ่านอย่างน้อย 4 ตัวอักษร');
     if (!f.firstName.trim() || !f.lastName.trim() || !f.gameName.trim()) return setErr('กรอกชื่อ นามสกุล และชื่อในเกมให้ครบ');
     const id = uid();
-    const error = store.dispatch({ type: 'register', user: { id, username: f.username.trim(), passHash: hash, firstName: f.firstName.trim(), lastName: f.lastName.trim(), gameName: f.gameName.trim(), deptId: f.deptId, role: f.role, avatar: { body: 'n', hair: 0, skin: '#e8b996' } } });
+    const error = store.dispatch({ type: 'register', user: { id, username: f.username.trim(), passHash: hash, firstName: f.firstName.trim(), lastName: f.lastName.trim(), gameName: f.gameName.trim(), deptId: f.deptId, role: noManager ? 'manager' : f.role, avatar: { body: 'n', hair: 0, skin: '#e8b996' } } });
     if (error) return setErr(error);
     onLogin(id);
   }
@@ -46,16 +47,17 @@ export function AuthScreen({ onLogin }: { onLogin: (id: string) => void }) {
             <label>นามสกุล<input value={f.lastName} onChange={set('lastName')} /></label>
           </div>
           <label>ชื่อในเกม<input value={f.gameName} onChange={set('gameName')} maxLength={16} /></label>
+          {noManager ? <div className="err" style={{ background: 'rgba(34,211,238,.12)', color: '#a5f3fc' }}>👑 ระบบเพิ่งเริ่มต้น: บัญชีแรกที่สมัครจะเป็น Manager ทันที (ไม่ต้องรออนุมัติ)</div> : <>
           <label>สมัครเป็น
             <select value={f.role} onChange={set('role')}><option value="player">พนักงาน (ทำ LM ในแผนก)</option><option value="observer">ผู้สังเกตการณ์ (ผู้บริหาร / ทีม DDP)</option></select>
           </label>
           {f.role === 'player' && <label>แผนก
             <select value={f.deptId} onChange={set('deptId')}>{DEPARTMENTS.map(d => <option key={d.id} value={d.id}>{d.nameTh}</option>)}</select>
-          </label>}
+          </label>}</>}
         </>}
         {err && <div className="err">{err}</div>}
-        <button className="primary big">{mode === 'login' ? 'เข้าเมือง 🚀' : 'สมัครและรอ Manager อนุมัติ'}</button>
-        <p className="hint">ต้นแบบ: Manager ใช้ <b>dew / 1234</b> · ผู้เล่นตัวอย่าง เช่น <b>nok / 1234</b></p>
+        <button className="primary big">{mode === 'login' ? 'เข้าเมือง 🚀' : noManager ? 'สร้างบัญชี Manager 👑' : 'สมัครและรอ Manager อนุมัติ'}</button>
+        {s.users.some(u => u.demo) && <p className="hint">ข้อมูลตัวอย่าง: Manager ใช้ <b>dew / 1234</b> · ผู้เล่นตัวอย่าง เช่น <b>nok / 1234</b></p>}
       </form>
     </div>
   );

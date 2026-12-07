@@ -1,3 +1,4 @@
+import { emptyState } from '../game/economy';
 import { session } from '../data/safeStorage';
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { SharedStore } from '../data/sharedStore';
@@ -21,7 +22,7 @@ async function pickStore(): Promise<DataStore> {
   const env = (import.meta as any).env ?? {};
   if (env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY && !new URLSearchParams(location.search).has('local')) {
     const { SupabaseDb } = await import('../data/supabaseDb');
-    const st = new SharedStore(new SupabaseDb(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY));
+    const st = new SharedStore(new SupabaseDb(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY), { initial: () => emptyState() });
     st.onError = text => window.dispatchEvent(new CustomEvent('ddp:toast', { detail: { text } }));
     return st;
   }

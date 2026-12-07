@@ -2,7 +2,7 @@ import { sfx } from '../audio/sound';
 import { bkkDateKey } from '../game/time';
 import { session } from '../data/safeStorage';
 import { lazy, Suspense, useEffect, useState , useRef} from 'react';
-import { deptById, DEPARTMENTS, lmById, minLmsFor, PROFIT_TARGET } from '../game/catalog';
+import { deptById, DEPARTMENTS, lmById, minLmsFor, PROFIT_TARGET, SEASON_START } from '../game/catalog';
 import { Avatar, bricksOf, coinsOf, lmDoneNow, streakOf, User, playerLevel, nudgesFor, pendingDailyLms, specialOf, unreadNews, REWARD } from '../game/economy';
 import { DECORATIONS } from '../game/catalog';
 import { DailyChips, dailyItems, GuideSheet, QuizSheet, SpecialSheet } from './DailyUI';
@@ -128,7 +128,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         if (placing || view.kind === 'meeting') return null;
         const lmPending = (s.lmRequests ?? []).filter(r => r.status === 'pending').length;
         if (isMgr && lmPending) return <button className="banner mgr" onClick={() => setSheet('manager')}>📨 หัวหน้าแผนกขอเปลี่ยน LM {lmPending} รายการ → แตะเพื่ออนุมัติ</button>;
-        if (isMgr && !(s.announcements ?? []).some(a => a.month === am) && (day >= 24 || day <= 7))
+        if (isMgr && am >= SEASON_START.slice(0, 7) && !(s.announcements ?? []).some(a => a.month === am) && (day >= 24 || day <= 7))
           return <button className="banner mgr" onClick={() => setSheet('manager')}>📣 เตรียมประกาศรางวัลประจำเดือน {monthTh(am)} ก่อนเข้าประชุม → แตะเพื่อดูผู้ชนะที่ระบบแนะนำ</button>;
         if (user.role === 'player' && !user.lmSetBy && user.activeLmIds.length < minNeed)
           return <button className="banner warn" onClick={openLms}>👔 หัวหน้าแผนกกำหนดให้เลือก LM อย่างน้อย {minNeed} ข้อ → แตะเพื่อเลือกเพิ่ม</button>;
