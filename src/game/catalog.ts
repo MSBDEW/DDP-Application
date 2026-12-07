@@ -6,6 +6,8 @@ export interface Department {
 export interface LeadMeasure {
   id: string; deptId: DeptId; code: string; titleTh: string;
   frequency: 'daily' | 'weekly' | 'event'; kind: 'check' | 'quantity'; unit?: string;
+  /** Real-world cadence note; in the game every LM is played daily so all teams play equally. */
+  cadenceTh?: string; retired?: boolean;
 }
 
 export const PROFIT_TARGET = 80_000_000;
@@ -23,20 +25,30 @@ export const DEPARTMENTS: Department[] = [
 
 export const LMS: LeadMeasure[] = [
   { id: 'sol-1', deptId: 'solution', code: 'LM1', titleTh: 'ตรวจ To-do ใน App WIN', frequency: 'daily', kind: 'check' },
-  { id: 'sol-2', deptId: 'solution', code: 'LM2', titleTh: 'อัปเดต Project ประจำสัปดาห์', frequency: 'weekly', kind: 'check' },
+  { id: 'sol-2', deptId: 'solution', code: 'LM2', titleTh: 'อัปเดต Project ประจำสัปดาห์', frequency: 'daily', kind: 'check', cadenceTh: 'งานจริงรายสัปดาห์' },
   { id: 'adm-1', deptId: 'admin', code: 'LM1', titleTh: 'ตรวจ Shipment Interface จาก E-POD ครบทุก Order', frequency: 'daily', kind: 'check' },
   { id: 'adm-2', deptId: 'admin', code: 'LM2', titleTh: 'ตรวจ Shipment Order ค้างในหน้า Plan Shipment', frequency: 'daily', kind: 'check' },
   { id: 'adm-3', deptId: 'admin', code: 'LM3', titleTh: 'ตรวจเอกสารรับสินค้า RN ก่อนส่งบัญชี', frequency: 'daily', kind: 'check' },
   { id: 'adm-4', deptId: 'admin', code: 'LM4', titleTh: 'ตรวจ Runwave เมื่อข้อมูล WMS ≠ SOA', frequency: 'daily', kind: 'check' },
   { id: 'ast-1', deptId: 'asset', code: 'LM1', titleTh: 'นับพาเลทเปล่า และคืน/โอนเมื่อเกิน 1,350', frequency: 'daily', kind: 'quantity', unit: 'พาเลท' },
-  { id: 'ast-2', deptId: 'asset', code: 'LM2', titleTh: 'ส่งพาเลทให้บริษัทในเครือ / Loscam บางนา', frequency: 'event', kind: 'quantity', unit: 'พาเลท' },
-  { id: 'ast-3', deptId: 'asset', code: 'LM3', titleTh: 'คัดแยกพาเลทชำรุดส่งซ่อม', frequency: 'event', kind: 'quantity', unit: 'พาเลท' },
+  { id: 'ast-2', deptId: 'asset', code: 'LM2', titleTh: 'ส่งพาเลทให้บริษัทในเครือ / Loscam บางนา', frequency: 'daily', cadenceTh: 'เมื่อมีงาน · วันที่ไม่มีให้กรอก 0', kind: 'quantity', unit: 'พาเลท' },
+  { id: 'ast-3', deptId: 'asset', code: 'LM3', titleTh: 'คัดแยกพาเลทชำรุดส่งซ่อม', frequency: 'daily', cadenceTh: 'เมื่อมีงาน · วันที่ไม่มีให้กรอก 0', kind: 'quantity', unit: 'พาเลท' },
   { id: 'inv-1', deptId: 'inventory', code: 'LM1', titleTh: 'ตรวจ Stock ระหว่าง SOA กับ WMS', frequency: 'daily', kind: 'check' },
   { id: 'inv-2', deptId: 'inventory', code: 'LM2', titleTh: 'ตรวจ Transaction ระหว่าง BMS กับ WMS', frequency: 'daily', kind: 'check' },
 ];
 
 export const deptById = (id: DeptId) => DEPARTMENTS.find(d => d.id === id)!;
-export const lmById = (id: string) => LMS.find(l => l.id === id);
+/** LMs approved by the Manager after a dept head's request (added / edited / retired) live in game state; the reducer and UI sync them here. */
+let LM_CUSTOM: Record<string, LeadMeasure> = {};
+export function setLmRegistry(c?: Record<string, LeadMeasure>) { LM_CUSTOM = c ?? {}; }
+export const lmById = (id: string): LeadMeasure | undefined => LM_CUSTOM[id] ?? LMS.find(l => l.id === id);
+const codeNo = (l: LeadMeasure) => Number(l.code.replace(/\D/g, '')) || 0;
+/** Active (not retired) LMs, optionally for one department, in LM-code order. */
+export function activeLms(deptId?: DeptId): LeadMeasure[] {
+  const all = [...LMS.map(l => LM_CUSTOM[l.id] ?? l), ...Object.values(LM_CUSTOM).filter(c => !LMS.some(l => l.id === c.id))];
+  return all.filter(l => !l.retired && (!deptId || l.deptId === deptId)).sort((a, b) => a.deptId.localeCompare(b.deptId) || codeNo(a) - codeNo(b));
+}
+export const nextLmCode = (deptId: DeptId) => `LM${Math.max(0, ...[...LMS.map(l => LM_CUSTOM[l.id] ?? l), ...Object.values(LM_CUSTOM)].filter(l => l.deptId === deptId).map(codeNo)) + 1}`;
 
 export interface Decoration { id: string; nameTh: string; cost: number; emoji: string; tier: 'common' | 'rare' | 'landmark' | 'legend'; minLevel: number }
 /** Zone decorations unlock by TEAM level (1–10); bought with team bricks and placed on the zone grid. */
@@ -70,7 +82,7 @@ export const LEVEL_MULT = [1, 1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.5
 export const FIREWORKS_COST = 50;
 
 /** Each player must take at least 2 LMs; a department with only 1 LM takes 1. */
-export const lmCountOf = (deptId: DeptId) => LMS.filter(l => l.deptId === deptId).length;
+export const lmCountOf = (deptId: DeptId) => activeLms(deptId).length;
 /** Minimum LMs a member must take: set by the department head (default 2, or 1 if the dept has only 1). */
 export const minLmsFor = (deptId: DeptId, override?: number) => Math.max(1, Math.min(override ?? 2, lmCountOf(deptId)));
 /** Season: 1 Dec 2026 – 30 Sep 2027 (BKK). */

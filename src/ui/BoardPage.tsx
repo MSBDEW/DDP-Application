@@ -3,7 +3,7 @@ import { allDeptSummary, monthLabel, personSummary, rangeOf, seasonMonths } from
 import { shiftWeek, weekDays, weekMonday } from '../game/scoreboard';
 import { drawScoreboard, ScreenView } from '../three/StageBoard';
 import type { DeptId } from '../game/catalog';
-import { DEPARTMENTS, deptById, lmById, LMS } from '../game/catalog';
+import { activeLms, DEPARTMENTS, deptById, lmById } from '../game/catalog';
 import { deptAvgPoints, deptDailyStrip, deptScore, levelMult, ranking, streakOf, weekFilter, weeklyStreakOf, playerLevel, teamLevel } from '../game/economy';
 import { isoWeekKey } from '../game/time';
 import { fmt, useGame, useNow } from './hooks';
@@ -88,7 +88,7 @@ export function BoardPage({ onClose, initialTab }: { onClose: () => void; initia
               <small className="muted">ความต่อเนื่อง 10 วันทำงานล่าสุด</small>
               <div className="strip">{strip.map(x => <i key={x.date} title={`${x.date}: ${x.pct ?? '-'}%`} style={{ background: x.pct == null ? '#1e293b' : `color-mix(in srgb, ${d.color} ${Math.max(12, x.pct)}%, #0b1230)` }}>{x.pct == null ? '' : x.pct}</i>)}</div>
               <table className="lm-table"><tbody>
-                {LMS.filter(l => l.deptId === d.id).map(l => {
+                {activeLms(d.id).map(l => {
                   const takers = s.users.filter(u => u.status === 'approved' && u.activeLmIds.includes(l.id));
                   const doneWeek = s.logs.filter(x => x.lmId === l.id && isoWeekKey(new Date(x.at)) === isoWeekKey(now)).length;
                   return <tr key={l.id}><td><b>{l.code}</b> {l.titleTh}</td><td className="num">{takers.length ? `${takers.length} คน` : <span className="warn">ไม่มีคนเลือก</span>}</td><td className="num">{doneWeek} ครั้ง</td></tr>;

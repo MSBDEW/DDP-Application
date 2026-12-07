@@ -5,7 +5,7 @@ import { bkkDateKey, nextMeetingDay } from '../game/time';
 import { zoneSize } from '../game/zoneGrid';
 import { fmt, nowIso, startPlacing, uid, useGame, useNow, useStore } from './hooks';
 
-export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, toast }: { user: User; dept: DeptId; onClose: () => void; onSwitch: (d: DeptId) => void; onDecor: () => void; toast: (t: string, g?: boolean) => void }) {
+export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHead, toast }: { user: User; dept: DeptId; onClose: () => void; onSwitch: (d: DeptId) => void; onDecor: () => void; onHead: () => void; toast: (t: string, g?: boolean) => void }) {
   const s = useGame(); const store = useStore(); const now = useNow(10000);
   const dept = deptById(deptId); const mine = deptId === user.deptId && user.role === 'player';
   const isMgr = user.role === 'manager'; const headId = s.deptHead?.[deptId]; const isHead = headId === user.id;
@@ -34,6 +34,7 @@ export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, toas
         </select>
         <button className="x" onClick={onClose}>✕</button>
       </div>
+      {(isHead || isMgr) && <button className="primary big head-btn" onClick={onHead}>👔 หน้าหัวหน้า · ติดตามทีม + ขอเปลี่ยน LM{(s.lmRequests ?? []).some(r => r.deptId === deptId && r.status === 'pending') ? ' · 📨 รออนุมัติ' : ''}</button>}
       <div className="kpis">
         <div><small>LM สัปดาห์นี้</small><b>{score.pct}%</b><small>{score.done}/{score.expected} ครั้ง</small></div>
         <div><small>⭐ ระดับทีม</small><b>{lvl}/10</b><small>คะแนน LM ×{LEVEL_MULT[lvl]}</small></div>

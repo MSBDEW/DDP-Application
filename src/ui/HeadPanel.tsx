@@ -1,0 +1,84 @@
+import { useState } from 'react';
+import { activeLms, deptById, DeptId, lmById } from '../game/catalog';
+import { GameState, lmDoneNow, LmRequest, playerLevel, streakOf, User } from '../game/economy';
+import { bkkDateKey, bkkWeekday, isoWeekKey } from '../game/time';
+import { nowIso, uid, useGame, useNow, useStore } from './hooks';
+
+const d2 = (iso: string) => { const d = new Date(Date.parse(iso) + 7 * 3600000).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`; };
+const ATT: Record<string, string> = { early: '⭐ ก่อนเวลา', on_time: '✅ ตรงเวลา', late: '⏰ สาย', shift: '🏭 เข้ากะ', absent: '❌ ขาด' };
+
+/** Week-to-date LM % for one member (every LM is daily: workdays so far × LMs taken). */
+export function memberWeek(s: GameState, u: User, now: Date) {
+  const wd = bkkWeekday(now); const days = wd === 0 || wd === 6 ? 5 : wd; const week = isoWeekKey(now);
+  const exp = u.activeLmIds.length * days;
+  const done = u.activeLmIds.reduce((n, id) => n + Math.min(days, new Set(s.logs.filter(l => l.userId === u.id && l.lmId === id && isoWeekKey(new Date(l.at)) === week).map(l => l.dateKey)).size), 0);
+  return { done, exp, pct: exp ? Math.round((done / exp) * 100) : 0 };
+}
+export const todayDone = (s: GameState, u: User, now: Date) => u.activeLmIds.filter(id => lmDoneNow(s, u.id, id, now)).length;
+const lastMeeting = (s: GameState, now: Date) => Object.keys(s.attendance).filter(k => k <= bkkDateKey(now)).sort().pop();
+
+export function LmRequestRow({ r, s }: { r: LmRequest; s: GameState }) {
+  const name = (id?: string) => s.users.find(u => u.id === id)?.gameName ?? '';
+  const op = r.op === 'add' ? '➕ เพิ่ม' : r.op === 'edit' ? '✏️ ปรับ' : '🗑️ ยกเลิก';
+  const st = r.status === 'pending' ? '⏳ รอ Manager อนุมัติ' : r.status === 'approved' ? `✅ อนุมัติ ${d2(r.decidedAt!)}` : `❌ ไม่อนุมัติ ${d2(r.decidedAt!)}`;
+  return <li className={'lmreq ' + r.status}><span><b>{op}</b> {r.op === 'edit' && r.before ? <><s>{r.before}</s> → </> : ''}{r.titleTh}
+    <small>ขอโดย {name(r.by)} {d2(r.at)} · เหตุผล: {r.reason}{r.note ? ` · Manager: ${r.note}` : ''}</small></span><small className="st">{st}</small></li>;
+}
+
+/** Department head's page in their own zone: monitor members today/this week and request LM changes (Manager approves). */
+export function HeadPanel({ user, dept: deptId, onClose, toast }: { user: User; dept: DeptId; onClose: () => void; toast: (t: string, g?: boolean) => void }) {
+  const s = useGame(); const store = useStore(); const now = useNow(10000);
+  const dept = deptById(deptId); const isHead = s.deptHead?.[deptId] === user.id;
+  const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
+  const lms = activeLms(deptId); const lm = lastMeeting(s, now);
+  const reqs = (s.lmRequests ?? []).filter(r => r.deptId === deptId).sort((a, b) => b.at.localeCompare(a.at));
+  const [form, setForm] = useState<null | { op: LmRequest['op']; lmId?: string; titleTh: string; kind: 'check' | 'quantity'; unit: string; reason: string }>(null);
+  const allDone = members.filter(m => m.activeLmIds.length && todayDone(s, m, now) === m.activeLmIds.length).length;
+  const send = () => {
+    if (!form) return;
+    const e = store.dispatch({ type: 'requestLm', req: { id: uid(), deptId, by: user.id, at: nowIso(), op: form.op, lmId: form.lmId, titleTh: form.titleTh, kind: form.kind, unit: form.kind === 'quantity' ? form.unit : undefined, reason: form.reason } });
+    if (e) return toast(e); toast('ส่งคำขอให้ Manager อนุมัติแล้ว 📨', true); setForm(null);
+  };
+  return (
+    <aside className="sheet tall">
+      <div className="sheet-head"><h3>👔 หน้าหัวหน้า · <span style={{ color: dept.color }}>{dept.nameTh}</span></h3><button className="x" onClick={onClose}>✕</button></div>
+      <div className="kpis">
+        <div><small>ทำ LM ครบวันนี้</small><b>{allDone}/{members.length}</b><small>คน</small></div>
+        <div><small>LM สัปดาห์นี้</small><b>{Math.round(members.reduce((a, m) => a + memberWeek(s, m, now).pct, 0) / Math.max(1, members.length))}%</b><small>เฉลี่ยต่อคน</small></div>
+        <div><small>ประชุมล่าสุด</small><b>{lm ? members.filter(m => s.attendance[lm]?.[m.id]).length : 0}/{members.length}</b><small>{lm ? `${lm.slice(8)}/${lm.slice(5, 7)}` : '—'}</small></div>
+      </div>
+      <h4>👥 ติดตามสมาชิก</h4>
+      <div className="mon-wrap"><table className="mon">
+        <thead><tr><th>สมาชิก</th><th>วันนี้</th><th>สัปดาห์</th><th>🔥</th><th>ประชุม</th><th>ทำ LM ล่าสุด</th></tr></thead>
+        <tbody>{members.map(m => { const w = memberWeek(s, m, now); const last = s.logs.filter(l => l.userId === m.id).reduce<string | undefined>((a, l) => (!a || l.at > a ? l.at : a), undefined);
+          const t = todayDone(s, m, now); const n = m.activeLmIds.length;
+          return <tr key={m.id} className={n && t === n ? 'ok' : t === 0 ? 'bad' : ''}>
+            <td><b>{m.gameName}</b>{s.deptHead?.[deptId] === m.id && ' 👔'}<small> Lv{playerLevel(s, m.id).level}</small></td>
+            <td title={m.activeLmIds.map(id => `${lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'} ${lmById(id)?.code}`).join(' ')}>{m.activeLmIds.map(id => <span key={id}>{lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'}</span>)} {t}/{n}</td>
+            <td>{w.pct}%</td><td>{streakOf(s, m.id, now)}</td>
+            <td>{lm ? ATT[s.attendance[lm]?.[m.id] ?? 'absent'] : '—'}</td>
+            <td>{last ? d2(last) : 'ยังไม่เคย'}</td></tr>; })}
+        </tbody></table></div>
+      <small className="muted">แถวเขียว = ทำครบวันนี้ · แดง = ยังไม่ทำเลย · ใช้ปุ่ม 🔔 สะกิด ในหน้าโซนทีมเพื่อเตือนเพื่อน</small>
+
+      <h4>🎯 LM ของแผนก (เล่นทุกวันทุกข้อ)</h4>
+      <ul className="members">{lms.map(l => <li key={l.id}><span><span className="tag" style={{ background: dept.color, color: "#0b1230" }}>{l.code}</span> {l.titleTh}{l.kind === 'quantity' ? <small> · กรอกจำนวน ({l.unit})</small> : ''}{l.cadenceTh ? <small> · {l.cadenceTh}</small> : ''}</span>
+        {isHead && <span className="stepper"><button className="sm" onClick={() => setForm({ op: 'edit', lmId: l.id, titleTh: l.titleTh, kind: l.kind, unit: l.unit ?? '', reason: '' })}>✏️</button>
+          <button className="sm" disabled={lms.length <= 1} onClick={() => setForm({ op: 'remove', lmId: l.id, titleTh: l.titleTh, kind: l.kind, unit: l.unit ?? '', reason: '' })}>🗑️</button></span>}</li>)}</ul>
+      {isHead ? (form ? <div className="form">
+        <b>{form.op === 'add' ? '➕ ขอเพิ่ม LM ใหม่' : form.op === 'edit' ? `✏️ ขอปรับ ${lmById(form.lmId!)?.code}` : `🗑️ ขอยกเลิก ${lmById(form.lmId!)?.code}: ${form.titleTh}`}</b>
+        {form.op !== 'remove' && <>
+          <input placeholder="ชื่อ LM เช่น ตรวจ ASN ก่อนรับสินค้า" value={form.titleTh} onChange={e => setForm({ ...form, titleTh: e.target.value })} />
+          <div className="head-row"><select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as any })} style={{ width: 'auto' }}><option value="check">กดครั้งเดียว (ทำแล้ว)</option><option value="quantity">กรอกจำนวน</option></select>
+            {form.kind === 'quantity' && <input placeholder="หน่วย เช่น พาเลท" value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} style={{ width: 140 }} />}</div></>}
+        <input placeholder="เหตุผลที่ขอเปลี่ยน (Manager ใช้พิจารณา + ขึ้นประกาศ)" value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })} />
+        <small className="muted">ทุก LM เล่นทุกวัน · Manager อนุมัติแล้วจะมีผลทันที และขึ้นบอร์ดประกาศให้ทุกคนเห็นจนถึงประชุมศุกร์ถัดไป</small>
+        <div className="lm-act"><button className="ghost" onClick={() => setForm(null)}>ยกเลิก</button><button className="primary" onClick={send}>📨 ส่งให้ Manager อนุมัติ</button></div>
+      </div> : <button onClick={() => setForm({ op: 'add', titleTh: '', kind: 'check', unit: '', reason: '' })}>➕ ขอเพิ่ม LM ใหม่</button>)
+        : <small className="muted">{user.role === 'manager' ? 'อนุมัติคำขอได้ที่ 🛠️ Manager → คำขอเปลี่ยน LM' : 'เฉพาะหัวหน้าแผนกที่ Manager แต่งตั้งขอเปลี่ยน LM ได้'}</small>}
+
+      <h4>🗂️ ประวัติการขอเปลี่ยน LM ({reqs.length})</h4>
+      <ul className="members">{reqs.map(r => <LmRequestRow key={r.id} r={r} s={s} />)}{!reqs.length && <li className="muted">ยังไม่มีการขอเปลี่ยน</li>}</ul>
+    </aside>
+  );
+}

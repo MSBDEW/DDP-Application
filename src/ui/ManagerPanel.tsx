@@ -4,13 +4,14 @@ import { deptAvgPoints, monthKey, ranking, specialOf, User } from '../game/econo
 import { hidingSpot } from '../game/quiz';
 import { bkkDateKey } from '../game/time';
 import { fmt, nowIso, uid, useGame, useNow, useStore } from './hooks';
+import { LmRequestRow, memberWeek, todayDone } from './HeadPanel';
 
 /** Which month's award to prepare: last month during the first week, otherwise this month (prepare before the month-end meeting). */
 export function awardMonth(now: Date) { const bkk = new Date(now.getTime() + 7 * 3600000); const d = bkk.getUTCDate(); if (d <= 7) { const p = new Date(Date.UTC(bkk.getUTCFullYear(), bkk.getUTCMonth() - 1, 15)); return p.toISOString().slice(0, 7); } return bkk.toISOString().slice(0, 7); }
 const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 export const monthTh = (m: string) => `${TH_MONTH[+m.slice(5, 7) - 1]} ${+m.slice(0, 4) % 100}`;
 
-export function ManagerPanel({ user, onClose, toast }: { user: User; onClose: () => void; toast: (t: string, g?: boolean) => void }) {
+export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onClose: () => void; onTeam: (d: DeptId) => void; toast: (t: string, g?: boolean) => void }) {
   const s = useGame(); const store = useStore(); const now = useNow(10000);
   const pending = s.users.filter(u => u.status === 'pending');
   const players = s.users.filter(u => u.status === 'approved' && u.role === 'player');
@@ -27,6 +28,7 @@ export function ManagerPanel({ user, onClose, toast }: { user: User; onClose: ()
   const [nt, setNt] = useState({ title: '', text: '' });
   const [ann, setAnn] = useState({ title: `ประกาศรางวัลประจำเดือน ${monthTh(am)}`, text: '', user: '', ucoins: 100, ubricks: 0, dept: '', dcoins: 20, dbricks: 100 });
   const sp = specialOf(s, now); const [spk, setSpk] = useState<{ kind: 'quiz' | 'hunt'; coins: number; bricks: number }>({ kind: 'hunt', coins: 50, bricks: 20 });
+  const lmReqs = (s.lmRequests ?? []).filter(r => r.status === 'pending'); const [lmNote, setLmNote] = useState<Record<string, string>>({});
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
   return (
     <aside className="sheet">
@@ -35,6 +37,23 @@ export function ManagerPanel({ user, onClose, toast }: { user: User; onClose: ()
       <ul className="members">{pending.map(p => <li key={p.id}><span><b>{p.gameName}</b> <small>{p.firstName} {p.lastName} · {p.role === 'observer' ? '👁 ผู้สังเกตการณ์' : deptById(p.deptId).nameTh}</small></span>
         <button className="primary sm" onClick={() => d(store.dispatch({ type: 'approveUser', by: user.id, userId: p.id }), 'อนุมัติแล้ว')}>อนุมัติ</button></li>)}
         {!pending.length && <li className="muted">ไม่มีคำขอ</li>}</ul>
+      <h4>📊 ภาพรวมแผนก + หัวหน้าแผนก</h4>
+      <div className="dept-ov">{DEPARTMENTS.map(x => { const mem = players.filter(p => p.deptId === x.id); const full = mem.filter(m => m.activeLmIds.length && todayDone(s, m, now) === m.activeLmIds.length).length;
+        const wk = Math.round(mem.reduce((a, m) => a + memberWeek(s, m, now).pct, 0) / Math.max(1, mem.length)); const pr = lmReqs.filter(r => r.deptId === x.id).length;
+        return <div key={x.id} className="dov" style={{ borderColor: x.color }}>
+          <b style={{ color: x.color }}>{x.nameTh}</b>
+          <small>ครบวันนี้ {full}/{mem.length} คน · สัปดาห์ {wk}%{pr ? ` · 📨 ขอเปลี่ยน LM ${pr}` : ''}</small>
+          <label>👔 หัวหน้า<select value={s.deptHead?.[x.id] ?? ''} onChange={e => e.target.value && d(store.dispatch({ type: 'setDeptHead', by: user.id, deptId: x.id, userId: e.target.value }), 'แต่งตั้งหัวหน้าแผนกแล้ว')}>
+            <option value="">ยังไม่แต่งตั้ง</option>{mem.map(p => <option key={p.id} value={p.id}>{p.gameName}</option>)}</select></label>
+          <button className="sm" onClick={() => onTeam(x.id)}>👥 ดูทีม</button>
+        </div>; })}</div>
+      <small className="muted">หัวหน้าแผนกเท่านั้นที่ขอเพิ่ม/ปรับ/ยกเลิก LM ได้ · Manager อนุมัติด้านล่าง</small>
+      <h4>📨 คำขอเปลี่ยน LM ({lmReqs.length})</h4>
+      <ul className="members">{lmReqs.map(r => <li key={r.id} className="lmreq-act"><ul className="members"><LmRequestRow r={r} s={s} /></ul>
+        <div className="lm-act"><input placeholder="หมายเหตุถึงหัวหน้า (ไม่บังคับ)" value={lmNote[r.id] ?? ''} onChange={e => setLmNote({ ...lmNote, [r.id]: e.target.value })} />
+          <button className="ghost sm" onClick={() => d(store.dispatch({ type: 'decideLm', by: user.id, reqId: r.id, approve: false, note: lmNote[r.id], at: nowIso() }), 'ไม่อนุมัติคำขอแล้ว')}>ไม่อนุมัติ</button>
+          <button className="primary sm" onClick={() => d(store.dispatch({ type: 'decideLm', by: user.id, reqId: r.id, approve: true, note: lmNote[r.id], at: nowIso() }), '✅ อนุมัติแล้ว · ขึ้นบอร์ดประกาศจนถึงประชุมศุกร์ถัดไป')}>อนุมัติ</button></div></li>)}
+        {!lmReqs.length && <li className="muted">ไม่มีคำขอ</li>}</ul>
       <h4>📣 ประกาศรางวัลประจำเดือน {monthTh(am)}</h4>
       {done ? <small className="muted">ประกาศแล้ว: {done.title}</small> : <div className="form">
         <small className="muted">แนะนำจากคะแนนเดือนนี้: 🥇 {topP?.points ? `${topP.user.gameName} (${fmt(topP.points)} แต้ม)` : '—'} · 🏆 ทีม {topD?.x.nameTh} (เฉลี่ย {fmt(topD?.avg ?? 0)}/คน)</small>
@@ -59,10 +78,6 @@ export function ManagerPanel({ user, onClose, toast }: { user: User; onClose: ()
         <select value={spk.kind} onChange={e => setSpk({ ...spk, kind: e.target.value as any })}><option value="hunt">🔍 หาตัวละครลับในเมือง</option><option value="quiz">❓ ตอบคำถาม DDP 5 ข้อ</option></select>
         <label>🪙<input type="number" value={spk.coins} onChange={e => setSpk({ ...spk, coins: +e.target.value })} /></label><label>🧱<input type="number" value={spk.bricks} onChange={e => setSpk({ ...spk, bricks: +e.target.value })} /></label>
         <button className="primary" onClick={() => d(store.dispatch({ type: 'startSpecial', by: user.id, month: monthKey(now), kind: spk.kind, coins: spk.coins, bricks: spk.bricks, at: nowIso() }), 'เริ่มกิจกรรมพิเศษแล้ว 🎯')}>เริ่ม</button></div>}
-      <h4>👔 หัวหน้าแผนก</h4>
-      <div className="form">{DEPARTMENTS.map(x => <label key={x.id}>{x.nameTh}<select value={s.deptHead?.[x.id] ?? ''} onChange={e => e.target.value && d(store.dispatch({ type: 'setDeptHead', by: user.id, deptId: x.id, userId: e.target.value }), 'แต่งตั้งหัวหน้าแผนกแล้ว')}>
-        <option value="">ยังไม่แต่งตั้ง</option>{players.filter(p => p.deptId === x.id).map(p => <option key={p.id} value={p.id}>{p.gameName}</option>)}</select></label>)}
-        <small className="muted">หัวหน้าแผนกปรับจำนวน LM ขั้นต่ำที่สมาชิกต้องเลือกได้ในหน้าโซนทีม</small></div>
       <h4>🎤 ผู้ดำเนินรายการประจำ (Default)</h4>
       <div className="form row3">
         <select value={host} onChange={e => setHost(e.target.value)}><option value="">เลือกพนักงาน</option>{players.map(p => <option key={p.id} value={p.id}>{p.gameName} · {deptById(p.deptId).nameTh}</option>)}</select>

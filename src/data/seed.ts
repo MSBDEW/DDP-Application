@@ -1,4 +1,4 @@
-import { LMS } from '../game/catalog';
+import { lmById } from '../game/catalog';
 import { Action, applyAction, emptyState, GameState } from '../game/economy';
 
 const people: [string, string, string, 'solution' | 'admin' | 'asset' | 'inventory', string, string[]][] = [
@@ -25,9 +25,9 @@ export function seedState(now: Date): GameState {
     const d = new Date(now.getTime() - back * 86400000); d.setUTCHours(3, 0, 0, 0);
     const wd = new Date(d.getTime() + 7 * 3600000).getUTCDay(); if (wd === 0 || wd === 6) continue;
     people.forEach(([id, , , , , lms], i) => lms.forEach((lm, j) => {
-      const l = LMS.find(x => x.id === lm)!;
+      const l = lmById(lm)!;
       if ((i * 7 + back * 3 + j * 2) % 5 === 0) return;
-      if (l.frequency === 'event' && (back + i) % 3) return;
+      if (l.cadenceTh?.startsWith('เมื่อมีงาน') && (back + i) % 3) return;
       acts.push({ type: 'logLm', userId: id, lmId: lm, at: d.toISOString(), value: l.kind === 'quantity' ? 1380 - back * 5 : undefined });
     }));
   }

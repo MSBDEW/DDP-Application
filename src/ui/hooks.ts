@@ -1,3 +1,4 @@
+import { setLmRegistry } from '../game/catalog';
 import { local, session } from '../data/safeStorage';
 // Previews (sky, team level, Friday rehearsal) last only for this visit, so a device never stays stuck on a preview.
 ['ddpcity.skyOverride', 'ddpcity.levelPreview', 'ddpcity.clockOffset'].forEach(k => local.removeItem(k));
@@ -10,7 +11,9 @@ export const StoreCtx = createContext<DataStore>(null as any);
 export const useStore = () => useContext(StoreCtx);
 export function useGame(): GameState {
   const st = useStore();
-  return useSyncExternalStore(cb => st.subscribe(cb), () => st.getState());
+  const s = useSyncExternalStore(cb => st.subscribe(cb), () => st.getState());
+  setLmRegistry(s.lmCustom); // approved LM changes (added / edited / retired) used by lmById everywhere
+  return s;
 }
 /** Demo clock: real time, or a simulated Friday 16:00 (Bangkok) for meeting rehearsal. */
 const OFFSET_KEY = 'ddpcity.clockOffset';

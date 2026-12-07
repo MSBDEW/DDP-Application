@@ -1,8 +1,8 @@
-import { COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, FIREWORKS_COST, LEVEL_MULT, lmById, LMS, minLmsFor, SEASON_START } from './catalog';
+import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREWORKS_COST, LeadMeasure, LEVEL_MULT, lmById, LMS, minLmsFor, nextLmCode, SEASON_START, setLmRegistry } from './catalog';
 import { dailyQuiz, specialQuiz } from './quiz';
 import { layoutZone } from './zoneGrid';
 import { festivalOf, SANTA_BRICKS } from './festival';
-import { beforeFridayMeeting, bkkDateKey, bkkWeekday, fridaysOfMonth, isoWeekKey, meetingStatus, MeetingStatus, occurrenceKey, prevDateKey, prevWeekKey } from './time';
+import { beforeFridayMeeting, bkkDateKey, bkkWeekday, fridaysOfMonth, isoWeekKey, meetingStatus, MeetingStatus, nextMeetingDay, occurrenceKey, prevDateKey, prevWeekKey } from './time';
 
 /** Scoring rules (pilot defaults proposed 2026-12-06, configurable). Points = coins earned. */
 export const REWARD = {
@@ -29,7 +29,10 @@ export interface Commitment { id: string; userId: string; weekKey: string; text:
 export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
 export interface MeetingState { date: string; hostId?: string; order: DeptId[]; current: number; screenWeek?: string; screenView?: 'overview' | DeptId | '' }
 export interface DailyRec { board?: boolean; quiz?: 'right' | 'wrong'; minutes?: number; news?: string[]; newsAll?: boolean }
-export interface Notice { id: string; title: string; text: string; by: string; at: string }
+export interface Notice { id: string; title: string; text: string; by: string; at: string; until?: string }
+/** A dept head asks to add / edit / remove one of the department's LMs; the Manager approves or rejects. Kept forever as the change log. */
+export interface LmRequest { id: string; deptId: DeptId; by: string; at: string; op: 'add' | 'edit' | 'remove'; lmId?: string; titleTh: string; kind: 'check' | 'quantity'; unit?: string; reason: string;
+  status: 'pending' | 'approved' | 'rejected'; decidedBy?: string; decidedAt?: string; note?: string; resultLmId?: string; before?: string }
 export interface WorkCase { n: number; note: string; fix?: string; by: string; at: string }
 export interface Announcement { id: string; month: string; title: string; text: string; winners: { kind: 'user' | 'dept'; id: string; coins: number; bricks: number }[]; by: string; at: string }
 export interface Special { month: string; kind: 'quiz' | 'hunt'; coins: number; bricks: number; by: string; at: string; done: Record<string, number> }
@@ -46,6 +49,7 @@ export interface GameState {
   fx: FxEvent[]; commitments: Commitment[]; nudges?: Nudge[];
   daily?: Record<string, Record<string, DailyRec>>; deptHead?: Partial<Record<DeptId, string>>; deptMinLms?: Partial<Record<DeptId, number>>; workCases?: Partial<Record<DeptId, Record<string, WorkCase>>>; shifts?: Record<string, Record<string, string>>; notices?: Notice[];
   announcements?: Announcement[]; specials?: Special[];
+  lmCustom?: Record<string, LeadMeasure>; lmRequests?: LmRequest[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
 }
 
@@ -64,6 +68,8 @@ export type Action =
   | { type: 'answerQuiz'; userId: string; at: string; choice: number }
   | { type: 'playTick'; userId: string; at: string }
   | { type: 'setDeptHead'; by: string; deptId: DeptId; userId: string }
+  | { type: 'requestLm'; req: Omit<LmRequest, 'status' | 'decidedBy' | 'decidedAt' | 'note' | 'resultLmId' | 'before'> }
+  | { type: 'decideLm'; by: string; reqId: string; approve: boolean; note?: string; at: string }
   | { type: 'setDeptMinLms'; by: string; deptId: DeptId; n: number }
   | { type: 'logCases'; by: string; deptId: DeptId; day: string; n: number; note: string; fix?: string; at: string }
   | { type: 'markShift'; by: string; day: string; userId: string; on: boolean; at: string }
@@ -195,6 +201,7 @@ const OBSERVER_BLOCKED = new Set<Action['type']>(['setActiveLms', 'logLm', 'buyD
 const actorOf = (a: Action): string | undefined => (a as any).userId ?? (a as any).by ?? (a as any).from ?? (a as any).issue?.by;
 export const isObserver = (s: GameState, id?: string) => !!id && userById(s, id)?.role === 'observer';
 export function applyAction(s: GameState, a: Action): { state: GameState; error?: string } {
+  setLmRegistry(s.lmCustom);
   if (OBSERVER_BLOCKED.has(a.type) && isObserver(s, actorOf(a))) return { state: s, error: 'ผู้สังเกตการณ์ดูได้อย่างเดียว ไม่ต้องทำ LM หรือใช้อิฐทีม' };
   return applyActionInner(s, a);
 }
@@ -422,9 +429,41 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
       if (userById(s, a.userId)?.deptId !== a.deptId) return fail('หัวหน้าต้องอยู่ในแผนกนั้น');
       return ok({ deptHead: { ...(s.deptHead ?? {}), [a.deptId]: a.userId } });
+    case 'requestLm': {
+      const r = a.req; if (s.deptHead?.[r.deptId] !== r.by) return fail('เฉพาะหัวหน้าแผนกที่ Manager แต่งตั้งเท่านั้น');
+      const cur = r.lmId ? lmById(r.lmId) : undefined;
+      if (r.op !== 'add' && (!cur || cur.deptId !== r.deptId || cur.retired)) return fail('ไม่พบ LM นี้ในแผนก');
+      if (r.op !== 'remove' && !r.titleTh.trim()) return fail('ใส่ชื่อ LM');
+      if (r.op === 'remove' && activeLms(r.deptId).length <= 1) return fail('แผนกต้องมี LM อย่างน้อย 1 ข้อ');
+      if (!r.reason.trim()) return fail('ใส่เหตุผลที่ขอเปลี่ยน');
+      if (r.lmId && (s.lmRequests ?? []).some(x => x.status === 'pending' && x.lmId === r.lmId)) return fail('LM นี้มีคำขอรออนุมัติอยู่แล้ว');
+      const req: LmRequest = { ...r, titleTh: (r.op === 'remove' ? cur!.titleTh : r.titleTh).trim(), reason: r.reason.trim(), status: 'pending', before: cur ? `${cur.code} ${cur.titleTh}` : undefined };
+      return ok({ lmRequests: [...(s.lmRequests ?? []), req] });
+    }
+    case 'decideLm': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager อนุมัติการเปลี่ยน LM');
+      const r = (s.lmRequests ?? []).find(x => x.id === a.reqId); if (!r || r.status !== 'pending') return fail('ไม่พบคำขอที่รออนุมัติ');
+      const decided: LmRequest = { ...r, status: a.approve ? 'approved' : 'rejected', decidedBy: a.by, decidedAt: a.at, note: a.note?.trim() || undefined };
+      if (!a.approve) return ok({ lmRequests: (s.lmRequests ?? []).map(x => (x.id === r.id ? decided : x)) });
+      const custom = { ...(s.lmCustom ?? {}) }; let users = s.users; let lm: LeadMeasure;
+      if (r.op === 'add') {
+        lm = { id: `${r.deptId}-c${Date.parse(r.at).toString(36)}`, deptId: r.deptId, code: nextLmCode(r.deptId), titleTh: r.titleTh, frequency: 'daily', kind: r.kind, unit: r.kind === 'quantity' ? r.unit || 'รายการ' : undefined };
+      } else {
+        const cur = lmById(r.lmId!); if (!cur || cur.retired) return fail('LM นี้ถูกลบไปแล้ว');
+        lm = r.op === 'edit' ? { ...cur, titleTh: r.titleTh, kind: r.kind, unit: r.kind === 'quantity' ? r.unit || cur.unit || 'รายการ' : undefined } : { ...cur, retired: true };
+        if (r.op === 'remove') users = s.users.map(u => (u.activeLmIds.includes(cur.id) ? { ...u, activeLmIds: u.activeLmIds.filter(x => x !== cur.id) } : u));
+      }
+      custom[lm.id] = lm; setLmRegistry(custom);
+      // announce on the news board until the next Friday WIG meeting so everyone knows
+      const now = new Date(a.at); let until = new Date(nextMeetingDay(now) + 'T09:00:00Z'); if (until <= now) until = new Date(until.getTime() + 7 * 86400000);
+      const verb = r.op === 'add' ? 'เพิ่ม' : r.op === 'edit' ? 'ปรับ' : 'ยกเลิก';
+      const notice: Notice = { id: `lm-${r.id}`, by: a.by, at: a.at, until: until.toISOString(), title: `🎯 ${deptById(r.deptId).nameTh} ${verb} ${lm.code}: ${lm.titleTh}`,
+        text: `${r.op === 'edit' && r.before ? `เดิม: ${r.before}\n` : ''}เหตุผล: ${r.reason}\nหัวหน้าแผนก ${userById(s, r.by)?.gameName ?? ''} ขอเมื่อ ${r.at.slice(0, 10)} · Manager อนุมัติ ${a.at.slice(0, 10)} · มีผลทันที (เล่นทุกวัน)${r.op === 'add' ? ' · สมาชิกเพิ่ม LM นี้ได้ที่ "แก้ไข LM"' : ''}` };
+      return ok({ lmCustom: custom, users, notices: [...(s.notices ?? []), notice], lmRequests: (s.lmRequests ?? []).map(x => (x.id === r.id ? { ...decided, resultLmId: lm.id } : x)) });
+    }
     case 'setDeptMinLms': {
       if (!isManager(s, a.by) && s.deptHead?.[a.deptId] !== a.by) return fail('เฉพาะหัวหน้าแผนกหรือ Manager');
-      const n = Math.max(1, Math.min(LMS.filter(l => l.deptId === a.deptId).length, Math.round(a.n)));
+      const n = Math.max(1, Math.min(activeLms(a.deptId).length, Math.round(a.n)));
       return ok({ deptMinLms: { ...(s.deptMinLms ?? {}), [a.deptId]: n } });
     }
     case 'logCases': {
@@ -628,7 +667,7 @@ export function newsItems(s: GameState, now: Date): NewsItem[] {
   const out: NewsItem[] = [];
   for (const a of s.announcements ?? []) if (recent(a.at, 40)) out.push({ id: `ann-${a.id}`, kind: 'award', title: a.title, at: a.at, by: a.by });
   const sp = specialOf(s, now); if (sp) out.push({ id: `sp-${sp.month}`, kind: 'special', title: sp.kind === 'hunt' ? 'กิจกรรมพิเศษ: หาน้องพาเลททอง' : 'กิจกรรมพิเศษ: ตอบคำถาม DDP 5 ข้อ', at: sp.at, by: sp.by });
-  for (const n of s.notices ?? []) if (recent(n.at, 30)) out.push({ id: `nt-${n.id}`, kind: 'notice', title: n.title, at: n.at, by: n.by });
+  for (const n of s.notices ?? []) if (n.until ? Date.parse(n.until) > t && Date.parse(n.at) <= t + 60000 : recent(n.at, 30)) out.push({ id: `nt-${n.id}`, kind: 'notice', title: n.title, at: n.at, by: n.by });
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
 }
 export const unreadNews = (s: GameState, userId: string, now: Date) => { const read = dailyOf(s, userId, bkkDateKey(now)).news ?? []; return newsItems(s, now).filter(n => !read.includes(n.id)); };

@@ -19,13 +19,6 @@ test('double tap pays once; coins and bricks both credited', () => {
   expect(coinsOf(s, 'a')).toBe(10); expect(bricksOf(s, 'admin')).toBe(10);
 });
 
-test('weekly LM once per ISO week', () => {
-  let s = run(base(), { type: 'register', user: { id: 'b', username: 'bo', passHash: 'x', firstName: 'B', lastName: 'O', gameName: 'Bo', deptId: 'solution', avatar: { body: 'm', hair: 0, skin: '#fff' } } },
-    { type: 'approveUser', by: 'm', userId: 'b' }, { type: 'setActiveLms', userId: 'b', lmIds: ['sol-1', 'sol-2'] },
-    { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-07T03:00:00Z' });
-  expect(applyAction(s, { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-10T03:00:00Z' }).error).toBeTruthy();
-  expect(applyAction(s, { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-14T03:00:00Z' }).error).toBeUndefined();
-});
 
 test('cannot overspend team bricks', () => {
   let s = run(base(), { type: 'approveUser', by: 'm', userId: 'a' });
@@ -102,12 +95,6 @@ test('reactions pay +1 only while in the meeting, capped at 10', () => {
   expect(coinsOf(s, 'a')).toBe(10 + 10);
 });
 
-test('weekly LM: 15 before Friday 16:00, 10 after', () => {
-  let s = run(base(), { type: 'register', user: { id: 'b', username: 'bo', passHash: 'x', firstName: 'B', lastName: 'O', gameName: 'Bo', deptId: 'solution', avatar: { body: 'm', hair: 0, skin: '#fff' } } },
-    { type: 'approveUser', by: 'm', userId: 'b' }, { type: 'setActiveLms', userId: 'b', lmIds: ['sol-1', 'sol-2'] },
-    { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-11T08:00:00Z' }, { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-18T10:00:00Z' });
-  expect(coinsOf(s, 'b')).toBe(25);
-});
 
 test('close week: top player per dept +50 and best average dept +100 bricks, only once', () => {
   let s = run(ready(), { type: 'logLm', userId: 'a', lmId: 'adm-1', at: '2026-12-07T03:00:00Z' }, { type: 'closeWeek', by: 'm', at: '2026-12-11T09:30:00Z' });

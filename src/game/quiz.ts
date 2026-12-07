@@ -1,4 +1,4 @@
-import { DEPARTMENTS, deptById, DeptId, LMS, PROFIT_TARGET } from './catalog';
+import { activeLms, DEPARTMENTS, deptById, DeptId, PROFIT_TARGET } from './catalog';
 
 export interface QuizQ { id: string; q: string; choices: string[]; answer: number; explain: string }
 
@@ -39,8 +39,8 @@ export function dailyQuiz(userId: string, deptId: DeptId, day: string): QuizQ {
     return make(`wig-${d.id}`, `WIG ของแผนก ${d.nameTh} คืออะไร`, d.wig.titleTh, others, `${d.wig.titleTh} จาก ${d.wig.from} → ${d.wig.to} ${d.wig.unit}`, seed);
   }
   if (kind === 1) {
-    const mine = LMS.filter(l => l.deptId === d.id); const lm = mine[seed % mine.length];
-    const others = LMS.filter(l => l.deptId !== d.id).map(l => l.titleTh); const pick = shuffle(others, seed).slice(0, 3);
+    const mine = activeLms(d.id); const lm = mine[seed % mine.length];
+    const others = activeLms().filter(l => l.deptId !== d.id).map(l => l.titleTh); const pick = shuffle(others, seed).slice(0, 3);
     return make(`lm-${lm.id}`, `ข้อใดเป็น LM ของแผนก ${d.nameTh}`, lm.titleTh, pick, `${lm.code}: ${lm.titleTh}`, seed);
   }
   if (kind === 2) {

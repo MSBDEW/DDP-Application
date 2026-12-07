@@ -21,9 +21,11 @@ import { LmPicker } from './LmPicker';
 import { BoardPage } from './BoardPage';
 import { NewsCenter } from './NewsCenter';
 import { DecorMode } from './DecorMode';
+import { HeadPanel } from './HeadPanel';
+import type { DeptId } from '../game/catalog';
 
 const AvatarPreview = lazy(() => import('./AvatarPreview').then(m => ({ default: m.AvatarPreview })));
-type Sheet = null | 'zone' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news';
+type Sheet = null | 'zone' | 'head' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news';
 export const EMPTY_CLICK = 'ddp:empty-click';
 
 export function Hud({ user, view, onView, onLogout }: { user: User; view: View; onView: (v: View) => void; onLogout: () => void }) {
@@ -33,7 +35,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   const [qty, setQty] = useState<Record<string, string>>({});
   const [draftAv, setDraftAv] = useState<Avatar>(user.avatar);
   const [draftLms, setDraftLms] = useState<string[]>(user.activeLmIds);
-  const [board, setBoard] = useState(false);
+  const [board, setBoard] = useState(false); const [headDept, setHeadDept] = useState<DeptId>(user.deptId);
   const placing = usePlacing();
   // daily list: opening the board counts once a day
   useEffect(() => { if (board) store.dispatch({ type: 'readBoard', userId: user.id, at: nowIso() }); }, [board]);
@@ -124,6 +126,8 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         const latest = [...(s.announcements ?? [])].sort((a, b) => b.at.localeCompare(a.at))[0];
         const minNeed = minLmsFor(user.deptId, s.deptMinLms?.[user.deptId]);
         if (placing || view.kind === 'meeting') return null;
+        const lmPending = (s.lmRequests ?? []).filter(r => r.status === 'pending').length;
+        if (isMgr && lmPending) return <button className="banner mgr" onClick={() => setSheet('manager')}>📨 หัวหน้าแผนกขอเปลี่ยน LM {lmPending} รายการ → แตะเพื่ออนุมัติ</button>;
         if (isMgr && !(s.announcements ?? []).some(a => a.month === am) && (day >= 24 || day <= 7))
           return <button className="banner mgr" onClick={() => setSheet('manager')}>📣 เตรียมประกาศรางวัลประจำเดือน {monthTh(am)} ก่อนเข้าประชุม → แตะเพื่อดูผู้ชนะที่ระบบแนะนำ</button>;
         if (user.role === 'player' && user.activeLmIds.length < minNeed)
@@ -145,7 +149,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
             lmMin ? <button className={'lm-mini ' + (open.length === 0 ? 'done' : '')} onClick={toggleLm}>
               🎯 ภารกิจวันนี้ <b>{lms.length - open.length}/{lms.length}</b>{open.length === 0 ? ' ✅' : ''} · 📋 ประจำวัน <b>{dailyDone.done}/{dailyDone.total}</b><span className="chev">▲ ขยาย</span></button> :
             <section className={'lm-card ' + (open.length === 0 ? 'done' : '')}>
-              <div className="lm-head"><b>ภารกิจวันนี้</b><span>{lms.length - open.length}/{lms.length} เสร็จ</span><button className="sm" onClick={openLms}>แก้ไข LM</button><button className="sm fold" onClick={toggleLm} title="ย่อ">▼ ย่อ</button></div>
+              <div className="lm-head"><b>ภารกิจวันนี้</b><span>{lms.length - open.length}/{lms.length} เสร็จ</span><button className="sm" onClick={openLms}>เลือก LM</button><button className="sm fold" onClick={toggleLm} title="ย่อ">▼ ย่อ</button></div>
               {pendingDailyLms(s, user.id, bkkDateKey(now)).length > 0 && nudgesFor(s, user.id, bkkDateKey(now)).length > 0 &&
                 <div className="nudge-in">🔔 {[...new Set(nudgesFor(s, user.id, bkkDateKey(now)).map(n => s.users.find(u => u.id === n.from)?.gameName))].join(', ')} สะกิดคุณ: ทำ LM ให้ครบวันนี้ ทีมรออยู่นะ 💪</div>}
               {lms.map(lm => { const done = lmDoneNow(s, user.id, lm.id, now); return (
@@ -171,7 +175,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </>
       )}
 
-      {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} toast={show} />}
+      {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} onHead={() => { setHeadDept(view.dept); setSheet('head'); }} toast={show} />}
       {view.kind === 'city' && sheet === null && (
         <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button>{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
       )}
@@ -193,7 +197,8 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
       {sheet === 'news' && <NewsCenter user={user} onClose={() => setSheet(null)} onSpecial={() => setSheet('special')} toast={show} />}
       {sheet === 'guide' && <GuideSheet s={s} user={user} onClose={() => setSheet(null)} />}
       {sheet === 'special' && <SpecialSheet s={s} user={user} now={now} onClose={() => setSheet(null)} onDone={a => { const e = store.dispatch({ type: 'completeSpecial', userId: user.id, at: nowIso(), answers: a }); e ? show(e) : show('ส่งแล้ว ได้รางวัลกิจกรรมพิเศษ 🎉', true); return e; }} />}
-      {sheet === 'manager' && <ManagerPanel user={user} onClose={() => setSheet(null)} toast={show} />}
+      {sheet === 'manager' && <ManagerPanel user={user} onClose={() => setSheet(null)} onTeam={x => { setHeadDept(x); setSheet('head'); }} toast={show} />}
+      {sheet === 'head' && <HeadPanel user={user} dept={headDept} onClose={() => setSheet(null)} toast={show} />}
       {sheet === 'menu' && <MenuPanel user={user} onClose={() => setSheet(null)} onLogout={onLogout} onAvatar={openAvatar} onLms={isMgr ? undefined : openLms} onGuide={() => setSheet('guide')} />}
       {board && <BoardPage key={boardTab ?? 'x'} initialTab={boardTab as any} onClose={() => { setBoard(false); setBoardTab(undefined); }} />}
       {toast && <div className={'toast ' + (toast.good ? 'good' : '')}>{toast.text}</div>}

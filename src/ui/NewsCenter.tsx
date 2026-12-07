@@ -57,6 +57,7 @@ export function NewsCenter({ user, onClose, onSpecial, toast }: { user: User; on
                 {sp.done[user.id] == null ? <button className="primary" onClick={onSpecial}>เริ่มภารกิจ ▶</button> : <p className="ok">✔ คุณร่วมแล้ว</p>}
               </>}
               {nt && <p className="pre">{nt.text || '—'}</p>}
+              {nt?.until && <small className="muted">📌 ปักประกาศไว้จนถึงประชุม WIG {new Date(Date.parse(nt.until) + 7 * 3600000).toISOString().slice(0, 10).split('-').reverse().join('/')} 16:00</small>}
             </div>}
           </section>;
         })}
