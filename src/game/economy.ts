@@ -223,6 +223,13 @@ export function disciplinedPlayers(s: GameState, now: Date, n = 5) {
 /** Selling back returns exactly what the team paid (same price as bought). */
 export const decoRefund = (x: PlacedDeco) => x.paid ?? DECORATIONS.find(d => d.id === x.decoId)?.cost ?? 0;
 
+/** Equal LM pay for everyone: a full week of one's own daily + weekly LMs is worth the same as 2 daily LMs × 5 days
+ *  (= 100 coins / 100 bricks before the team-level multiplier), whatever the number or mix of LMs. Returns the multiplier per LM tick. */
+export function lmShare(u: User) {
+  const fs = u.activeLmIds.map(id => lmById(id)?.frequency); const slots = fs.filter(f => f === 'daily').length * 5 + fs.filter(f => f === 'weekly').length;
+  return slots ? 10 / slots : 1;
+}
+
 // ---------- reducer ----------
 /** Observers (executives / DDP team) watch and join meetings but never log LMs, spend team bricks or count toward a department. */
 const OBSERVER_BLOCKED = new Set<Action['type']>(['setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue']);
@@ -290,8 +297,9 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (s.logs.some(l => l.key === key)) return fail('บันทึกแล้วสำหรับรอบนี้');
       const logs = [...s.logs, { key, userId: u.id, lmId: lm.id, deptId: u.deptId, occ, dateKey: bkkDateKey(now), value: a.value, at: a.at }];
       const mult = levelMult(s, u.deptId, now);
-      const base = lm.frequency === 'weekly' ? (beforeFridayMeeting(now) ? REWARD.lmWeeklyOnTime : REWARD.lmWeeklyLate) : REWARD.lmDaily;
-      const ledger = [...s.ledger, { userId: u.id, deptId: u.deptId, coins: Math.round(base * mult), bricks: Math.round(REWARD.lmBricks * mult), reason: `LM ${lm.code}${mult > 1 ? ` ×${mult}` : ''}`, at: a.at }];
+      const share = lmShare(u); const late = lm.frequency === 'weekly' && !beforeFridayMeeting(now) ? REWARD.lmWeeklyLate / REWARD.lmWeeklyOnTime : 1;
+      const base = lm.frequency === 'event' ? REWARD.lmDaily : REWARD.lmDaily * share * late;
+      const ledger = [...s.ledger, { userId: u.id, deptId: u.deptId, coins: Math.round(base * mult), bricks: Math.round(REWARD.lmBricks * (lm.frequency === 'event' ? 1 : share) * mult), reason: `LM ${lm.code}${mult > 1 ? ` ×${mult}` : ''}`, at: a.at }];
       const after2 = { ...s, logs };
       if (lm.frequency === 'daily') {
         const before = streakOf(s, u.id, now); const after = streakOf(after2, u.id, now);

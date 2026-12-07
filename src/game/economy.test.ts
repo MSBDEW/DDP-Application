@@ -232,9 +232,15 @@ test('weekly LM once per ISO week', () => {
   expect(applyAction(s, { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-14T03:00:00Z' }).error).toBeUndefined();
 });
 
-test('weekly LM: 15 before Friday 16:00, 10 after', () => {
+test('weekly LM: full share before Friday 16:00, 2/3 after (share = 100 coins/week ÷ 6 slots)', () => {
   let s = run(base(), { type: 'register', user: { id: 'b', username: 'bo', passHash: 'x', firstName: 'B', lastName: 'O', gameName: 'Bo', deptId: 'solution', avatar: { body: 'm', hair: 0, skin: '#fff' } } },
     { type: 'approveUser', by: 'm', userId: 'b' }, { type: 'setActiveLms', userId: 'b', lmIds: ['sol-1', 'sol-2'] },
     { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-11T08:00:00Z' }, { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-18T10:00:00Z' });
-  expect(coinsOf(s, 'b')).toBe(25);
+  expect(coinsOf(s, 'b')).toBe(17 + 11);
+});
+
+test('equal LM pay: 2 or 4 daily LMs → a fully done day pays 20 coins either way', () => {
+  let s = run(base(), { type: 'approveUser', by: 'm', userId: 'a' }, { type: 'setActiveLms', userId: 'a', lmIds: ['adm-1', 'adm-2', 'adm-3', 'adm-4'] });
+  for (const id of ['adm-1', 'adm-2', 'adm-3', 'adm-4']) s = run(s, { type: 'logLm', userId: 'a', lmId: id, at: '2026-12-08T03:00:00Z' });
+  expect(coinsOf(s, 'a')).toBe(20);
 });

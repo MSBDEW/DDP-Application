@@ -66,7 +66,7 @@ export function GuideSheet({ s, user, onClose }: { s: GameState; user: User; onC
     <div className="sheet-head"><h3>📖 คู่มือ HAVI Solution DDP City</h3><button className="x" onClick={onClose}>✕</button></div>
     <h4>📋 ภารกิจประจำวัน (ทำครบ = ได้คะแนนเต็มของวัน)</h4>
     <ol>
-      <li><b>ทำ LM ของตัวเอง</b> กด "ทำแล้ว" ทุกข้อที่เลือกไว้ (แผนกคุณต้องเลือกอย่างน้อย {min} ข้อ · หัวหน้าแผนก{head ? ` ${s.users.find(u => u.id === head)?.gameName}` : ''} เป็นคนกำหนด) · LM รายวัน +{REWARD.lmDaily}🪙 +{REWARD.lmBricks}🧱 ต่อข้อ × ตัวคูณระดับทีม</li>
+      <li><b>ทำ LM ของตัวเอง</b> กด "ทำแล้ว" ทุกข้อที่เลือกไว้ (แผนกคุณต้องเลือกอย่างน้อย {min} ข้อ · หัวหน้าแผนก{head ? ` ${s.users.find(u => u.id === head)?.gameName}` : ''} เป็นคนกำหนด) · ทำครบทุกข้อของตัวเอง = วันละ 20🪙 เท่ากันทุกคน (แบ่งตามจำนวนข้อ เช่น 2 ข้อได้ข้อละ 10, 4 ข้อได้ข้อละ 5) × ตัวคูณระดับทีม</li>
       <li><b>เปิดอ่านบอร์ด</b> กดปุ่ม 📊 บอร์ด ดูคะแนนแผนกและตัวเอง +{REWARD.boardRead}🪙</li>
       <li><b>คำถามประจำวัน</b> 1 ข้อเกี่ยวกับ DDP/WIG/LM ของแผนก ถูก +{REWARD.quizRight}🪙 +{REWARD.quizRightBricks}🧱 · ผิด +{REWARD.quizWrong}🪙</li>
       <li><b>อยู่ในเกมครบ {REWARD.playMinutes} นาที/วัน</b> นับเฉพาะตอนเปิดหน้าเกม +{REWARD.playCoins}🪙 +{REWARD.playBricks}🧱 (เข้าคะแนนทีมด้วย)</li>
@@ -85,7 +85,7 @@ export function GuideSheet({ s, user, onClose }: { s: GameState; user: User; onC
     <p>แตะบอร์ดประกาศที่ลานกลาง (หรือแถบแจ้งเตือน) อ่านทุกหัวข้อ: รางวัลประจำเดือน · กิจกรรมพิเศษ · ประกาศทั่วไป · มี ❗ หมุนรอบบอร์ดจนกว่าจะอ่านครบ · อ่านครบทุกวัน +{REWARD.readAllNews}🪙</p>
     <h4>📅 ประจำสัปดาห์</h4>
     <ul>
-      <li>LM รายสัปดาห์ ก่อนศุกร์ 16:00 +{REWARD.lmWeeklyOnTime}🪙 (หลังจากนั้น +{REWARD.lmWeeklyLate})</li>
+      <li>LM รายสัปดาห์ นับเป็น 1 ช่องต่อสัปดาห์ในสัดส่วนเดียวกัน · ทำก่อนศุกร์ 16:00 ได้เต็ม หลังจากนั้นได้ 2/3</li>
       <li>เข้าประชุม WIG ศุกร์ 16:00 ที่ลานกลาง ก่อนเวลา +{REWARD.meeting.early} · ตรงเวลา +{REWARD.meeting.on_time} · สาย +{REWARD.meeting.late} · ส่งอีโมจิ +{REWARD.reaction} (สูงสุด {REWARD.reactionCap})</li>
       <li>ทำ LM ต่อเนื่องทุก {REWARD.dailyStreakEvery} วันทำงาน โบนัส +{REWARD.dailyStreakBonus}🪙 · สะกิดเพื่อนแล้วเพื่อนทำครบ +{REWARD.helpFriend}🪙</li>
       <li>📌 <b>บันทึกเคสงาน</b> (เช่น Run Order error) พร้อมแนวทางแก้ +{REWARD.caseReport}🪙 · วันที่แผนกมีเคสจะเป็น 👎 BAD บนจอเวที แต่คนบันทึกไม่ถูกลงโทษ</li>
