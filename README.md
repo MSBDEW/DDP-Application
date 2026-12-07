@@ -28,7 +28,7 @@ npm run dev          # http://localhost:5173  (ไม่มี .env.local = โ�
 npm test             # unit tests
 npm run build        # ได้โฟลเดอร์ dist/ สำหรับ deploy
 ```
-บัญชีตัวอย่าง: `dew` / `1234` (Manager) · พนักงานตัวอย่าง เช่น `nok` / `1234`
+ระบบจริงเริ่มจากเมืองว่าง: **บัญชีแรกที่สมัครจะเป็น Manager** · ข้อมูลตัวอย่าง (`dew` / `1234`, `nok` / `1234`) มีเฉพาะโหมดทดลอง `?local`
 
 ## Deploy ตัวเต็ม
 ดู [docs/DEPLOY.md](docs/DEPLOY.md) — Supabase (ฐานข้อมูล + realtime) + Vercel (เว็บ) ใช้แพ็กเกจฟรีได้
