@@ -131,7 +131,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         const sp = specialOf(s, now); const am = awardMonth(now); const day = +new Date(now.getTime() + 7 * 3600000).toISOString().slice(8, 10);
         const latest = [...(s.announcements ?? [])].sort((a, b) => b.at.localeCompare(a.at))[0];
         const minNeed = minLmsFor(user.deptId, s.deptMinLms?.[user.deptId]);
-        if (placing || view.kind === 'meeting') return null;
+        if (placing || view.kind === 'meeting' || view.kind === 'hq') return null;
         const lmPending = (s.lmRequests ?? []).filter(r => r.status === 'pending').length;
         if (isMgr && lmPending) return <button className="banner mgr" onClick={() => setSheet('manager')}>📨 หัวหน้าแผนกขอเปลี่ยน LM {lmPending} รายการ → แตะเพื่ออนุมัติ</button>;
         if (isMgr && am >= SEASON_START.slice(0, 7) && !(s.announcements ?? []).some(a => a.month === am) && (day >= 24 || day <= 7))
@@ -152,7 +152,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
       ) : (
         <>
           {!isMgr && lms.length > 0 && sheet === null && (
-            lmMin ? <button className={'lm-mini ' + (open.length === 0 ? 'done' : '')} onClick={toggleLm}>
+            (lmMin || view.kind === 'hq') ? <button className={'lm-mini ' + (open.length === 0 ? 'done' : '')} onClick={view.kind === 'hq' ? () => { onView({ kind: 'city' }); if (lmMin) toggleLm(); } : toggleLm}>
               🎯 ภารกิจวันนี้ <b>{lms.length - open.length}/{lms.length}</b>{open.length === 0 ? ' ✅' : ''} · 📋 ประจำวัน <b>{dailyDone.done}/{dailyDone.total}</b><span className="chev">▲ ขยาย</span></button> :
             <section className={'lm-card ' + (open.length === 0 ? 'done' : '')}>
               <div className="lm-head"><b>ภารกิจวันนี้</b><span>{lms.length - open.length}/{lms.length} เสร็จ</span><button className="sm" onClick={openLms}>{user.lmSetBy ? '🔒 LM' : 'เลือก LM'}</button><button className="sm fold" onClick={toggleLm} title="ย่อ">▼ ย่อ</button></div>
@@ -183,7 +183,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
 
       {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} onHead={() => { setHeadDept(view.dept); setSheet('head'); }} toast={show} />}
       {view.kind === 'city' && sheet === null && (
-        <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button>{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
+        <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button><button className="hq-btn" onClick={() => { onView({ kind: 'hq' }); setSheet(null); }}>👑 HQ</button>{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
       )}
       {sheet === 'avatar' && (
         <aside className="sheet tall">

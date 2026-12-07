@@ -291,3 +291,9 @@ Target running time: ≤15 minutes, with a timer on screen.
 - Live data cleared (new empty base snapshot). The real release starts from an empty city: the first account that signs up becomes Manager (approved at once); everyone else signs up and waits for Manager approval. Demo seed (dew/1234 …) only in preview mode `?local`.
 - Monthly-award reminder never asks for months before the season (Dec 2026).
 - Pilot test with the team starts 8 Dec 2026.
+
+## 23. v0.14 — Manager HQ (Dew approved 2026-12-07)
+- Manager is shown only while actually in the game (presence: seen within 150 s; ping every 60 s while the tab is visible). On stage only when in the meeting and online; otherwise stands at the HQ door.
+- Manager HQ: modern white lighthouse on a gold-neon hex deck, cyan/violet light bands, holographic ring, 3 AI robots (crate, tablet, scanner) and server pods, in the tree area left of Assets (clear of all zones).
+- Online: lantern lit, rotating beams over the city, blinking antenna, sign "🟢 {name} อยู่ในเมือง". Offline: dim, no beams, "⚪ Manager ออฟไลน์".
+- Tap the tower or the 👑 HQ pill (city view) to zoom in; in HQ view banners hide and the mission card shows as a small pill (tap → back to city, expanded).
