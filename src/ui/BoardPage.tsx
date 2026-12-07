@@ -4,7 +4,7 @@ import { shiftWeek, weekDays, weekMonday } from '../game/scoreboard';
 import { drawScoreboard, ScreenView } from '../three/StageBoard';
 import type { DeptId } from '../game/catalog';
 import { activeLms, DEPARTMENTS, deptById, lmById } from '../game/catalog';
-import { deptAvgPoints, deptDailyStrip, deptScore, levelMult, ranking, streakOf, weekFilter, weeklyStreakOf, playerLevel, teamLevel } from '../game/economy';
+import { deptAvgPoints, deptDailyStrip, deptLmPct, deptScore, monthPeriod, weekPeriod, levelMult, ranking, streakOf, weekFilter, weeklyStreakOf, playerLevel, teamLevel } from '../game/economy';
 import { isoWeekKey } from '../game/time';
 import { fmt, useGame, useNow } from './hooks';
 
@@ -62,8 +62,10 @@ export function BoardPage({ onClose, initialTab }: { onClose: () => void; initia
   const [period, setPeriod] = useState<'week' | 'month'>('week');
   const month = now.toISOString().slice(0, 7);
   const filter = period === 'week' ? weekFilter(now) : (e: { at: string }) => new Date(Date.parse(e.at) + 7 * 3600000).toISOString().slice(0, 7) === month;
-  const depts = DEPARTMENTS.map(d => ({ d, sc: deptScore(s, d.id, now), avg: deptAvgPoints(s, d.id, filter), strip: deptDailyStrip(s, d.id, now, 10) }))
-    .sort((a, b) => b.avg.avg - a.avg.avg);
+  const per = period === 'week' ? weekPeriod(isoWeekKey(now)) : monthPeriod(new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 7));
+  // departments are ranked by LM completion % — team size and number of LMs never decide the rank
+  const depts = DEPARTMENTS.map(d => ({ d, sc: deptScore(s, d.id, now), pp: deptLmPct(s, d.id, now, per), avg: deptAvgPoints(s, d.id, filter), strip: deptDailyStrip(s, d.id, now, 10) }))
+    .sort((a, b) => b.pp.pct - a.pp.pct || b.avg.avg - a.avg.avg);
   const players = ranking(s, filter);
   const attendCount = (id: string) => Object.values(s.attendance).filter(day => day[id]).length;
   const openIssues = (d: string) => s.issues.filter(i => i.deptId === d && i.status !== 'resolved').length;
@@ -77,12 +79,12 @@ export function BoardPage({ onClose, initialTab }: { onClose: () => void; initia
       </header>
       {tab === 'goodbad' ? <GoodBadView /> : tab === 'summary' ? <SummaryView /> : tab === 'overview' ? (
         <div className="dept-grid">
-          {depts.map(({ d, sc, avg, strip }, rank) => (
+          {depts.map(({ d, pp, avg, strip }, rank) => (
             <section key={d.id} className="dept-card" style={{ borderColor: d.color }}>
               <div className="dc-head"><span className="rank">#{rank + 1}</span><b style={{ color: d.color }}>{d.nameTh}</b><small>⭐ ทีม Lv{teamLevel(s, d.id, now).level} · LM ×{levelMult(s, d.id, now)}{openIssues(d.id) ? ` · ⚠️ ${openIssues(d.id)} ปัญหา` : ''}</small></div>
               <div className="dc-kpis">
-                <div><small>คะแนนเฉลี่ย/คน</small><b>{fmt(avg.avg)}</b><small>รวม {fmt(avg.total)} · {avg.members} คน</small></div>
-                <div><small>LM สัปดาห์นี้</small><b>{sc.pct}%</b><small>{sc.done}/{sc.expected} ครั้ง</small></div>
+                <div><small>🏁 LM {period === 'week' ? 'สัปดาห์นี้' : 'เดือนนี้'} (ใช้จัดอันดับ)</small><b>{pp.pct}%</b><small>{pp.done}/{pp.exp} ครั้ง</small></div>
+                <div><small>คะแนนเฉลี่ย/คน</small><b>{fmt(avg.avg)}</b><small>{avg.members} คน</small></div>
                 <div><small>WIG ล่าสุด</small><b>{s.wigActual[d.id] ?? '—'}</b><small>{d.wig.from}→{d.wig.to} {d.wig.unit}</small></div>
               </div>
               <small className="muted">ความต่อเนื่อง 10 วันทำงานล่าสุด</small>

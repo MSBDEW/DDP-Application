@@ -68,11 +68,11 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
                 {iss.length > 0 && <small className="warn">⚠️ ปัญหาที่ต้องนำเสนอ {iss.length} เรื่อง (ดูแท็บปัญหา)</small>}
               </div>); })() : <small className="muted">ยังไม่ได้ขึ้นป้ายแผนก</small>}
           </>}
-          {tab === 'สรุป LM' && DEPARTMENTS.map(d => { const sc = deptScore(s, d.id, now); return (
+          {tab === 'สรุป LM' && [...DEPARTMENTS].sort((a, b) => deptScore(s, b.id, now).pct - deptScore(s, a.id, now).pct).map(d => { const sc = deptScore(s, d.id, now); return (
             <div key={d.id} className="bar-row"><span style={{ color: d.color }}>{d.nameTh}</span>
               <div className="bar"><i style={{ width: sc.pct + '%', background: d.color }} /></div><b>{sc.pct}%</b><small>{sc.done}/{sc.expected}</small></div>); })}
           {tab === 'คะแนน' && DEPARTMENTS.map(d => (
-            <div key={d.id} className="rank-block"><h5 style={{ color: d.color }}>{d.nameTh} · เฉลี่ย {deptAvgPoints(s, d.id, wf).avg}/คน</h5>
+            <div key={d.id} className="rank-block"><h5 style={{ color: d.color }}>{d.nameTh} · LM {deptScore(s, d.id, now).pct}% · เฉลี่ย {deptAvgPoints(s, d.id, wf).avg}/คน</h5>
               <ol>{ranking(s, wf, d.id).slice(0, 5).map(r => <li key={r.user.id}><span>{r.user.gameName}</span><b>{r.points}</b></li>)}</ol></div>))}
           {tab === 'ปัญหา' && <>
             {s.issues.filter(i => i.status !== 'resolved').map(i => (

@@ -81,7 +81,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
     setQty({ ...qty, [lmId]: '' }); { const last = store.getState().ledger.filter(e => e.userId === user.id).slice(-2); const got = last.filter(e => e.at === last[last.length - 1].at); show(`+${got.reduce((a, e) => a + e.coins, 0)} คะแนน  +${got.reduce((a, e) => a + e.bricks, 0)} 🧱 ให้ทีม` + (got.length > 1 ? ' 🔥 โบนัสต่อเนื่อง!' : ''), true); }
   }
   const openAvatar = () => { setDraftAv(user.avatar); setSheet('avatar'); };
-  const openLms = () => { setDraftLms(user.activeLmIds); setSheet('lms'); };
+  const openLms = () => { if (user.lmSetBy) return show('🔒 หัวหน้าแผนกกำหนด LM ให้คุณแล้ว ถ้าอยากเปลี่ยนให้คุยกับหัวหน้า'); setDraftLms(user.activeLmIds); setSheet('lms'); };
 
   const isMgr = user.role === 'manager'; const isObs = user.role === 'observer';
   // reward sound whenever my coins go up (LM, quiz, special, award…)
@@ -130,7 +130,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         if (isMgr && lmPending) return <button className="banner mgr" onClick={() => setSheet('manager')}>📨 หัวหน้าแผนกขอเปลี่ยน LM {lmPending} รายการ → แตะเพื่ออนุมัติ</button>;
         if (isMgr && !(s.announcements ?? []).some(a => a.month === am) && (day >= 24 || day <= 7))
           return <button className="banner mgr" onClick={() => setSheet('manager')}>📣 เตรียมประกาศรางวัลประจำเดือน {monthTh(am)} ก่อนเข้าประชุม → แตะเพื่อดูผู้ชนะที่ระบบแนะนำ</button>;
-        if (user.role === 'player' && user.activeLmIds.length < minNeed)
+        if (user.role === 'player' && !user.lmSetBy && user.activeLmIds.length < minNeed)
           return <button className="banner warn" onClick={openLms}>👔 หัวหน้าแผนกกำหนดให้เลือก LM อย่างน้อย {minNeed} ข้อ → แตะเพื่อเลือกเพิ่ม</button>;
         const unread = unreadNews(s, user.id, now);
         if (unread.length)
@@ -149,7 +149,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
             lmMin ? <button className={'lm-mini ' + (open.length === 0 ? 'done' : '')} onClick={toggleLm}>
               🎯 ภารกิจวันนี้ <b>{lms.length - open.length}/{lms.length}</b>{open.length === 0 ? ' ✅' : ''} · 📋 ประจำวัน <b>{dailyDone.done}/{dailyDone.total}</b><span className="chev">▲ ขยาย</span></button> :
             <section className={'lm-card ' + (open.length === 0 ? 'done' : '')}>
-              <div className="lm-head"><b>ภารกิจวันนี้</b><span>{lms.length - open.length}/{lms.length} เสร็จ</span><button className="sm" onClick={openLms}>เลือก LM</button><button className="sm fold" onClick={toggleLm} title="ย่อ">▼ ย่อ</button></div>
+              <div className="lm-head"><b>ภารกิจวันนี้</b><span>{lms.length - open.length}/{lms.length} เสร็จ</span><button className="sm" onClick={openLms}>{user.lmSetBy ? '🔒 LM' : 'เลือก LM'}</button><button className="sm fold" onClick={toggleLm} title="ย่อ">▼ ย่อ</button></div>
               {pendingDailyLms(s, user.id, bkkDateKey(now)).length > 0 && nudgesFor(s, user.id, bkkDateKey(now)).length > 0 &&
                 <div className="nudge-in">🔔 {[...new Set(nudgesFor(s, user.id, bkkDateKey(now)).map(n => s.users.find(u => u.id === n.from)?.gameName))].join(', ')} สะกิดคุณ: ทำ LM ให้ครบวันนี้ ทีมรออยู่นะ 💪</div>}
               {lms.map(lm => { const done = lmDoneNow(s, user.id, lm.id, now); return (

@@ -33,6 +33,8 @@ export function HeadPanel({ user, dept: deptId, onClose, toast }: { user: User; 
   const lms = activeLms(deptId); const lm = lastMeeting(s, now);
   const reqs = (s.lmRequests ?? []).filter(r => r.deptId === deptId).sort((a, b) => b.at.localeCompare(a.at));
   const [form, setForm] = useState<null | { op: LmRequest['op']; lmId?: string; titleTh: string; kind: 'check' | 'quantity'; unit: string; reason: string }>(null);
+  const canAssign = isHead || user.role === 'manager'; const [edit, setEdit] = useState<{ id: string; lms: string[] } | null>(null);
+  const saveAssign = () => { if (!edit) return; const e = store.dispatch({ type: 'assignLms', by: user.id, userId: edit.id, lmIds: edit.lms, at: nowIso() }); if (e) return toast(e); toast('กำหนด LM ให้สมาชิกแล้ว ✅', true); setEdit(null); };
   const allDone = members.filter(m => m.activeLmIds.length && todayDone(s, m, now) === m.activeLmIds.length).length;
   const send = () => {
     if (!form) return;
@@ -49,16 +51,24 @@ export function HeadPanel({ user, dept: deptId, onClose, toast }: { user: User; 
       </div>
       <h4>👥 ติดตามสมาชิก</h4>
       <div className="mon-wrap"><table className="mon">
-        <thead><tr><th>สมาชิก</th><th>วันนี้</th><th>สัปดาห์</th><th>🔥</th><th>ประชุม</th><th>ทำ LM ล่าสุด</th></tr></thead>
+        <thead><tr>{canAssign && <th></th>}<th>สมาชิก</th><th>วันนี้</th><th>สัปดาห์</th><th>🔥</th><th>ประชุม</th><th>ทำ LM ล่าสุด</th></tr></thead>
         <tbody>{members.map(m => { const w = memberWeek(s, m, now); const last = s.logs.filter(l => l.userId === m.id).reduce<string | undefined>((a, l) => (!a || l.at > a ? l.at : a), undefined);
           const t = todayDone(s, m, now); const n = m.activeLmIds.length;
           return <tr key={m.id} className={n && t === n ? 'ok' : t === 0 ? 'bad' : ''}>
+            {canAssign && <td><button className="sm" title="กำหนด LM ของคนนี้" onClick={() => setEdit({ id: m.id, lms: [...m.activeLmIds] })}>🎯</button></td>}
             <td><b>{m.gameName}</b>{s.deptHead?.[deptId] === m.id && ' 👔'}<small> Lv{playerLevel(s, m.id).level}</small></td>
-            <td title={m.activeLmIds.map(id => `${lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'} ${lmById(id)?.code}`).join(' ')}>{m.activeLmIds.map(id => <span key={id}>{lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'}</span>)} {t}/{n}</td>
+            <td title={(m.lmSetBy ? '🔒 หัวหน้ากำหนด · ' : '') + m.activeLmIds.map(id => `${lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'} ${lmById(id)?.code}`).join(' ')}>{m.activeLmIds.map(id => <span key={id}>{lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'}</span>)} {t}/{n}{m.lmSetBy ? ' 🔒' : ''}</td>
             <td>{w.pct}%</td><td>{streakOf(s, m.id, now)}</td>
             <td>{lm ? ATT[s.attendance[lm]?.[m.id] ?? 'absent'] : '—'}</td>
             <td>{last ? d2(last) : 'ยังไม่เคย'}</td></tr>; })}
         </tbody></table></div>
+      {edit && (() => { const m = members.find(x => x.id === edit.id)!; return <div className="form assign">
+        <b>🎯 กำหนด LM ของ {m.gameName}</b>
+        <small className="muted">พนักงานเลือกไว้: {m.activeLmIds.map(id => lmById(id)?.code).join(', ') || '—'}{m.lmSetBy ? ` · กำหนดล่าสุดโดย ${s.users.find(u => u.id === m.lmSetBy)?.gameName} ${d2(m.lmSetAt!)}` : ''}</small>
+        <div className="assign-chips">{lms.map(l => { const on = edit.lms.includes(l.id); return <button key={l.id} className={on ? 'on' : ''} onClick={() => setEdit({ ...edit, lms: on ? edit.lms.filter(x => x !== l.id) : [...edit.lms, l.id] })}>{on ? '✅' : '⬜'} {l.code} {l.titleTh}</button>; })}</div>
+        <small className="muted">หลังหัวหน้ากำหนดแล้ว พนักงานจะเปลี่ยนเองไม่ได้ · ทุกข้อเล่นทุกวัน</small>
+        <div className="lm-act"><button className="ghost" onClick={() => setEdit(null)}>ยกเลิก</button><button className="primary" disabled={!edit.lms.length} onClick={saveAssign}>บันทึก LM ของ {m.gameName}</button></div>
+      </div>; })()}
       <small className="muted">แถวเขียว = ทำครบวันนี้ · แดง = ยังไม่ทำเลย · ใช้ปุ่ม 🔔 สะกิด ในหน้าโซนทีมเพื่อเตือนเพื่อน</small>
 
       <h4>🎯 LM ของแผนก (เล่นทุกวันทุกข้อ)</h4>

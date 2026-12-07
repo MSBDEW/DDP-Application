@@ -256,3 +256,5 @@ textarea { font:inherit; color:var(--txt); background:rgba(255,255,255,.07); bor
 .lmreq { flex-direction:column; align-items:flex-start !important; } .lmreq span { display:flex; flex-direction:column; gap:2px; } .lmreq .st { color:var(--muted); }
 .lmreq.pending { border-left:3px solid #fbbf24; } .lmreq.approved { border-left:3px solid #34d399; } .lmreq.rejected { border-left:3px solid #f87171; opacity:.8; }
 .lmreq-act { flex-direction:column; align-items:stretch !important; } .lmreq-act .lm-act input { flex:1; }
+.assign { margin:8px 0; padding:10px; border:1px solid var(--cyan); border-radius:12px; background:rgba(34,211,238,.06); }
+.assign-chips { display:flex; flex-direction:column; gap:6px; } .assign-chips button { text-align:left; font-size:14px; } .assign-chips button.on { border-color:#34d399; background:rgba(52,211,153,.12); }

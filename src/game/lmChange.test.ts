@@ -41,3 +41,25 @@ test('Manager approves add / edit / remove; change is logged and pinned on the n
   expect(lmById('adm-4')?.retired).toBe(true); // history keeps resolving
   expect(s.lmRequests!.map(r => r.status)).toEqual(['approved', 'approved', 'rejected', 'approved']);
 });
+
+import { deptLmPct, deptRankByPct, weekPeriod } from './economy';
+test('department ranking uses LM completion %, so team size and number of LMs do not matter', () => {
+  expect(weekPeriod('2026-W50')).toMatchObject({ from: '2026-12-07', to: '2026-12-13' });
+  // admin: 2 members × 2 LMs, all done on Mon; solution (manager m only, no players) → 0
+  let s = run(base(), { type: 'setActiveLms', userId: 'h', lmIds: ['adm-1', 'adm-2'] }, { type: 'setActiveLms', userId: 'a', lmIds: ['adm-1', 'adm-2'] });
+  for (const u of ['h', 'a']) for (const lm of ['adm-1', 'adm-2']) s = run(s, { type: 'logLm', userId: u, lmId: lm, at: '2026-12-07T03:00:00Z' });
+  const now = new Date('2026-12-07T10:00:00Z');
+  expect(deptLmPct(s, 'admin', now, weekPeriod('2026-W50')).pct).toBe(100);
+  s = run(s, { type: 'register', user: { id: 'z', username: 'z', passHash: 'x', firstName: 'z', lastName: 'z', gameName: 'Z', deptId: 'admin', avatar: { body: 'n', hair: 0, skin: '#fff' } } }, { type: 'approveUser', by: 'm', userId: 'z' }, { type: 'setActiveLms', userId: 'z', lmIds: ['adm-3', 'adm-4'] });
+  expect(deptLmPct(s, 'admin', now, weekPeriod('2026-W50')).pct).toBeCloseTo(66.7, 1);
+  expect(deptRankByPct(s, now, weekPeriod('2026-W50'), () => true)[0].d.id).toBe('admin');
+});
+
+test('head assigns a member LMs; member can no longer change them; logged', () => {
+  let s = run(base(), { type: 'setDeptHead', by: 'm', deptId: 'admin', userId: 'h' });
+  expect(applyAction(s, { type: 'assignLms', by: 'a', userId: 'h', lmIds: ['adm-1'], at: '2026-12-07T03:00:00Z' }).error).toBeTruthy();
+  s = run(s, { type: 'assignLms', by: 'h', userId: 'a', lmIds: ['adm-2', 'adm-3', 'adm-4'], at: '2026-12-07T03:00:00Z' });
+  const a = s.users.find(u => u.id === 'a')!; expect(a.activeLmIds).toEqual(['adm-2', 'adm-3', 'adm-4']); expect(a.lmSetBy).toBe('h');
+  expect(applyAction(s, { type: 'setActiveLms', userId: 'a', lmIds: ['adm-1', 'adm-2'] }).error).toBeTruthy();
+  expect(s.lmAssigns).toHaveLength(1);
+});

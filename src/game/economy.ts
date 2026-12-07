@@ -21,6 +21,8 @@ export interface Avatar {
 export interface User {
   id: string; username: string; passHash: string; firstName: string; lastName: string; gameName: string;
   deptId: DeptId; role: 'manager' | 'player' | 'observer'; status: 'pending' | 'approved'; activeLmIds: string[]; owned: string[]; avatar: Avatar; demo?: boolean;
+  /** Set when the dept head (or Manager) assigned this member's LMs; the member can no longer change them. */
+  lmSetBy?: string; lmSetAt?: string;
 }
 export interface LmLog { key: string; userId: string; lmId: string; deptId: DeptId; occ: string; dateKey: string; value?: number; at: string }
 export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; bricks: number; reason: string; at: string }
@@ -49,7 +51,7 @@ export interface GameState {
   fx: FxEvent[]; commitments: Commitment[]; nudges?: Nudge[];
   daily?: Record<string, Record<string, DailyRec>>; deptHead?: Partial<Record<DeptId, string>>; deptMinLms?: Partial<Record<DeptId, number>>; workCases?: Partial<Record<DeptId, Record<string, WorkCase>>>; shifts?: Record<string, Record<string, string>>; notices?: Notice[];
   announcements?: Announcement[]; specials?: Special[];
-  lmCustom?: Record<string, LeadMeasure>; lmRequests?: LmRequest[];
+  lmCustom?: Record<string, LeadMeasure>; lmRequests?: LmRequest[]; lmAssigns?: { by: string; userId: string; lmIds: string[]; at: string }[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
 }
 
@@ -69,6 +71,7 @@ export type Action =
   | { type: 'playTick'; userId: string; at: string }
   | { type: 'setDeptHead'; by: string; deptId: DeptId; userId: string }
   | { type: 'requestLm'; req: Omit<LmRequest, 'status' | 'decidedBy' | 'decidedAt' | 'note' | 'resultLmId' | 'before'> }
+  | { type: 'assignLms'; by: string; userId: string; lmIds: string[]; at: string }
   | { type: 'decideLm'; by: string; reqId: string; approve: boolean; note?: string; at: string }
   | { type: 'setDeptMinLms'; by: string; deptId: DeptId; n: number }
   | { type: 'logCases'; by: string; deptId: DeptId; day: string; n: number; note: string; fix?: string; at: string }
@@ -129,18 +132,10 @@ export function lmDoneNow(s: GameState, userId: string, lmId: string, now: Date)
   return s.logs.some(l => l.userId === userId && l.lmId === lmId && l.occ === occ);
 }
 
-/** Week-to-date LM completion for a department: done / expected occurrences of members' active LMs. */
+/** Week-to-date LM completion for a department (same % rule as the rankings: members × LMs × workdays). */
 export function deptScore(s: GameState, deptId: DeptId, now: Date) {
-  const week = isoWeekKey(now); const wd = bkkWeekday(now); const workdaysSoFar = wd === 0 || wd === 6 ? 5 : wd;
-  let done = 0, expected = 0;
-  for (const u of s.users.filter(u => u.deptId === deptId && u.status === 'approved')) for (const lmId of u.activeLmIds) {
-    const lm = lmById(lmId)!;
-    const mine = s.logs.filter(l => l.userId === u.id && l.lmId === lm.id && isoWeekKey(new Date(l.at)) === week);
-    if (lm.frequency === 'daily') { expected += workdaysSoFar; done += Math.min(mine.length, workdaysSoFar); }
-    else if (lm.frequency === 'weekly') { expected += 1; done += Math.min(mine.length, 1); }
-    else if (mine.length) { expected += mine.length; done += mine.length; }
-  }
-  return { done, expected, pct: expected ? Math.round((done / expected) * 100) : 0 };
+  const r = deptLmPct(s, deptId, now, weekPeriod(isoWeekKey(now)));
+  return { done: r.done, expected: r.exp, pct: Math.round(r.pct) };
 }
 
 /** Points = coins earned (not spent) within a period prefix of dateKey, e.g. '2026-12' or a week key. */
@@ -161,6 +156,31 @@ export function weeklyStreakOf(s: GameState, userId: string, now: Date): number 
   let k = isoWeekKey(now); let d = now; if (!weeks.has(k)) { d = new Date(now.getTime() - 7 * 86400000); k = isoWeekKey(d); }
   let n = 0; while (weeks.has(k) && n < 60) { n++; d = new Date(d.getTime() - 7 * 86400000); k = isoWeekKey(d); }
   return n;
+}
+
+export interface Period { key: string; from: string; to: string }
+const addDays = (k: string, n: number) => { const d = new Date(k + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+/** ISO week (Mon–Sun) as BKK date keys. */
+export const weekPeriod = (week: string): Period => { const [y, w] = week.split('-W').map(Number); const jan4 = new Date(Date.UTC(y, 0, 4)); const mon = addDays(jan4.toISOString().slice(0, 10), -((jan4.getUTCDay() + 6) % 7) + (w - 1) * 7); return { key: 'w' + week, from: mon, to: addDays(mon, 6) }; };
+export const monthPeriod = (month: string): Period => ({ key: 'm' + month, from: month + '-01', to: month + '-31' });
+/** LM completion % of a department over the workdays of a period (up to today).
+ *  Every member × every LM they play × every workday counts once, so team size and number of LMs never change the ratio. */
+export function deptLmPct(s: GameState, deptId: DeptId, now: Date, period: Period) {
+  const today = bkkDateKey(now);
+  return memo(s, `dpct|${deptId}|${today}|${period.key}`, () => {
+    const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player' && u.activeLmIds.length);
+    const done = memo(s, 'dset|' + deptId, () => new Set(s.logs.filter(l => l.deptId === deptId).map(l => `${l.userId}|${l.lmId}|${l.dateKey}`)));
+    let exp = 0, ok = 0; const end = period.to < today ? period.to : today;
+    for (let k = period.from < SEASON_START ? SEASON_START : period.from; k <= end; k = addDays(k, 1)) {
+      const wd = new Date(k + 'T05:00:00Z').getUTCDay(); if (wd === 0 || wd === 6) continue;
+      for (const m of members) for (const id of m.activeLmIds) { exp++; if (done.has(`${m.id}|${id}|${k}`)) ok++; }
+    }
+    return { done: ok, exp, pct: exp ? Math.round((ok / exp) * 1000) / 10 : 0 };
+  });
+}
+/** Departments ranked by LM completion % in a period (tie → higher average points per member). */
+export function deptRankByPct(s: GameState, now: Date, period: Period, points: (e: LedgerEntry) => boolean) {
+  return DEPARTMENTS.map(d => ({ d, pct: deptLmPct(s, d.id, now, period).pct, avg: deptAvgPoints(s, d.id, points).avg })).sort((a, b) => b.pct - a.pct || b.avg - a.avg);
 }
 
 /** Members' average points this week: fair across departments of different size. */
@@ -220,10 +240,20 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       return ok({ users: s.users.map(u => (u.id === a.userId ? { ...u, status: 'approved' } : u)) });
     case 'setActiveLms': {
       const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      if (u.lmSetBy) return fail('หัวหน้าแผนกกำหนด LM ให้แล้ว ขอเปลี่ยนได้ที่หัวหน้า');
       const ids = [...new Set(a.lmIds)];
       if (ids.some(id => lmById(id)?.deptId !== u.deptId)) return fail('เลือก LM ของแผนกตัวเองเท่านั้น');
       const min = minLmsFor(u.deptId, s.deptMinLms?.[u.deptId]); if (ids.length < min) return fail(`เลือก LM อย่างน้อย ${min} ข้อ`);
       return ok({ users: s.users.map(x => (x.id === u.id ? { ...x, activeLmIds: ids } : x)) });
+    }
+    case 'assignLms': {
+      const u = userById(s, a.userId); if (!u || u.role !== 'player') return fail('ไม่พบพนักงาน');
+      if (!isManager(s, a.by) && s.deptHead?.[u.deptId] !== a.by) return fail('เฉพาะหัวหน้าแผนกหรือ Manager');
+      const ids = [...new Set(a.lmIds)];
+      if (ids.some(id => { const l = lmById(id); return !l || l.deptId !== u.deptId || l.retired; })) return fail('เลือก LM ของแผนกนั้นเท่านั้น');
+      if (!ids.length) return fail('ต้องมี LM อย่างน้อย 1 ข้อ');
+      return ok({ users: s.users.map(x => (x.id === u.id ? { ...x, activeLmIds: ids, lmSetBy: a.by, lmSetAt: a.at } : x)),
+        lmAssigns: [...(s.lmAssigns ?? []), { by: a.by, userId: u.id, lmIds: ids, at: a.at }] });
     }
     case 'buyCosmetic': {
       const u = userById(s, a.userId); const c = COSMETICS.find(x => x.id === a.itemId);
@@ -385,8 +415,8 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
         const top = ranking(s, inWeek, d.id)[0];
         if (top && top.points > 0) ledger.push({ userId: top.user.id, deptId: d.id, coins: REWARD.weeklyTopPlayer, bricks: 0, reason: 'ที่ 1 ของแผนกประจำสัปดาห์', at: a.at });
       }
-      const best = DEPARTMENTS.map(d => ({ d, avg: deptAvgPoints(s, d.id, inWeek).avg })).sort((x, y) => y.avg - x.avg)[0];
-      if (best && best.avg > 0) ledger.push({ userId: a.by, deptId: best.d.id, coins: 0, bricks: REWARD.weeklyTopDeptBricks, reason: 'แผนกคะแนนเฉลี่ยสูงสุดประจำสัปดาห์', at: a.at });
+      const best = deptRankByPct(s, new Date(a.at), weekPeriod(wk), inWeek)[0];
+      if (best && best.pct > 0) ledger.push({ userId: a.by, deptId: best.d.id, coins: 0, bricks: REWARD.weeklyTopDeptBricks, reason: 'แผนกทำ LM ได้ % สูงสุดประจำสัปดาห์', at: a.at });
       return ok({ ledger, weeksClosed: [...s.weeksClosed, wk] });
     }
     case 'nudge': {
@@ -623,8 +653,8 @@ export function teamXp(s: GameState, deptId: DeptId, now: Date) {
     let rankXp = 0, firsts = 0;
     for (const w of weeks) {
       const f = (e: LedgerEntry) => isoWeekKey(new Date(e.at)) === w;
-      const order = DEPARTMENTS.map(d => ({ id: d.id, avg: deptAvgPoints(s, d.id, f).avg })).sort((a, b) => b.avg - a.avg);
-      const r = order.findIndex(o => o.id === deptId); rankXp += XP.weekRank[r] ?? 0; if (r === 0) firsts++;
+      const order = deptRankByPct(s, now, weekPeriod(w), f);
+      const r = order.findIndex(o => o.d.id === deptId); rankXp += XP.weekRank[r] ?? 0; if (r === 0) firsts++;
     }
     let meetXp = 0, fullMeetings = 0;
     for (const att of Object.values(s.attendance)) {

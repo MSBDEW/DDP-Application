@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { deptById, DEPARTMENTS, DeptId } from '../game/catalog';
-import { deptAvgPoints, monthKey, ranking, specialOf, User } from '../game/economy';
+import { deptRankByPct, monthKey, monthPeriod, ranking, specialOf, User } from '../game/economy';
 import { hidingSpot } from '../game/quiz';
 import { bkkDateKey } from '../game/time';
 import { fmt, nowIso, uid, useGame, useNow, useStore } from './hooks';
@@ -23,7 +23,7 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
   const [host, setHost] = useState(s.meeting.hostId ?? '');
   const d = (e?: string, ok = 'บันทึกแล้ว') => (e ? toast(e) : toast(ok, true));
   const am = awardMonth(now); const mf = (e: { at: string }) => e.at.slice(0, 7) === am || bkkDateKey(new Date(e.at)).slice(0, 7) === am;
-  const topP = ranking(s, mf)[0]; const topD = [...DEPARTMENTS].map(x => ({ x, avg: deptAvgPoints(s, x.id, mf).avg })).sort((a, b) => b.avg - a.avg)[0];
+  const topP = ranking(s, mf)[0]; const topR = deptRankByPct(s, now, monthPeriod(am), mf)[0]; const topD = topR && { x: topR.d, avg: topR.avg, pct: topR.pct };
   const done = (s.announcements ?? []).find(a => a.month === am);
   const [nt, setNt] = useState({ title: '', text: '' });
   const [ann, setAnn] = useState({ title: `ประกาศรางวัลประจำเดือน ${monthTh(am)}`, text: '', user: '', ucoins: 100, ubricks: 0, dept: '', dcoins: 20, dbricks: 100 });
@@ -56,7 +56,7 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
         {!lmReqs.length && <li className="muted">ไม่มีคำขอ</li>}</ul>
       <h4>📣 ประกาศรางวัลประจำเดือน {monthTh(am)}</h4>
       {done ? <small className="muted">ประกาศแล้ว: {done.title}</small> : <div className="form">
-        <small className="muted">แนะนำจากคะแนนเดือนนี้: 🥇 {topP?.points ? `${topP.user.gameName} (${fmt(topP.points)} แต้ม)` : '—'} · 🏆 ทีม {topD?.x.nameTh} (เฉลี่ย {fmt(topD?.avg ?? 0)}/คน)</small>
+        <small className="muted">แนะนำจากคะแนนเดือนนี้: 🥇 {topP?.points ? `${topP.user.gameName} (${fmt(topP.points)} แต้ม)` : '—'} · 🏆 ทีม {topD?.x.nameTh} (ทำ LM {topD?.pct ?? 0}% ของเดือน)</small>
         <input value={ann.title} onChange={e => setAnn({ ...ann, title: e.target.value })} placeholder="หัวข้อประกาศ" />
         <textarea rows={3} value={ann.text} onChange={e => setAnn({ ...ann, text: e.target.value })} placeholder="ข้อความจาก Manager เช่น ขอบคุณทุกคน เดือนนี้..." />
         <div className="row3"><select value={ann.user} onChange={e => setAnn({ ...ann, user: e.target.value })}><option value="">คนที่ได้ที่ 1 (ไม่บังคับ)</option>{players.map(p => <option key={p.id} value={p.id}>{p.gameName} · {deptById(p.deptId).nameTh}</option>)}</select>
