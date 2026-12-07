@@ -39,6 +39,11 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   const placing = usePlacing();
   // daily list: opening the board counts once a day
   useEffect(() => { if (board) store.dispatch({ type: 'readBoard', userId: user.id, at: nowIso() }); }, [board]);
+  // presence: mark me as in the city when the game opens / comes back to the screen (Manager HQ lights up)
+  useEffect(() => {
+    const ping = () => { if (document.visibilityState === 'visible') store.dispatch({ type: 'seen', userId: user.id, at: nowIso() }); };
+    ping(); document.addEventListener('visibilitychange', ping); return () => document.removeEventListener('visibilitychange', ping);
+  }, [user.id]);
   // daily list: minutes in game (only while the page is visible)
   useEffect(() => {
     const t = setInterval(() => { if (document.visibilityState === 'visible') {
@@ -50,6 +55,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   useEffect(() => { const h = (e: Event) => { const d = (e as CustomEvent).detail; setToast(d); setTimeout(() => setToast(null), 3000); }; window.addEventListener('ddp:toast', h); return () => window.removeEventListener('ddp:toast', h); }, []);
   const [boardTab, setBoardTab] = useState<string | undefined>();
   useEffect(() => { const h = (e: Event) => { setBoardTab((e as CustomEvent).detail?.tab); setBoard(true); }; window.addEventListener('ddp:open-board', h); return () => window.removeEventListener('ddp:open-board', h); }, []);
+  useEffect(() => { const h = () => onView({ kind: 'hq' }); window.addEventListener('ddp:goto-hq', h); return () => window.removeEventListener('ddp:goto-hq', h); }, [onView]);
   useEffect(() => { const h = () => setSheet('news'); window.addEventListener('ddp:open-news', h); return () => window.removeEventListener('ddp:open-news', h); }, []);
   const dept = deptById(user.deptId); const sky = useSky(now);
   const lms = user.activeLmIds.map(lmById).filter(Boolean) as NonNullable<ReturnType<typeof lmById>>[];
@@ -60,7 +66,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
 
   // tap on empty city space closes whatever is open (zone view falls back to the city)
   useEffect(() => {
-    const h = () => { if (view.kind === 'decor') return selectDeco(null); setSheet(cur => { if (cur) return null; if (view.kind === 'zone') onView({ kind: 'city' }); return null; }); };
+    const h = () => { if (view.kind === 'decor') return selectDeco(null); setSheet(cur => { if (cur) return null; if (view.kind === 'zone' || view.kind === 'hq') onView({ kind: 'city' }); return null; }); };
     window.addEventListener(EMPTY_CLICK, h); return () => window.removeEventListener(EMPTY_CLICK, h);
   }, [view, onView]);
 

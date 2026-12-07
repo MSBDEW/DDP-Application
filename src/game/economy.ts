@@ -51,6 +51,8 @@ export interface GameState {
   fx: FxEvent[]; commitments: Commitment[]; nudges?: Nudge[];
   daily?: Record<string, Record<string, DailyRec>>; deptHead?: Partial<Record<DeptId, string>>; deptMinLms?: Partial<Record<DeptId, number>>; workCases?: Partial<Record<DeptId, Record<string, WorkCase>>>; shifts?: Record<string, Record<string, string>>; notices?: Notice[];
   announcements?: Announcement[]; specials?: Special[];
+  /** Last time each user had the game open (playTick / seen), for showing who is in the city right now. */
+  seen?: Record<string, string>;
   lmCustom?: Record<string, LeadMeasure>; lmRequests?: LmRequest[]; lmAssigns?: { by: string; userId: string; lmIds: string[]; at: string }[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
 }
@@ -69,6 +71,7 @@ export type Action =
   | { type: 'readBoard'; userId: string; at: string }
   | { type: 'answerQuiz'; userId: string; at: string; choice: number }
   | { type: 'playTick'; userId: string; at: string }
+  | { type: 'seen'; userId: string; at: string }
   | { type: 'setDeptHead'; by: string; deptId: DeptId; userId: string }
   | { type: 'requestLm'; req: Omit<LmRequest, 'status' | 'decidedBy' | 'decidedAt' | 'note' | 'resultLmId' | 'before'> }
   | { type: 'assignLms'; by: string; userId: string; lmIds: string[]; at: string }
@@ -234,6 +237,8 @@ export function lmShare(u: User) {
 /** Observers (executives / DDP team) watch and join meetings but never log LMs, spend team bricks or count toward a department. */
 const OBSERVER_BLOCKED = new Set<Action['type']>(['setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue']);
 const actorOf = (a: Action): string | undefined => (a as any).userId ?? (a as any).by ?? (a as any).from ?? (a as any).issue?.by;
+/** In the city right now: the game was open within the last 2.5 minutes (ticks every minute while visible). */
+export const isOnline = (s: GameState, userId: string, now: Date) => { const t = s.seen?.[userId]; return !!t && now.getTime() - Date.parse(t) < 150_000; };
 export const isObserver = (s: GameState, id?: string) => !!id && userById(s, id)?.role === 'observer';
 export function applyAction(s: GameState, a: Action): { state: GameState; error?: string } {
   setLmRegistry(s.lmCustom);
@@ -463,13 +468,18 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const ledger = u.role === 'player' ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins: right ? REWARD.quizRight : REWARD.quizWrong, bricks: right ? REWARD.quizRightBricks : 0, reason: right ? 'ตอบคำถามประจำวันถูก' : 'ตอบคำถามประจำวัน', at: a.at }] : s.ledger;
       return ok({ daily: setDaily(s, u.id, day, { quiz: right ? 'right' : 'wrong' }), ledger });
     }
+    case 'seen': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return ok({});
+      return ok({ seen: { ...(s.seen ?? {}), [u.id]: a.at } });
+    }
     case 'playTick': {
       const u = userById(s, a.userId); if (!u || u.status !== 'approved') return ok({});
-      const day = bkkDateKey(new Date(a.at)); const m = dailyOf(s, u.id, day).minutes ?? 0; if (m >= 240) return ok({});
+      const seen = { ...(s.seen ?? {}), [u.id]: a.at };
+      const day = bkkDateKey(new Date(a.at)); const m = dailyOf(s, u.id, day).minutes ?? 0; if (m >= 240) return ok({ seen });
       const daily = setDaily(s, u.id, day, { minutes: m + 1 });
       if (m + 1 === REWARD.playMinutes && u.role === 'player')
-        return ok({ daily, ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.playCoins, bricks: REWARD.playBricks, reason: `อยู่ในเกมครบ ${REWARD.playMinutes} นาที`, at: a.at }] });
-      return ok({ daily });
+        return ok({ seen, daily, ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.playCoins, bricks: REWARD.playBricks, reason: `อยู่ในเกมครบ ${REWARD.playMinutes} นาที`, at: a.at }] });
+      return ok({ seen, daily });
     }
     case 'setDeptHead':
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');

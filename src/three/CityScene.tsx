@@ -12,6 +12,7 @@ import { AvatarMesh } from './AvatarMesh';
 import { Decoration } from './Decorations';
 import { Festive } from './Festive';
 import { palette, World } from './World';
+import { ManagerHQ } from './ManagerHQ';
 import { useSky, usePlacing, useLevelPreview, stopPlacing, Placing, selectDeco, useDecoSel } from '../ui/hooks';
 import { BIG_DECOS } from '../game/catalog';
 import { decoPos, layoutZone, plazaSpots, standSpot, ZONE_CAPACITY, zoneHalf, zoneSize } from '../game/zoneGrid';
@@ -20,7 +21,7 @@ import { PlazaLights, ZoneLamps } from './Lights';
 import { drawScoreboard, HiddenPallet, NewsBoard, SeasonSign, ShiftDepot } from './StageBoard';
 import { nextMeetingDay } from '../game/time';
 import { hidingSpot } from '../game/quiz';
-import { specialOf } from '../game/economy';
+import { isOnline, specialOf } from '../game/economy';
 import { FONT, makeTexture, textTexture } from './labels';
 
 const DOT = makeTexture(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
@@ -29,11 +30,14 @@ export const DISTRICT_POS: Record<DeptId, [number, number, number]> = {
 };
 const PLAZA: [number, number, number] = [0, 0, 11];
 const TOWER: [number, number, number] = [0, 0, -13];
+/** Manager HQ lighthouse: in the far-left tree area, beside Assets Control, clear of every zone. */
+export const HQ_POS: [number, number, number] = [-30, 0, 3];
 
 function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   // portrait phones need the camera further back to keep the 80M tower top in frame
   const k = aspect < 1 ? Math.min(1.9, 0.85 / aspect) : 1;
   const at = (target: Vector3, offset: Vector3) => ({ target, pos: target.clone().add(offset.multiplyScalar(k)) });
+  if (v.kind === 'hq') return aspect < 1 ? at(new Vector3(HQ_POS[0], 9.5, HQ_POS[2]), new Vector3(7, 1, 15)) : at(new Vector3(HQ_POS[0] + 1, 8, HQ_POS[2]), new Vector3(10, 3, 22));
   if (v.kind === 'decor') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], 0, p[2] + 2.6), new Vector3(0, 13.5, 6.5)) : at(new Vector3(p[0], 0, p[2] + 2.2), new Vector3(0, 13, 7)); }
   if (v.kind === 'zone') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], -2.5, p[2]), new Vector3(p[0] * 0.1, 8, 10)) : at(new Vector3(p[0] + 3, 2, p[2]), new Vector3(p[0] * 0.15, 9, 12)); }
   if (v.kind === 'meeting') return aspect < 1 ? at(new Vector3(0, 3.6, 7), new Vector3(0, 5, 14)) : at(new Vector3(3.2, 5.6, 6), new Vector3(0, 3.6, 19));
@@ -297,7 +301,8 @@ function AwardCeremony({ s, me, u, by, title, born }: { s: GameState; me: string
 
 function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me: string; night: boolean; shiftUsers: User[] }) {
   // Manager always stands on stage; the round's meeting host joins them on stage while in the meeting
-  const managers = s.users.filter(u => u.role === 'manager' && u.status === 'approved');
+  // Manager shows only while in the game: on stage when in the meeting, otherwise at the Manager HQ
+  const managers = s.users.filter(u => u.role === 'manager' && u.status === 'approved' && s.inMeeting.includes(u.id) && isOnline(s, u.id, now));
   const host = s.meeting.hostId && s.inMeeting.includes(s.meeting.hostId) ? s.users.find(u => u.id === s.meeting.hostId && u.role !== 'manager') : undefined;
   const onStage = new Set([...managers.map(m => m.id), host?.id].filter(Boolean) as string[]);
   const attendees = s.inMeeting.filter(id => !onStage.has(id) && !shiftUsers.some(u => u.id === id)).map(id => s.users.find(u => u.id === id)).filter(Boolean) as User[];
@@ -386,6 +391,10 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
       <ClockTower now={now} night={night} position={[-10, 0, -19]} />
       {DEPARTMENTS.map(d => <District key={d.id} dept={d.id} s={s} now={now} members={membersByDept[d.id]} me={me} night={night} placing={placing} preview={preview} onPlace={onPlace} decor={view.kind === 'decor' && view.dept === d.id} sel={sel} onClick={() => (view.kind === 'decor' || (view.kind === 'zone' && view.dept === d.id) ? emptyClick() : onView({ kind: 'zone', dept: d.id }))} />)}
       <Plaza s={s} now={now} me={me} night={night} shiftUsers={shiftUsers} />
+      {(() => { const mgr = s.users.filter(u => u.role === 'manager' && u.status === 'approved'); const on = mgr.filter(u => isOnline(s, u.id, now));
+        return <ManagerHQ onClick={() => onView({ kind: 'hq' })} position={HQ_POS} online={on.length > 0} night={night} name={on[0]?.gameName ?? 'Manager'}>
+          {on.filter(u => !s.inMeeting.includes(u.id)).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color="#fde68a" position={[i * 0.9, 0.15, 2.4]} scale={0.95} />)}
+        </ManagerHQ>; })()}
       {/* HAVI warehouse zone in front of the Inventory team's house: staff on shift during the meeting stand here */}
       <group position={[DISTRICT_POS.inventory[0], 0, DISTRICT_POS.inventory[2] + zoneHalf(preview || teamLevel(s, 'inventory', now).level) + 8]}>
         <mesh position={[0, -0.05, 0]}><boxGeometry args={[9, 0.3, 7]} /><meshStandardMaterial color="#26324d" emissive="#c8102e" emissiveIntensity={0.05} /></mesh>

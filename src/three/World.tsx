@@ -53,7 +53,8 @@ function Trees({ sky }: { sky: SkyState }) {
     const r = rng(5); const out: [number, number][] = [];
     for (let i = 0; i < 70; i++) out.push([-40 + r() * 80, -22 - r() * 18]);
     for (let i = 0; i < 40; i++) { const side = i % 2 ? 1 : -1; out.push([side * (24 + r() * 14), -18 + r() * 36]); }
-    return out;
+    // keep the Manager HQ deck (x -30, z 3, radius ~5) clear
+    return out.filter(([x, z]) => Math.hypot(x + 30, z - 3) > 6.2);
   }, []);
   const leaf = sky.season === 'cold' ? '#e2f0e8' : sky.season === 'hot' ? '#65a30d' : '#15803d';
   return (
