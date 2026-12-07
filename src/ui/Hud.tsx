@@ -88,6 +88,9 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   // mission card can be folded (remembered on this device) so the city/zone stays visible on phones
   const [lmMin, setLmMin] = useState(() => local.getItem('ddpcity.lmMin') === '1');
   const toggleLm = () => setLmMin(v => { local.setItem('ddpcity.lmMin', v ? '0' : '1'); return !v; });
+  // all LMs done → fold by itself (once, when it becomes done or on opening the game); tapping the pill opens it again
+  const allDone = lms.length > 0 && open.length === 0;
+  useEffect(() => { if (allDone) setLmMin(true); }, [allDone]);
   const dailyList = dailyItems(s, user, now); const dailyDone = { done: dailyList.filter(i => i.done).length, total: dailyList.length };
 
   if (view.kind === 'decor') return <>

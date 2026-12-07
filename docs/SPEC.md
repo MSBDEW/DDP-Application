@@ -274,3 +274,4 @@ Target running time: ≤15 minutes, with a timer on screen.
 - Mission card (ภารกิจวันนี้ + ภารกิจประจำวัน) can be folded to a one-line pill ("▼ ย่อ" / "▲ ขยาย"); choice remembered per device.
 - Decoration mode (PC + mobile), entered from the zone panel "🎨 เข้าโหมดตกแต่ง": hides HUD, people, labels; shows only the zone floor, a top bar (team bricks, ✅ เสร็จ) and a tray with 🛒 items the team level unlocks (dimmed if not enough bricks) and 📦 team storage.
 - Tap an item on the floor → ↔️ ย้าย / 📦 เก็บ (to storage) / 💰 ขายคืน (two-tap confirm; refunds exactly the bricks paid). Buying goes straight to placement; a full zone sends the purchase to storage.
+- v0.11.1 (Dew): decorating is not the main point, so sell-back stays at full price (change freely). The mission card folds by itself once all chosen LMs are done; tap the pill to open it again.
