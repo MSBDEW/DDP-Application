@@ -1,0 +1,186 @@
+import { sfx } from '../audio/sound';
+import { bkkDateKey } from '../game/time';
+import { session } from '../data/safeStorage';
+import { lazy, Suspense, useEffect, useState , useRef} from 'react';
+import { deptById, DEPARTMENTS, lmById, minLmsFor, PROFIT_TARGET } from '../game/catalog';
+import { Avatar, bricksOf, coinsOf, lmDoneNow, streakOf, User, playerLevel, nudgesFor, pendingDailyLms, specialOf, unreadNews, REWARD } from '../game/economy';
+import { DECORATIONS } from '../game/catalog';
+import { DailyChips, GuideSheet, QuizSheet, SpecialSheet } from './DailyUI';
+import { awardMonth, monthTh } from './ManagerPanel';
+import { bkkWeekday } from '../game/time';
+import { fmt, nowIso, stopPlacing, useGame, useNow, usePlacing, useSky, useStore } from './hooks';
+import { SEASON_TH } from '../game/sky';
+import type { View } from './App';
+import { ZonePanel } from './ZonePanel';
+import { MeetingPanel } from './MeetingPanel';
+import { ManagerPanel } from './ManagerPanel';
+import { MenuPanel } from './MenuPanel';
+import { AvatarEditor } from './AvatarEditor';
+import { LmPicker } from './LmPicker';
+import { BoardPage } from './BoardPage';
+import { NewsCenter } from './NewsCenter';
+
+const AvatarPreview = lazy(() => import('./AvatarPreview').then(m => ({ default: m.AvatarPreview })));
+type Sheet = null | 'zone' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news';
+export const EMPTY_CLICK = 'ddp:empty-click';
+
+export function Hud({ user, view, onView, onLogout }: { user: User; view: View; onView: (v: View) => void; onLogout: () => void }) {
+  const s = useGame(); const store = useStore(); const now = useNow(5000);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [toast, setToast] = useState<{ text: string; good?: boolean } | null>(null);
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [draftAv, setDraftAv] = useState<Avatar>(user.avatar);
+  const [draftLms, setDraftLms] = useState<string[]>(user.activeLmIds);
+  const [board, setBoard] = useState(false);
+  const placing = usePlacing();
+  // daily list: opening the board counts once a day
+  useEffect(() => { if (board) store.dispatch({ type: 'readBoard', userId: user.id, at: nowIso() }); }, [board]);
+  // daily list: minutes in game (only while the page is visible)
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === 'visible') {
+      const before = store.getState().ledger.length; store.dispatch({ type: 'playTick', userId: user.id, at: nowIso() });
+      if (store.getState().ledger.length > before) { setToast({ text: '⏱️ อยู่ในเกมครบ 15 นาทีวันนี้ +10🪙 +5🧱 ให้ทีม', good: true }); setTimeout(() => setToast(null), 3000); }
+    } }, 60000);
+    return () => clearInterval(t);
+  }, [user.id]);
+  useEffect(() => { const h = (e: Event) => { const d = (e as CustomEvent).detail; setToast(d); setTimeout(() => setToast(null), 3000); }; window.addEventListener('ddp:toast', h); return () => window.removeEventListener('ddp:toast', h); }, []);
+  const [boardTab, setBoardTab] = useState<string | undefined>();
+  useEffect(() => { const h = (e: Event) => { setBoardTab((e as CustomEvent).detail?.tab); setBoard(true); }; window.addEventListener('ddp:open-board', h); return () => window.removeEventListener('ddp:open-board', h); }, []);
+  useEffect(() => { const h = () => setSheet('news'); window.addEventListener('ddp:open-news', h); return () => window.removeEventListener('ddp:open-news', h); }, []);
+  const dept = deptById(user.deptId); const sky = useSky(now);
+  const lms = user.activeLmIds.map(lmById).filter(Boolean) as NonNullable<ReturnType<typeof lmById>>[];
+  const open = lms.filter(l => !lmDoneNow(s, user.id, l.id, now));
+  const streak = streakOf(s, user.id, now); const pl = playerLevel(s, user.id);
+  const show = (text: string, good?: boolean) => { sfx(good ? 'success' : 'notify'); setToast({ text, good }); setTimeout(() => setToast(null), 2600); };
+  const lmReward = (f: string) => f === 'weekly' ? 'สูงสุด 15' : '10';
+
+  // tap on empty city space closes whatever is open (zone view falls back to the city)
+  useEffect(() => {
+    const h = () => setSheet(cur => { if (cur) return null; if (view.kind === 'zone') onView({ kind: 'city' }); return null; });
+    window.addEventListener(EMPTY_CLICK, h); return () => window.removeEventListener(EMPTY_CLICK, h);
+  }, [view, onView]);
+
+  const bkkH = (now.getUTCHours() + 7) % 24; const wd = bkkWeekday(now);
+  const remindLm = wd >= 1 && wd <= 5 && open.find(l => (l.frequency === 'daily' && bkkH >= 15) || (l.frequency === 'weekly' && wd === 5 && bkkH >= 13 && bkkH < 16));
+  useEffect(() => {
+    if (remindLm && typeof Notification !== 'undefined' && Notification.permission === 'granted' && !session.getItem('reminded' + now.toDateString())) {
+      try { new Notification('HAVI DDP City', { body: `อย่าลืม ${remindLm.code}: ${remindLm.titleTh}` }); } catch {} session.setItem('reminded' + now.toDateString(), '1');
+    }
+  }, [remindLm]);
+
+  function logLm(lmId: string) {
+    const lm = lmById(lmId)!; const q = qty[lmId] ?? '';
+    const value = lm.kind === 'quantity' ? Number(q) : undefined;
+    if (lm.kind === 'quantity' && q === '') return show('กรอกจำนวน' + (lm.unit ?? ''));
+    const err = store.dispatch({ type: 'logLm', userId: user.id, lmId, value, at: nowIso() });
+    if (err) return show(err);
+    setQty({ ...qty, [lmId]: '' }); { const last = store.getState().ledger.filter(e => e.userId === user.id).slice(-2); const got = last.filter(e => e.at === last[last.length - 1].at); show(`+${got.reduce((a, e) => a + e.coins, 0)} คะแนน  +${got.reduce((a, e) => a + e.bricks, 0)} 🧱 ให้ทีม` + (got.length > 1 ? ' 🔥 โบนัสต่อเนื่อง!' : ''), true); }
+  }
+  const openAvatar = () => { setDraftAv(user.avatar); setSheet('avatar'); };
+  const openLms = () => { setDraftLms(user.activeLmIds); setSheet('lms'); };
+
+  const isMgr = user.role === 'manager'; const isObs = user.role === 'observer';
+  // reward sound whenever my coins go up (LM, quiz, special, award…)
+  const myCoins = coinsOf(s, user.id); const lastCoins = useRef(myCoins);
+  useEffect(() => { if (myCoins > lastCoins.current) sfx('coin'); lastCoins.current = myCoins; }, [myCoins]);
+  return (
+    <>
+      <header className="topbar">
+        <div className="who" onClick={openAvatar} title="แต่งตัวละคร">
+          <div className="mini-av" style={{ borderColor: dept.color }}><Suspense fallback={null}><AvatarPreview avatar={user.avatar} color={dept.color} mini /></Suspense><span>✏️</span></div>
+          <div><b>{user.gameName}</b><small>{isMgr ? '👑 Manager' : isObs ? '👁 ผู้สังเกตการณ์' : <>Lv {pl.level}/15 · {dept.nameTh}{s.deptHead?.[user.deptId] === user.id ? ' · 👔 หัวหน้า' : ''}</>}</small>
+            {!isMgr && !isObs && <i className="xp" title={pl.max ? 'Lv สูงสุด' : `EXP ${pl.into}/${pl.need}`}><i style={{ width: `${pl.max ? 100 : Math.round((pl.into / pl.need) * 100)}%`, background: dept.color }} /></i>}</div>
+        </div>
+        <div className="stats">
+          {!isMgr && !isObs && <span title="Streak">🔥 {streak}</span>}
+          {!isMgr && !isObs && <span title="เหรียญส่วนตัว">🪙 {fmt(coinsOf(s, user.id))}</span>}
+          {!isObs && <span title="อิฐทีม">🧱 {fmt(bricksOf(s, user.deptId))}</span>}
+        </div>
+      </header>
+
+      <div className="profit-hero">
+        <div><b>🎯 เป้ากำไร FY2027 · 80 ล้านบาท</b><em className="wx">{sky.preview ? '👁 พรีวิว ' : ''}{sky.isDay ? '☀️' : '🌙'} {SEASON_TH[sky.season]}</em><span>{s.profitActual == null ? 'รอข้อมูลผลกำไรจริง' : `${fmt(+(s.profitActual / 1e6).toFixed(1))} ล้าน · ${Math.round((s.profitActual / PROFIT_TARGET) * 100)}%`}</span></div>
+        <div className="bar"><i style={{ width: Math.min(100, ((s.profitActual ?? 0) / PROFIT_TARGET) * 100) + '%' }} /></div>
+      </div>
+
+      {remindLm && view.kind !== 'meeting' && <div className="remind">⏰ {remindLm.frequency === 'weekly' ? 'อัปเดต LM รายสัปดาห์ก่อนประชุม 16.00 น.' : `อย่าลืมทำ ${remindLm.code} วันนี้`}</div>}
+
+      {(() => {
+        const sp = specialOf(s, now); const am = awardMonth(now); const day = +new Date(now.getTime() + 7 * 3600000).toISOString().slice(8, 10);
+        const latest = [...(s.announcements ?? [])].sort((a, b) => b.at.localeCompare(a.at))[0];
+        const minNeed = minLmsFor(user.deptId, s.deptMinLms?.[user.deptId]);
+        if (placing || view.kind === 'meeting') return null;
+        if (isMgr && !(s.announcements ?? []).some(a => a.month === am) && (day >= 24 || day <= 7))
+          return <button className="banner mgr" onClick={() => setSheet('manager')}>📣 เตรียมประกาศรางวัลประจำเดือน {monthTh(am)} ก่อนเข้าประชุม → แตะเพื่อดูผู้ชนะที่ระบบแนะนำ</button>;
+        if (user.role === 'player' && user.activeLmIds.length < minNeed)
+          return <button className="banner warn" onClick={openLms}>👔 หัวหน้าแผนกกำหนดให้เลือก LM อย่างน้อย {minNeed} ข้อ → แตะเพื่อเลือกเพิ่ม</button>;
+        const unread = unreadNews(s, user.id, now);
+        if (unread.length)
+          return <button className="banner news-banner" onClick={() => setSheet('news')}>📡 ประกาศยังไม่ได้อ่าน {unread.length} เรื่อง: {unread[0].title}{unread.length > 1 ? ' …' : ''} → แตะเพื่ออ่าน (ครบ +{REWARD.readAllNews}🪙)</button>;
+        if (sp && sp.done[user.id] == null)
+          return <button className="banner special" onClick={() => setSheet('special')}>🎯 กิจกรรมพิเศษเดือนนี้: {sp.kind === 'hunt' ? 'หาตัวละครลับในเมือง 🔍' : 'ตอบคำถาม DDP 5 ข้อ ❓'} รับ 🪙{sp.coins} 🧱{sp.bricks}</button>;
+        return null;
+      })()}
+      {placing && <div className="banner place">↔️ แตะช่องสีเขียวบนพื้นโซนเพื่อวาง {DECORATIONS.find(d => d.id === s.decorations.find(x => x.id === placing.instId)?.decoId)?.nameTh} <button className="sm" onClick={stopPlacing}>ยกเลิก</button></div>}
+
+      {view.kind === 'meeting' ? (
+        <MeetingPanel user={user} onLeave={() => { store.dispatch({ type: 'leaveMeeting', userId: user.id }); onView({ kind: 'city' }); }} toast={show} />
+      ) : (
+        <>
+          {!isMgr && lms.length > 0 && sheet === null && (
+            <section className={'lm-card ' + (open.length === 0 ? 'done' : '')}>
+              <div className="lm-head"><b>ภารกิจวันนี้</b><span>{lms.length - open.length}/{lms.length} เสร็จ</span><button className="sm" onClick={openLms}>แก้ไข LM</button></div>
+              {pendingDailyLms(s, user.id, bkkDateKey(now)).length > 0 && nudgesFor(s, user.id, bkkDateKey(now)).length > 0 &&
+                <div className="nudge-in">🔔 {[...new Set(nudgesFor(s, user.id, bkkDateKey(now)).map(n => s.users.find(u => u.id === n.from)?.gameName))].join(', ')} สะกิดคุณ: ทำ LM ให้ครบวันนี้ ทีมรออยู่นะ 💪</div>}
+              {lms.map(lm => { const done = lmDoneNow(s, user.id, lm.id, now); return (
+                <div key={lm.id} className={'lm-row ' + (done ? 'done' : '')}>
+                  <span className="lm-title"><span className="tag" style={{ background: dept.color }}>{lm.code}</span> {lm.titleTh}</span>
+                  {done ? <span className="done-msg">✅</span> : <span className="lm-act">
+                    {lm.kind === 'quantity' && <input inputMode="numeric" placeholder={lm.unit} value={qty[lm.id] ?? ''} onChange={e => setQty({ ...qty, [lm.id]: e.target.value.replace(/[^\d]/g, '') })} />}
+                    <button className="primary" onClick={() => logLm(lm.id)}>ทำแล้ว</button></span>}
+                </div>); })}
+              {open.length === 0 && <div className="done-msg">ครบทุก LM แล้ว เก่งมาก! 🎉</div>}
+              <DailyChips s={s} user={user} now={now} onOpen={id => (id === 'board' ? setBoard(true) : id === 'play' ? show('เปิดหน้าเกมไว้ เวลานับอัตโนมัติ ⏱️') : setSheet(id as Sheet))} />
+            </section>
+          )}
+          <nav className="dock">
+            <button className={view.kind === 'city' ? 'on' : ''} onClick={() => { onView({ kind: 'city' }); setSheet(null); }}>🏙️<span>เมือง</span></button>
+            {isObs ? <button onClick={() => { setBoard(true); setSheet(null); }}>📊<span>บอร์ด</span></button>
+              : <button className={view.kind === 'zone' ? 'on' : ''} onClick={() => { onView({ kind: 'zone', dept: user.deptId }); setSheet('zone'); }}>🏗️<span>โซนทีม</span></button>}
+            <button onClick={() => { sfx('join'); store.dispatch({ type: 'joinMeeting', userId: user.id, at: nowIso() }); onView({ kind: 'meeting' }); setSheet(null); }}>🎤<span>ประชุม</span></button>
+            <button className={sheet === 'avatar' ? 'on' : ''} onClick={openAvatar}>🧑‍🎤<span>แต่งตัว</span></button>
+            {isMgr && <button onClick={() => setSheet('manager')}>🛠️<span>Manager</span></button>}
+            <button onClick={() => setSheet('menu')}>☰<span>เมนู</span></button>
+          </nav>
+        </>
+      )}
+
+      {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} toast={show} />}
+      {view.kind === 'city' && sheet === null && (
+        <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button>{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
+      )}
+      {sheet === 'avatar' && (
+        <aside className="sheet tall">
+          <div className="sheet-head"><h3>🧑‍🎤 แต่งตัวละคร</h3><button className="x" onClick={() => setSheet(null)}>✕</button></div>
+          <AvatarEditor user={user} value={draftAv} onChange={setDraftAv} toast={show} />
+          <button className="primary big" onClick={() => { const e = store.dispatch({ type: 'setAvatar', userId: user.id, avatar: draftAv }); e ? show(e) : (show('บันทึกลุคใหม่แล้ว ✨', true), setSheet(null)); }}>บันทึกลุคนี้</button>
+        </aside>
+      )}
+      {sheet === 'lms' && (
+        <aside className="sheet tall">
+          <div className="sheet-head"><h3>🎯 ภารกิจ (LM) ของฉัน</h3><button className="x" onClick={() => setSheet(null)}>✕</button></div>
+          <LmPicker user={user} value={draftLms} onChange={setDraftLms} />
+          <button className="primary big" disabled={draftLms.length < minLmsFor(user.deptId, s.deptMinLms?.[user.deptId])} onClick={() => { const e = store.dispatch({ type: 'setActiveLms', userId: user.id, lmIds: draftLms }); e ? show(e) : (show('อัปเดตภารกิจแล้ว', true), setSheet(null)); }}>บันทึกภารกิจ</button>
+        </aside>
+      )}
+      {sheet === 'quiz' && <QuizSheet s={s} user={user} now={now} onClose={() => setSheet(null)} onAnswer={c => { const e = store.dispatch({ type: 'answerQuiz', userId: user.id, at: nowIso(), choice: c }); if (e) show(e); return e; }} />}
+      {sheet === 'news' && <NewsCenter user={user} onClose={() => setSheet(null)} onSpecial={() => setSheet('special')} toast={show} />}
+      {sheet === 'guide' && <GuideSheet s={s} user={user} onClose={() => setSheet(null)} />}
+      {sheet === 'special' && <SpecialSheet s={s} user={user} now={now} onClose={() => setSheet(null)} onDone={a => { const e = store.dispatch({ type: 'completeSpecial', userId: user.id, at: nowIso(), answers: a }); e ? show(e) : show('ส่งแล้ว ได้รางวัลกิจกรรมพิเศษ 🎉', true); return e; }} />}
+      {sheet === 'manager' && <ManagerPanel user={user} onClose={() => setSheet(null)} toast={show} />}
+      {sheet === 'menu' && <MenuPanel user={user} onClose={() => setSheet(null)} onLogout={onLogout} onAvatar={openAvatar} onLms={isMgr ? undefined : openLms} onGuide={() => setSheet('guide')} />}
+      {board && <BoardPage key={boardTab ?? 'x'} initialTab={boardTab as any} onClose={() => { setBoard(false); setBoardTab(undefined); }} />}
+      {toast && <div className={'toast ' + (toast.good ? 'good' : '')}>{toast.text}</div>}
+    </>
+  );
+}

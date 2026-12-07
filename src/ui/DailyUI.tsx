@@ -1,0 +1,108 @@
+import { useState } from 'react';
+import { deptById, LEVEL_MULT, minLmsFor } from '../game/catalog';
+import { newsItems, dailyOf, GameState, lmDoneNow, PLAYER_LEVELS, REWARD, specialOf, TEAM_LEVELS, User, XP } from '../game/economy';
+import { dailyQuiz, hidingSpot, specialQuiz } from '../game/quiz';
+import { bkkDateKey } from '../game/time';
+import { fmt, nowIso } from './hooks';
+
+/** Today's checklist: the 4 things that give full points every day. */
+export function dailyItems(s: GameState, user: User, now: Date) {
+  const day = bkkDateKey(now); const rec = dailyOf(s, user.id, day);
+  const daily = user.activeLmIds.filter(id => lmDoneNow(s, user.id, id, now)).length;
+  return [
+    { id: 'lm', icon: '🎯', label: 'ทำ LM ของตัวเอง', done: daily >= user.activeLmIds.length && user.activeLmIds.length > 0, detail: `${daily}/${user.activeLmIds.length}` },
+    { id: 'board', icon: '📊', label: 'เปิดอ่านบอร์ด', done: !!rec.board, detail: rec.board ? 'อ่านแล้ว' : `+${REWARD.boardRead}🪙` },
+    { id: 'quiz', icon: '❓', label: 'คำถามประจำวัน', done: !!rec.quiz, detail: rec.quiz === 'right' ? 'ตอบถูก' : rec.quiz ? 'ตอบแล้ว' : `+${REWARD.quizRight}🪙` },
+    { id: 'play', icon: '⏱️', label: `อยู่ในเกม ${REWARD.playMinutes} นาที`, done: (rec.minutes ?? 0) >= REWARD.playMinutes, detail: `${Math.min(rec.minutes ?? 0, REWARD.playMinutes)}/${REWARD.playMinutes}` },
+    ...(newsItems(s, now).length ? [{ id: 'news', icon: '📡', label: 'อ่านประกาศครบ', done: !!rec.newsAll, detail: rec.newsAll ? 'อ่านครบแล้ว' : `${(rec.news ?? []).filter(id => newsItems(s, now).some(n => n.id === id)).length}/${newsItems(s, now).length} · +${REWARD.readAllNews}🪙` }] : []),
+  ];
+}
+
+export function DailyChips({ s, user, now, onOpen }: { s: GameState; user: User; now: Date; onOpen: (id: string) => void }) {
+  const items = dailyItems(s, user, now); const n = items.filter(i => i.done).length;
+  return <div className="daily">
+    <div className="daily-head"><b>📋 ภารกิจประจำวัน {n}/{items.length}</b><button className="sm" onClick={() => onOpen('guide')}>📖 คู่มือ</button></div>
+    <div className="daily-chips">{items.filter(i => i.id !== 'lm').map(i => <button key={i.id} className={i.done ? 'ok' : ''} onClick={() => onOpen(i.id)}>{i.done ? '✅' : i.icon} {i.label}<small>{i.detail}</small></button>)}</div>
+  </div>;
+}
+
+export function QuizSheet({ s, user, now, onAnswer, onClose }: { s: GameState; user: User; now: Date; onAnswer: (choice: number) => string | undefined; onClose: () => void }) {
+  const day = bkkDateKey(now); const q = dailyQuiz(user.id, user.deptId, day); const rec = dailyOf(s, user.id, day);
+  const [picked, setPicked] = useState<number | null>(null); const answered = !!rec.quiz || picked != null;
+  return <aside className="sheet">
+    <div className="sheet-head"><h3>❓ คำถามประจำวัน</h3><button className="x" onClick={onClose}>✕</button></div>
+    <p className="quiz-q">{q.q}</p>
+    <div className="quiz-choices">{q.choices.map((c, i) => <button key={i} disabled={answered} className={answered ? (i === q.answer ? 'right' : i === picked ? 'wrong' : '') : ''}
+      onClick={() => { const e = onAnswer(i); if (!e) setPicked(i); }}>{c}</button>)}</div>
+    {answered && <p className={'quiz-result ' + ((picked ?? -1) === q.answer || rec.quiz === 'right' ? 'ok' : '')}>{(picked ?? -1) === q.answer || rec.quiz === 'right' ? `ถูกต้อง! +${REWARD.quizRight}🪙 +${REWARD.quizRightBricks}🧱` : `ยังไม่ถูก ได้ +${REWARD.quizWrong}🪙 ไว้ลองใหม่พรุ่งนี้`} · 💡 {q.explain}</p>}
+    <small className="muted">วันละ 1 ข้อ ใช้เวลาไม่ถึงนาที ช่วยให้รู้จัก WIG/LM ของแผนกและวิธีเล่น DDP</small>
+  </aside>;
+}
+
+export function SpecialSheet({ s, user, now, onDone, onClose }: { s: GameState; user: User; now: Date; onDone: (answers?: number[]) => string | undefined; onClose: () => void }) {
+  const sp = specialOf(s, now); const [ans, setAns] = useState<number[]>([]); const [res, setRes] = useState<string>('');
+  if (!sp) return null; const done = sp.done[user.id];
+  const qs = sp.kind === 'quiz' ? specialQuiz(sp.month) : [];
+  return <aside className="sheet tall">
+    <div className="sheet-head"><h3>🎯 กิจกรรมพิเศษประจำเดือน</h3><button className="x" onClick={onClose}>✕</button></div>
+    <p className="muted">รางวัลเต็ม 🪙{sp.coins} 🧱{sp.bricks} · ทำได้ 1 ครั้งต่อเดือน · ร่วมแล้ว {Object.keys(sp.done).length} คน</p>
+    {done != null ? <p className="quiz-result ok">คุณร่วมกิจกรรมเดือนนี้แล้ว {sp.kind === 'quiz' ? `ได้ ${done}/5 ข้อ` : 'เจอตัวละครลับแล้ว 🎉'}</p>
+      : sp.kind === 'hunt' ? <>
+        <p className="quiz-q">🔍 หา "น้องพาเลททอง" ที่ซ่อนอยู่ในเมือง แล้วแตะที่ตัวเลย!</p>
+        <p>💡 คำใบ้: <b>{hidingSpot(sp.month).hintTh}</b></p>
+        <small className="muted">ลากเพื่อหมุนกล้อง ซูมเข้าออกได้ ตัวละครลับจะส่องแสงวิบวับเล็กๆ</small>
+      </> : <>
+        {qs.map((q, qi) => <div key={q.id} className="sp-q"><p className="quiz-q">{qi + 1}. {q.q}</p>
+          <div className="quiz-choices">{q.choices.map((c, i) => <button key={i} className={ans[qi] === i ? 'on' : ''} onClick={() => { const a = [...ans]; a[qi] = i; setAns(a); }}>{c}</button>)}</div></div>)}
+        <button className="primary big" disabled={ans.filter(x => x != null).length < qs.length} onClick={() => { const e = onDone(ans); setRes(e ?? 'ส่งคำตอบแล้ว 🎉'); }}>ส่งคำตอบ</button>
+        {res && <p className="quiz-result">{res}</p>}
+      </>}
+  </aside>;
+}
+
+export function GuideSheet({ s, user, onClose }: { s: GameState; user: User; onClose: () => void }) {
+  const min = minLmsFor(user.deptId, s.deptMinLms?.[user.deptId]); const head = s.deptHead?.[user.deptId];
+  return <aside className="sheet tall guide">
+    <div className="sheet-head"><h3>📖 คู่มือ HAVI Solution DDP City</h3><button className="x" onClick={onClose}>✕</button></div>
+    <h4>📋 ภารกิจประจำวัน (ทำครบ = ได้คะแนนเต็มของวัน)</h4>
+    <ol>
+      <li><b>ทำ LM ของตัวเอง</b> กด "ทำแล้ว" ทุกข้อที่เลือกไว้ (แผนกคุณต้องเลือกอย่างน้อย {min} ข้อ · หัวหน้าแผนก{head ? ` ${s.users.find(u => u.id === head)?.gameName}` : ''} เป็นคนกำหนด) · LM รายวัน +{REWARD.lmDaily}🪙 +{REWARD.lmBricks}🧱 ต่อข้อ × ตัวคูณระดับทีม</li>
+      <li><b>เปิดอ่านบอร์ด</b> กดปุ่ม 📊 บอร์ด ดูคะแนนแผนกและตัวเอง +{REWARD.boardRead}🪙</li>
+      <li><b>คำถามประจำวัน</b> 1 ข้อเกี่ยวกับ DDP/WIG/LM ของแผนก ถูก +{REWARD.quizRight}🪙 +{REWARD.quizRightBricks}🧱 · ผิด +{REWARD.quizWrong}🪙</li>
+      <li><b>อยู่ในเกมครบ {REWARD.playMinutes} นาที/วัน</b> นับเฉพาะตอนเปิดหน้าเกม +{REWARD.playCoins}🪙 +{REWARD.playBricks}🧱 (เข้าคะแนนทีมด้วย)</li>
+    </ol>
+    <h4>👍 กติกา GOOD / 👎 BAD บนจอเวที</h4>
+    <ul>
+      <li><b>รายคน GOOD</b> = วันนั้นทำ LM รายวันที่ตัวเองเลือกไว้ <b>ครบทุกข้อ</b> · ไม่ครบ = BAD · วันนี้ที่ยังไม่ครบแสดงเป็น "วันนี้" จนกว่าจะหมดวัน</li>
+      <li><b>แผนก GOOD</b> = ไม่มีใครพลาด LM รายวัน <b>และ</b> ไม่มีเคสงานจริงในวันนั้น · มีอย่างใดอย่างหนึ่ง = <b>BAD</b></li>
+      <li>เคสงาน (เช่น Run Order error) พนักงานบันทึกเองในหน้าโซนทีม พร้อมแนวทางแก้ ได้ +{REWARD.caseReport}🪙 คนบันทึกไม่ถูกลงโทษ</li>
+      <li>ป้ายสรุปด้านบนเวที = ตลอดกิจกรรม: % เข้าประชุม · % ทำ LM · วัน GOOD/BAD · ความสำเร็จ WIG ของแต่ละแผนก</li>
+      <li>กฎนี้จะถูกถามในคำถามพิเศษประจำเดือนทุกครั้ง 😉</li>
+    </ul>
+    <h4>🏭 เข้ากะตอนประชุม</h4>
+    <p>ถ้าวันศุกร์ต้องเข้ากะ หัวหน้าแผนกแจ้ง "เข้ากะ" ในหน้าโซนทีมได้ภายในวันประชุม · ระบบนับว่าเข้าประชุม (+{REWARD.meeting.shift}🪙 +{REWARD.meetingBricks}🧱) และตัวละครไปยืนที่โซนคลัง HAVI หน้าบ้านทีม Inventory</p>
+    <h4>📡 บอร์ดประกาศ</h4>
+    <p>แตะบอร์ดประกาศที่ลานกลาง (หรือแถบแจ้งเตือน) อ่านทุกหัวข้อ: รางวัลประจำเดือน · กิจกรรมพิเศษ · ประกาศทั่วไป · มี ❗ หมุนรอบบอร์ดจนกว่าจะอ่านครบ · อ่านครบทุกวัน +{REWARD.readAllNews}🪙</p>
+    <h4>📅 ประจำสัปดาห์</h4>
+    <ul>
+      <li>LM รายสัปดาห์ ก่อนศุกร์ 16:00 +{REWARD.lmWeeklyOnTime}🪙 (หลังจากนั้น +{REWARD.lmWeeklyLate})</li>
+      <li>เข้าประชุม WIG ศุกร์ 16:00 ที่ลานกลาง ก่อนเวลา +{REWARD.meeting.early} · ตรงเวลา +{REWARD.meeting.on_time} · สาย +{REWARD.meeting.late} · ส่งอีโมจิ +{REWARD.reaction} (สูงสุด {REWARD.reactionCap})</li>
+      <li>ทำ LM ต่อเนื่องทุก {REWARD.dailyStreakEvery} วันทำงาน โบนัส +{REWARD.dailyStreakBonus}🪙 · สะกิดเพื่อนแล้วเพื่อนทำครบ +{REWARD.helpFriend}🪙</li>
+      <li>📌 <b>บันทึกเคสงาน</b> (เช่น Run Order error) พร้อมแนวทางแก้ +{REWARD.caseReport}🪙 · วันที่แผนกมีเคสจะเป็น 👎 BAD บนจอเวที แต่คนบันทึกไม่ถูกลงโทษ</li>
+    </ul>
+    <h4>⭐ เลเวลตัวละคร (15 Lv)</h4>
+    <p>EXP มาจากภารกิจประจำวัน: LM {XP.lmWeek} EXP/สัปดาห์ (แบ่งตามจำนวน LM ที่เลือก จึงยุติธรรมทุกคน) + อ่านบอร์ด {XP.board} + คำถาม {XP.quizRight} + อยู่ในเกม 15 นาที {XP.play} + ประชุม {XP.meeting.early}/{XP.meeting.on_time}/{XP.meeting.late} + กิจกรรมพิเศษ {XP.special} + รางวัลประจำเดือน {XP.award}. ใช้เหรียญซื้อของ EXP ไม่ลด · เลเวลปลดล็อกชุดแต่งตัวใหม่ทีละขั้น · ทำสม่ำเสมอ ~90% จะถึง Lv15 ราว ส.ค. 2027</p>
+    <p className="muted">EXP สะสมที่ต้องใช้: {PLAYER_LEVELS.map((x, i) => `Lv${i + 1} ${fmt(x)}`).join(' · ')}</p>
+    <h4>🏡 ระดับทีม (10 Lv)</h4>
+    <p>EXP ทีม = EXP เฉลี่ยต่อคนในทีม (ทีมเล็กทีมใหญ่เท่าเทียม) + อันดับบอร์ดกลางรายสัปดาห์ (ที่ 1–4: {XP.weekRank.join('/')}) + เข้าประชุมพร้อมกันทั้งทีม (ครบ {XP.meetFull}, ไม่มีใครสาย +{XP.meetAllOnTime}). ระดับทีมขยายพื้นที่โซน อัปเกรดบ้าน ปลดล็อกของตกแต่ง และเพิ่มตัวคูณคะแนน LM (สูงสุด ×{LEVEL_MULT[10]})</p>
+    <p className="muted">EXP ทีมสะสมที่ต้องใช้: {TEAM_LEVELS.map((x, i) => `Lv${i + 1} ${fmt(x)}`).join(' · ')}</p>
+    <h4>🧱 อิฐทีม และ 🪙 เหรียญส่วนตัว</h4>
+    <p>อิฐทีมใช้ซื้อของตกแต่งโซน (วางเองบนตาราง Grid ได้) และพลุในประชุม · เหรียญส่วนตัวใช้ซื้อชุดแต่งตัวที่ปลดล็อกแล้ว</p>
+    <h4>🎯 กิจกรรมพิเศษ & 📣 ประกาศประจำเดือน</h4>
+    <p>เดือนละครั้ง Manager เปิดกิจกรรมพิเศษ (ตอบคำถาม DDP 5 ข้อ หรือ หาตัวละครลับในเมือง) และประกาศรางวัลคนที่ 1 / ทีมยอดเยี่ยมบนป้ายประกาศที่ลานประชุม พร้อมคะแนนพิเศษ</p>
+    <h4>🎄 ลูกเล่นตามเทศกาล</h4>
+    <p>ช่วงคริสต์มาส ซานต้าบินผ่านฟ้าทุก 45 วินาที แตะให้โดนรับอิฐฟรีวันละครั้ง</p>
+    <small className="muted">แผนก: {deptById(user.deptId).nameTh} · ทุกกติกาปรับได้ตามที่ Manager กำหนด</small>
+  </aside>;
+}
+export const nowIsoFn = nowIso;

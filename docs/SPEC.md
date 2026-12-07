@@ -1,0 +1,271 @@
+# HAVI Solution DDP City — Design Spec & Engineering Prompt (v2)
+
+> สรุปภาษาไทยสำหรับคุณดิว
+> - เกมสร้างเมือง 3D ชื่อ **HAVI Solution DDP City** รวม 4 แผนกไว้ในเมืองเดียว จุดเด่นบนสุดคือ **หอคอย/ป้ายเป้า 80 ล้าน** ถัดลงมาเป็น **บิลบอร์ดกลางเมือง** แสดงคะแนนแต่ละแผนกและชื่อพนักงานที่มีวินัย ด้านหน้าเป็น **ลานเวทีวันศุกร์** เข้าเกมแล้วเห็นเมืองหลักก่อน แล้วกดเข้าโซนแผนกตัวเองได้
+> - เล่นได้ทั้ง PC และมือถือ มีแจ้งเตือน LM รายวัน และแจ้งเตือน LM รายสัปดาห์ก่อนประชุมวันศุกร์ 16.00 น.
+> - ประชุมวันศุกร์: ทุกคนเข้าเกมมาที่ลานกลางเมือง ส่ง Emoji เชียร์/ปรบมือได้ แผนกที่อิฐเยอะซื้อพลุได้ ส่วนเสียงคุยผ่าน MS Teams โดยแชร์จอเกม
+> - Manager ทั้ง 4 แผนกคือคุณดิว
+> - สมัครสมาชิกเองในเกมด้วย Username/Password + ชื่อ นามสกุล ชื่อในเกม ไม่ต้องขออนุมัติ IT
+> - พนักงานกด LM บนมือถือภายใน 10 วินาที ได้ **เหรียญส่วนตัว** และ **อิฐทีม** ทันที
+> - อิฐทีมใช้สร้างและ**ตกแต่งโซนแผนก** เหรียญส่วนตัวใช้แต่งตัวละครและแลกของรางวัลจริงกับแผนก
+> - ทุกวันศุกร์ 16.00 น. ลานเวทีขึ้นจอยักษ์สรุป LM 4 แผนก คะแนนรายบุคคล Quest จาก Manager และ**แท่นรางวัล**ผู้ชนะ
+> - ข้อความภาษาอังกฤษด้านล่างคือ Prompt สำหรับนำไปใช้กับ Claude Code ได้ทันที
+> - ข้อที่มีป้าย **[Ray's call]** คือสิ่งที่เรย์ตัดสินใจแทนไว้ก่อน แก้ได้ทุกข้อ
+
+---
+
+## 0. Role and how to use this prompt
+
+Act as a lead game designer and full-stack engineer. Build **HAVI Solution DDP City**, a Thai-first, mobile-first 3D web game that HAVI Thailand's four departments play together throughout FY2027 to run DDP (4 Disciplines of Execution). Attach the FY2027 WIG PowerPoint and the 2024 DDP training PDF and check every WIG/LM definition against them.
+
+Work in this order: design doc → implementation plan → build Phase 1 → test on a mid-range Android phone and a desktop → report. Do not start Phase 2 until Phase 1 is accepted.
+
+## 1. Why this game exists (intent)
+
+1. **Frontline staff** must *want* to do their Lead Measures every day. Every player logs their own LM in the game (decided by the owner, for participation and fun).
+2. **Executives** must be able to see, at a glance, the whole organization moving toward the FY2027 profit target of **THB 80,000,000**.
+3. The fun is **the team seeing its own district grow**. The city is the scoreboard.
+
+**Non-goals (Phase 1):** free real-time walking around the whole city, voice or text chat (voice runs on MS Teams), system integrations with App WIN / WMS / SOA / PRS, native app store apps.
+
+**Anti-goals (failure even if it works):**
+- Players can farm rewards without doing real work (cosmetic taps, movement, logins earn nothing).
+- The game shows business success that the verified numbers do not support.
+- Logging an LM takes more than ~10 seconds or needs the 3D scene to finish loading.
+- The Friday meeting runs longer than 15–20 minutes because of the game.
+
+## 2. FY2027 business configuration (unchanged from v1)
+
+- Profit target THB 80M · Period 1 Dec 2026 – 30 Sep 2027 · WIG meeting every Friday 16:00 Asia/Bangkok.
+- Keep three separate records: **verified profit**, **department WIG results**, **player LM activity**. Game rewards never claim that a WIG or profit was achieved.
+
+| Department / district | WIG (from → to) | Lead Measures | WIG source |
+|---|---|---|---|
+| **Solution Department** | Proposal delivery time 7 → 5 days, every customer | LM1 Review To-do in App WIN daily · LM2 Update projects weekly | App WIN |
+| **System Admin** | WMS×SOA order-run errors 15 → 5 cases | LM1 Verify E-POD shipment interface daily · LM2 Check outstanding orders in Plan Shipment daily · LM3 Check RN goods-receipt docs before Accounting · LM4 Check Runwave when WMS≠SOA item data | Count sheet |
+| **Assets Control** | Empty Loscam pallets 1,500 → 1,350 per day | LM1 Count daily; return/transfer when >1,350 · LM2 Send pallets to affiliates or Loscam Bang Na · LM3 Separate unusable pallets for repair | Stock count, PRS |
+| **Inventory & System** | Stock accuracy 98.00% → 99.99% | LM1 SOA×WMS stock check daily · LM2 BMS×WMS transaction check daily | HAVI Stock Accuracy KPI |
+
+Preload 4 WIGs and 11 LMs with their source slide. Show both action and outcome (e.g. pallet count done *and* stock still above 1,350). For Solution, show each proposal's delivery time and highlight cases over 5 days, not only the average.
+
+## 3. The world
+
+**City layout.** One stylized low-poly isometric city, viewed from above (tap to zoom/pan, no free walking on mobile).
+- **Entry view (decided by the owner):** every session opens on the main city; the player taps their own department zone to enter it.
+- **Top focal point: Profit Tower / 80M sign** (decided by the owner) — the tallest element, framed at the top of the opening shot, rises floor by floor with *verified* profit vs THB 80M. Shows "รอข้อมูลผลกำไรจริง" when no actual is entered.
+- **Below it, city-centre LM Billboard** (decided by the owner) — a giant animated billboard showing each department's score (LM completion with numerator/denominator) and the names of the most disciplined players (longest streaks / highest LM completion), with a live ticker of new completions.
+- **Centre-front: Friday Stage Plaza** — big screen, stage, winners' podium (§6).
+- **Four districts**, one per department, each with its own landmark and look:
+  - Solution → design studio / proposal tower
+  - System Admin → control centre with screens
+  - Assets Control → pallet yard with forklifts
+  - Inventory & System → smart warehouse
+- Each district has **5 levels** (bare lot → landmark). Levels are bought with **team bricks** (§5).
+- **WIG weather [Ray's call]:** a district's sky/lighting reflects its latest WIG trend (clear = on track, cloudy = flat, storm = worse). This keeps the outcome visible without mixing it with the reward economy.
+
+**Season structure [Ray's call].** 10 monthly seasons (Dec → Sep). Each season unlocks a new decoration set and a city event (e.g. Songkran in April). Buildings persist across seasons; monthly leaderboards reset.
+
+**Art direction.** Modern stylized low-poly, soft shadows, deep navy night sky with cyan and violet accents (kept from v1), warm light on characters' faces, bold readable Thai typography (e.g. IBM Plex Sans Thai / Noto Sans Thai). Small satisfying animations: coin burst, brick flying to the district, building "pop" when upgraded.
+
+## 4. Player experience (mobile, portrait)
+
+**Sign up → choose department → choose avatar → choose one active LM.**
+- Self-registration inside the game (decided by the owner): username + password, first name, last name, in-game display name. No company SSO. Passwords hashed; password reset by the department manager or org admin.
+- **[Ray's call]** A new account joins its chosen department as *pending* until that department's manager approves it, so outsiders or duplicate accounts cannot earn rewards.
+- **Avatar (decided by the owner, 2026-12-06):** chibi body, 8 hairstyles + hair colours, skin tones, eyes, mouths, mustache/beard, hats, face items, back items and suits. The preview auto-rotates and can be dragged. The player's own avatar spins in a badge on the HUD at all times, and the avatar can be changed at any time from the HUD.
+- **Fun costume shop:** special items (traffic-cone hat, pallet hat, chicken hat, durian hat, sunglasses, clown nose, hero cape, angel wings, banana suit, crown, halo) are bought with **personal coins**; basic items are free.
+- **Closing panels:** tapping any empty spot in the city closes whatever panel is open (in a zone view it returns to the city; in the meeting it hides/shows the summary panel).
+- **LM selection (decided by the owner, 2026-12-06):** each player takes **at least 2 LMs** of their department (a department with only 1 LM takes 1); more is allowed. Each LM pays separately. The department board shows LM coverage so managers see gaps.
+
+**Home screen (the 10-second loop).** Loads the 2D HUD first, 3D city behind it later:
+```
+┌──────────────────────────┐
+│ 🔥 Streak 7 วัน   🪙 340  🧱 ทีม 1,280 │
+│ ภารกิจวันนี้: ตรวจ E-POD ทุก Order │
+│ [   ✅ ทำแล้ววันนี้   ]           │
+│ Quest จาก Manager: ครบ 5 วัน +50🪙  │
+│ ──── เมืองของทีม (3D) ────       │
+└──────────────────────────┘
+```
+- Completion LM = one tap. Quantity LM = number pad in the configured unit. Weekly/event LMs follow their own due rules ("ไม่ถึงกำหนด", "ไม่มีเหตุการณ์วันนี้").
+- After logging: coin + brick animation flies to the player's district; streak flame grows.
+- States: recorded / pending sync / not due. Works offline and syncs once (idempotent).
+
+**My district (department zone).** See teammates' avatars, their LM and today's status; spend team bricks (§5) and place decorations.
+
+## 5. Rewards economy (two wallets)
+
+Every accepted LM occurrence pays into **two wallets at once** (decided by the owner):
+
+| Wallet | Owner | Earned from | Spent on |
+|---|---|---|---|
+| **🪙 Coins (personal)** | player | own LM completions, streaks, personal quests | avatar items, personal decor in own district, **real prizes from the department catalogue** |
+| **🧱 Bricks (team)** | department | every member's LM completions, team quests, **weekly WIG improvement bonus** | district level-ups and **zone decorations** (fountains, trees, lights, murals, team flag, vehicles) |
+
+Pilot values **[Ray's call, configurable]:** 1 accepted LM occurrence = 10 coins + 10 bricks; streak bonus +5 coins at 5/10/20 days; team bonus when ≥90% of the team logged all due LMs that week; WIG weekly improvement = large brick bonus set by the org admin. Daily cap: each LM pays once per due occurrence.
+
+**Decorations.** A shop of district items in tiers (common → landmark). Who decides team purchases **[Ray's call]:** any member can propose, the department manager confirms; purchases show on the Friday stage ("ทีม Asset ซื้อน้ำพุใหม่!").
+
+**Real prizes.** Each manager publishes a prize catalogue with coin prices and stock; redemption needs manager approval and is logged.
+
+**Integrity.** Movement, presence and cosmetics never earn. Managers can review and reverse an entry (audit: who, old value, new value, when). A district whose LM logging is high but WIG is not moving shows that clearly on the meeting board.
+
+## 6. Friday Stage Show (16:00, in the city-centre plaza)
+
+**Joining (decided by the owner):** every participant opens the game (PC or phone) and taps the city-centre plaza zone to join the meeting. Their avatar appears in the plaza crowd (real-time presence, Phase 1). The host (Dew) shares the game screen in **MS Teams**; all voice happens in Teams, not in the game.
+
+**Attendance check-in (decided by the owner):** joining the plaza records meeting attendance per player (on time if joined by 16:00 **[Ray's call: up to 16:05]**, late, absent). Attendance shows on the manager board, and on-time attendance pays a small coin + brick reward **[Ray's call: 5 coins + 5 bricks]**.
+
+**Live reactions (decided by the owner):** during the meeting players send emoji reactions (cheer 📣, clap 👏, fire 🔥, heart ❤️) that float above their avatar and on the big screen, rate-limited to avoid spam. A department can spend **team bricks** to launch **fireworks** in its colour over the stage, with its name on the screen — a show of team pride. Reactions earn nothing; fireworks only cost bricks.
+
+The host controls the show from a PC; phones follow the same show and hold each player's commitment form.
+
+1. **Big screen — LM summary of all 4 departments** (completion rate with numerator/denominator, streak leaders).
+2. **Individual scores** per department (rank, LM %, streak, quests done).
+3. **WIG check** — each district's WIG baseline, target, latest actual, trend, source.
+4. **Quests from managers** — shown as quest cards: title, condition, reward (coins/bricks/real prize), deadline. Completed quests get a stamp animation.
+5. **Podium** — winners step onto the podium with confetti. **[Ray's call]:** weekly MVP per department on Fridays; at month end, one monthly champion per department (4 total) per the published rules; ties resolved by tie-break policy.
+6. **DDP accountability (3 steps, from v1):** account for last week's commitment → review scoreboard and capture a lesson/issue → commit 1–2 actions for next week (owner, due date). Commitments reappear automatically next Friday. Keep LM assignment and weekly commitments as separate records.
+
+Target running time: ≤15 minutes, with a timer on screen.
+
+## 7. Manager & admin controls
+
+- **Roles:** Dew is the manager of all four departments and the org admin in Phase 1; the role model still supports one manager per department later.
+- Department manager: LM settings, working calendar, reminder time, scoring rules (draft/published), quests, prize catalogue, approving redemptions and team purchases, corrections.
+- Org admin: roles, cross-department settings, verified profit and WIG actuals entry, reward values.
+- **Reminders (decided by the owner):** daily LMs get a reminder each workday if not yet logged **[Ray's call: 15:00, configurable]**; weekly LMs get a reminder on Friday before the 16:00 meeting **[Ray's call: 13:00 and 15:30]** so everyone updates before the meeting. Only send when the LM is due and not done; respect workdays and consent; tapping opens the action. Use web push (installed PWA on Android/iOS, browser on PC) with an in-app banner fallback.
+- Asia/Bangkok for work dates, contests and reminders; UTC in storage.
+- Historical contest results stay reproducible after rule changes.
+
+## 8. Technical direction
+
+- **Stack [Ray's call]:** TypeScript, React, React Three Fiber + drei, Vite, installable PWA that works on both PC browsers and phones (decided by the owner); Postgres with auth, row-level security and realtime (e.g. Supabase). The owner confirmed no IT approval is needed for cloud hosting.
+- **Performance budget:** HUD interactive < 2 s on 4G; 3D city loads progressively; ≤ ~150k triangles on mobile, instanced meshes, compressed textures (KTX2) and Draco/meshopt GLB; 30 fps on mid-range Android, 60 fps desktop; automatic 2D fallback for weak devices.
+- Server-enforced: one effective completion per occurrence (double tap, retries, offline, two devices), manager scope, employee can write only their own activity, audit trail for corrections, awards, redemptions and financial entries.
+- Demo data isolated from production.
+
+## 9. Delivery phases
+
+**Phase 1 — Pilot (one city, all 4 departments):** self sign-up with manager approval, Profit Tower + LM Billboard, plaza presence with emoji reactions and fireworks, LM reminders (web push), avatar presets, LM logging with wallets and streaks, city with 4 districts (levels + decoration shop), manager quests and prize catalogue, Friday Stage Show with podium and 3-step meeting, manager board, audit, Thai user guide.
+
+**Phase 2:** free walking around the city, richer avatar editor, data imports from App WIN / count sheet / PRS / KPI file, seasonal events.
+
+## 10. Acceptance scenarios (Phase 1)
+
+1. All 4 departments, 4 WIGs and 11 LMs appear in one city; a player can activate only one LM.
+2. A player logs an LM on a phone in ≤ 10 s before the 3D scene finishes loading; coins and bricks update once, even with a double tap or offline retry.
+3. Bricks spent on a decoration appear in the district on a second device without reload.
+4. A completed pallet count shows alongside a WIG value above 1,350; a late proposal stays visible when the average meets 5 days; missing profit shows "รอข้อมูลผลกำไรจริง".
+5. A manager creates a quest; it appears on phones and on the Friday big screen; completing it pays the reward once.
+6. Two players on a PC and a phone join the plaza and see each other's avatars; an emoji reaction from one appears on the other within ~1 s; a department buys fireworks with bricks and both screens show them once.
+7. A player who joins the plaza before 16:05 is recorded as on time and rewarded once; one who never joins is recorded absent.
+8. A weekly LM still open on Friday triggers one reminder before 16:00; a logged one triggers none.
+9. Friday Stage Show shows LM summary, individual scores, quests and the podium; a commitment made this Friday reappears next Friday.
+10. Monthly close twice → one finalized champion per department; later rule changes keep history.
+11. A coin prize redemption needs manager approval and leaves an audit record.
+
+## 11. Decisions still open (draft until confirmed)
+
+| Area | Question |
+|---|---|
+| Launch | Pilot start date and which team pilots first |
+| Prizes | Monthly prize budget per department and catalogue items |
+| Reward values | Coin/brick amounts, streak rules, WIG bonus size |
+| WIG definitions | Proposal start/stop & business days; definition of one error case; pallet cut-off time; stock accuracy formula (carried over from v1) |
+| Scoring | Absences, late joiners, LM changes, tie-breaks |
+
+## 12. Update 2026-12-06 (feedback round 2, built in prototype v0.3)
+
+**Scoring (pilot defaults proposed by Ray, awaiting Dew's confirmation).** Points = personal coins earned.
+| Source | Points |
+|---|---|
+| Daily LM | 10 per LM per day |
+| Every 5 consecutive workdays with a daily LM | +20 |
+| Weekly LM logged before Friday 16:00 / after | 15 / 10 |
+| Every 4 consecutive weeks with the weekly LM | +30 |
+| Meeting: early (before 15:55) / on time (to 16:05) / late | 15 / 10 / 3 (+5 team bricks unless late) |
+| Attended every Friday meeting of the month | +50 |
+| Reaction during the meeting | +1 each, max 10 per meeting |
+| Weekly #1 player in each department (at "close week") | +50 |
+| Department with the highest average points per member that week | +100 team bricks |
+
+- **Department score = average points per member** (fair across departments of different size).
+- **Zone level multiplies every LM reward for that team:** Lv1 ×1.0, Lv2 ×1.1, Lv3 ×1.2, Lv4 ×1.35, Lv5 ×1.5 — the team chooses between upgrading (more points) and decorating (looks).
+- **Meeting host (decided by Dew):** the Manager sets a meeting host for each round; the host sets the department order and reveals one department at a time on the stage screen for everyone; the host can mark issues presented/resolved and close the week.
+- **Board page:** tapping the city billboard opens a full-screen board — overview of all 4 departments (average points/member, LM %, WIG, 10-workday continuity strip, per-LM coverage) and an individual leaderboard (points, daily streak, weekly streak, meetings attended).
+- **Issue log:** players record a problem + proposed fix; the zone shows a ⚠️ marker until resolved; issues are presented in the meeting and kept as records.
+- **City surroundings:** sketch-style wireframe skyline, trees and cranes around the districts.
+
+## 13. ฉาก ท้องฟ้า และฤดูกาล (Round 3, v0.4 — 2026-12-06)
+- ตึกโครงลวด เครน และภูเขาย้ายไปเป็นฉากหลัง (ไกลหลังหอกำไร) ไม่บังการซูมเข้าแต่ละโซน ต้นไม้อยู่เฉพาะด้านหลังและด้านข้างไกล
+- เมฆลอยเคลื่อนช้า ๆ (หน้าฝนเมฆมากขึ้นและสีเทา)
+- เวลาไทย (Asia/Bangkok): 06:00–18:00 กลางวัน (ดวงอาทิตย์ ฟ้าสว่าง), 18:01–05:59 กลางคืน (ดวงจันทร์ ดาว ไฟเมือง)
+- ฤดูกาล: หน้าหนาว ม.ค.–ก.พ. และ พ.ย.–ธ.ค. มีหิมะตก ยอดเขาขาว ต้นไม้ปกหิมะ; หน้าร้อน มี.ค.–มิ.ย. แดดจัด ฟ้าอุ่น; หน้าฝน ก.ค.–ต.ค. ฝนตก เมฆครึ้ม ฟ้าแลบตอนกลางคืน
+- แถบเป้ากำไรแสดงชิปสภาพอากาศ (☀️/🌙 + ฤดู); เมนู → "ดูตัวอย่างฤดูกาลและเวลา" ให้ลองดูแต่ละแบบได้ (เฉพาะเครื่องตัวเอง)
+
+## 14. ป้ายชื่อ ของตกแต่ง เทศกาล และเลเวล (Round 4–5, v0.4.1–v0.5 — 2026-12-06)
+- ตัวละครทุกตัวมีป้าย "Lv + ชื่อในเกม" เหนือหัว (ของตัวเองเป็นป้ายทองมี ⭐); แท่นรางวัลมีป้ายอันดับ 1/2/3 ด้านหน้า
+- ของตกแต่งโซน 18 แบบ ปลดล็อกตามเลเวลเขต (อัปด้วยอิฐทีม): Lv1 ดอกไม้ ต้นไม้ ม้านั่ง เสาไฟ ธง · Lv2 กองพาเลท ซุ้มกาแฟ โฟล์คลิฟท์ · Lv3 ซุ้มดอกไม้ ป้ายนีออน น้ำพุ โซลาร์ · Lv4 ลานโดรน รถบรรทุก HAVI รูปปั้นแชมป์ · Lv5 บอลลูน ถ้วยทองยักษ์ ชิงช้าสวรรค์ (ร้านแสดงของที่ยังล็อกพร้อม "🔒 ปลดล็อก LvX")
+- เทศกาลที่ลานกลาง: คริสต์มาส 1 ธ.ค.–6 ม.ค. ต้นคริสต์มาสใหญ่ (ไฟกะพริบ ลูกบอล ดาวหมุน) ตุ๊กตาหิมะ กล่องของขวัญ; โครงรองรับสงกรานต์ 10–17 เม.ย. (ยังไม่มีของตกแต่ง)
+- Easter egg: ซานต้าขี่เลื่อนบินผ่านฟ้าทุก 45 วินาที กดโดนได้อิฐฟรี 20 ก้อนเข้าทีม วันละ 1 ครั้งต่อคน
+- เลเวลตัวละคร: EXP = คะแนนที่ได้สะสมทั้งหมด (ไม่ลดเมื่อใช้จ่าย) + 20 EXP ต่อวันที่ทำ LM รายวันครบ; Lv ถัดไปใช้ 100, 150, 200 … EXP
+- ระดับทีม (แยกจากเลเวลเขต): EXP จากอันดับบนบอร์ดกลางของแต่ละสัปดาห์ที่ปิดแล้ว (ที่ 1/2/3/4 = 100/60/40/20) + ความพร้อมเพรียงในการประชุม (ครบ 100% = 80, +20 ถ้าไม่มีใครสาย; ≥80% = 40; ≥50% = 10); 200 EXP ต่อเลเวล
+
+## 15. Manager บนเวที ตำแหน่งยืน และทีมช่วยกัน (Round 6, v0.6 — 2026-12-06)
+- Manager ยืนบนเวทีลานประชุมเสมอ (ข้างไมค์ ซ้ายแท่นรางวัล); ผู้ดำเนินการประชุมของรอบขึ้นเวทีด้านขวาเมื่อเข้าประชุม; คนอื่นยืนแถวหน้าเวที
+- ของตกแต่งในโซนใช้ช่องวางที่กำหนด ไม่ทับอาคารและแถวยืนของทีม: ของเล็กอยู่ด้านข้าง/หลังบนลานโซน ของใหญ่ (ชิงช้าสวรรค์ บอลลูน รถบรรทุก ถ้วย รูปปั้น โดรน) อยู่ด้านนอกฝั่งไกลจากกลางเมือง; ต้นคริสต์มาส/ตุ๊กตาหิมะ อยู่ข้างเวที ไม่ทับแถวคน
+- ระดับทีมปลดล็อกรางวัลทั้งทีม: Lv1 ป้ายระดับทีม · Lv2 ฉายาทีม (ทีมสามัคคี) · Lv3 ธงทีมบนหอกำไร · Lv4 วงแสงรอบโซน · Lv5 มงกุฎทองเหนือโซน (ฉายา: เริ่มต้น/สามัคคี/พร้อมเพรียง/แกร่ง/ตำนาน)
+- ทีมช่วยกัน: ปุ่ม 🔔 สะกิดเพื่อนร่วมทีมที่ยังทำ LM รายวันไม่ครบ (วันละครั้งต่อคน) เพื่อนเห็นแถบแจ้งเตือนในการ์ดภารกิจ ถ้าเพื่อนทำครบวันนั้น ผู้สะกิดได้ +5 เหรียญ
+
+## 16. พิธีมอบรางวัลบนเวที (Round 7, v0.7 — 2026-12-06)
+- เหตุผลจาก Dew: ให้ทุกคนเห็นว่าหัวหน้ามาร่วมประชุมทุกครั้ง และให้ Manager เป็นคนมอบรางวัลบนเวที
+- ระหว่างประชุม แท็บ Quest มีปุ่ม "🏅 มอบบนเวที" (เฉพาะ Manager) เลือกผู้รับ (คนที่อยู่ในประชุมขึ้นก่อน มี 🎤)
+- เมื่อมอบ: ผู้รับขึ้นยืนบนเวทีข้าง Manager มีวงแสงและสปอตไลต์ ป้ายประกาศ "🏅 Manager มอบรางวัลให้ …" + ชื่อ Quest และพลุทอง 4 ลูก ประมาณ 7 วินาที ทุกคนในลานเห็นพร้อมกัน; ผู้รับได้เหรียญ/อิฐตาม Quest
+- ป้ายชื่อ Manager แสดง 👑 แทนเลเวล
+
+## 17. v0.8 (6 ธ.ค. 2569) — Scoreboard Good/Bad, เลเวล 15/10, บ้านจริง + Grid, ไฟกลางคืน, Daily list, ประกาศรายเดือน
+1. **ผู้ดำเนินรายการ**: Manager เลือกครั้งเดียวเป็นค่า Default ใช้ทุกการประชุมจนกว่าจะเปลี่ยน
+2. **จอหน้าเวที** ยกสูงบนเสา (ขอบล่าง ~3 ม.) คนบนเวทีไม่บัง แสดง DDP Scoreboard แบบบอร์ดจริง: ตราประทับ 👍 GOOD / 👎 BAD
+   - คนหนึ่งวัน = GOOD เมื่อทำ LM รายวันที่เลือกครบ, BAD เมื่อพลาด · แผนก = GOOD เมื่อไม่มีใครพลาดเลย (มีเคสพลาด = BAD)
+   - มุมมอง: ภาพรวม 4 แผนก × จ.–ศ. หรือรายคนของแผนก, เลือกสัปดาห์ ◀▶ (ผู้ดำเนินรายการ/Manager คุม, ค่าอัตโนมัติ = แผนกที่กำลังนำเสนอ)
+   - ป้ายด้านบน = สรุปตลอดกิจกรรม (1 ธ.ค. 69 → วันนี้): 👍/👎 ต่อแผนก, % GOOD, เลเวลทีม, กำไรเทียบ 80M
+3. **เลเวล**: ตัวละคร 15 Lv (ปลดชุดทีละขั้น Lv1–15, EXP รวมเต็ม 11,000) · ทีม 10 Lv (EXP 13,500, ใช้ค่าเฉลี่ยต่อคนเพื่อความยุติธรรมทุกขนาดทีม) ปรับให้ทีมที่วินัยดีถึง Lv สุดท้ายราว ส.ค. 70 · เลเวลโซน = เลเวลทีม (เลิกใช้อิฐอัปเกรด อิฐใช้ซื้อของแต่ง)
+   - บ้านทีม: ผนัง ประตู หน้าต่างมีกรอบ ไฟหน้าต่างติดตอนกลางคืน, Lv2 ปล่องไฟ, Lv3 ระเบียง, Lv4 2 ชั้น, Lv5 กันสาด + พื้นที่ 11×11, Lv6 ป้ายบนหลังคา, Lv7 ปีกอาคารที่ 2 / 3 ชั้น, Lv8 โซลาร์ + วงแสง, Lv9 13×13, Lv10 4 ชั้น ขอบทอง มงกุฎ
+   - พื้นโซนเป็น Grid: ของแต่งวางเองได้ (ปุ่ม ↔️ ย้าย → แตะช่องเขียว) ห้ามทับบ้าน ทางเดิน ที่ยืนของทีม และมุมเสาไฟ · ของใหญ่ 2×2 ช่อง · ของแต่ง 21 ชิ้นปลดตามเลเวลทีม
+4. **กลางคืน**: เสาไฟ 4 มุมทุกโซน + ลานประชุมมีเสาไฟ และสปอตไลท์ 2 เสาส่องเวที (มีลำแสง)
+5. **อยู่ในเกม ≥15 นาที/วัน** (นับเฉพาะตอนเปิดหน้าจอ) +15🪙 +5🧱 + EXP → เข้าคะแนนทีม
+6. **Manager** ใส่ชุดได้ทุกชุดไม่ต้องซื้อ
+7. **คู่มือกติกา** (เมนู/📖) + **ภารกิจประจำวัน**: ทำ LM ของตัวเอง (หัวหน้าแผนกที่ Manager แต่งตั้ง กำหนดจำนวน LM ขั้นต่ำได้), เปิดอ่านบอร์ด +2🪙, คำถามประจำวัน 1 ข้อ (ถูก +5🪙 +2🧱), อยู่ในเกม 15 นาที
+8. **ประกาศรางวัลประจำเดือน**: Manager พิมพ์เอง (ระบบแนะนำผู้ชนะ) ระบบเตือน Manager ตั้งแต่วันที่ 24 ถึงวันที่ 7 · คะแนนพิเศษจาก Manager · ป้ายประกาศ 3D ที่ลาน + แจ้งทุกคนในเกม
+   - **กิจกรรมพิเศษเดือนละครั้ง**: หา "น้องพาเลททอง" ที่ซ่อนในเมือง (มีคำใบ้) หรือ ตอบคำถาม DDP 5 ข้อ · รางวัลตาม Manager กำหนด
+
+### 17.1 (7 ธ.ค. 2569) เคสที่ทำให้แผนกเป็น BAD — คุณดิวยืนยัน "ทั้ง 2 อย่าง"
+- แผนกได้ 👎 BAD ในวันนั้น ถ้า (ก) มีสมาชิกทำ LM รายวันไม่ครบ หรือ (ข) มี **เคสงานจริง** เช่น Run Order error ที่บันทึกไว้
+- สมาชิกของแผนกหรือ Manager กดบันทึกเคสในหน้าโซนทีม (📌 บันทึกเคสงาน: วันที่ จำนวน รายละเอียด) แก้หรือล้างเป็น 0 ได้
+- จอหน้าเวที: ช่องที่มีเคสงานจะมีจุดแดงบอกจำนวน, คอลัมน์ "เคสรวม" = คนพลาด LM + เคสงาน, มุมมองรายคนมีแถว "📌 เคสงาน" เพิ่ม
+- (7 ธ.ค.) คุณดิวยืนยัน: พนักงานบันทึกเคสเองได้ และเห็นด้วยให้มีคะแนนจูงใจไม่ให้ซ่อนเคส → บันทึกเคสต้องใส่ "แนวทางแก้" ได้ +5🪙 ครั้งแรกต่อคนต่อวันของเคส (ล้างแล้วบันทึกใหม่ไม่ได้ซ้ำ) ไม่มีการลงโทษคนบันทึก · เพิ่มในคู่มือกติกาแล้ว
+
+## 18. v0.9 (7 ธ.ค. 2569) — จอใหญ่ Good/Bad, ป้ายสรุป 4 KPI, เข้ากะ, ศูนย์ประกาศ Sci-fi, สรุปรายเดือน
+1. แตะจอ Good/Bad หน้าเวที → เปิดบอร์ดเต็มจอแท็บ 👍👎 Good/Bad (เลือกสัปดาห์ ◀▶ + ภาพรวม/รายคนเอง ไม่กระทบจอในประชุม)
+2. ป้ายสรุปตลอดกิจกรรมบนจอ: ต่อแผนก 👥 % เข้าประชุม · ✅ % ทำ LM (รายวัน+รายสัปดาห์) · 🎯 % ความคืบหน้า WIG สู่เป้า · 👍/👎 จำนวนวัน · แตะ → แท็บสรุปรายเดือน
+3. เข้ากะช่วงประชุม: หัวหน้าแผนก/Manager แจ้งในหน้าโซนทีม ภายในวันประชุม (ศุกร์) → สถานะ "shift" นับว่าเข้าประชุม (+10🪙 +5🧱, EXP เท่าตรงเวลา, นับในโบนัสครบเดือน) ยกเลิกได้ (คืนคะแนน) · ตัวละครไปยืนที่ "มุมคลัง HAVI" (โกดัง + โลโก้ HAVI) ข้างลาน ไม่อยู่ในโซนทีม
+4. ศูนย์ประกาศ Sci-fi: บอร์ดโฮโลแกรมที่ลาน (แตะเปิด) รวม รางวัลประจำเดือน · กิจกรรมพิเศษ · ประกาศทั่วไป (Manager โพสต์ได้) · การ์ดย่อกดขยายอ่าน · ❗ หมุนรอบบอร์ด + แถบแจ้งเตือน จนกว่าจะอ่านครบ "ทุกวัน" · อ่านครบในวันนั้น +3🪙 (ภารกิจประจำวันข้อใหม่)
+5. บอร์ด → แท็บ 📅 สรุปรายเดือน: เลือกเดือน (ธ.ค. 69 – ก.ย. 70) หรือตลอดกิจกรรม · การ์ด 4 แผนก + ตารางรายคน: เข้าประชุม x/y (🏭 เข้ากะ), % · LM ทำ/ต้องทำ, % · วัน GOOD/BAD
+6. คู่มือมีหมวด "กติกา GOOD/BAD" + เข้ากะ + บอร์ดประกาศ · คำถามพิเศษรายเดือนถามกฎ GOOD/BAD 2 ข้อทุกเดือน (คำถามประจำวันสุ่มกฎด้วย)
+- (7 ธ.ค. v0.9.1) คลัง HAVI ย้ายเป็นโซนของตัวเอง (พื้นแดง กริด เสาไฟ 4 มุม) อยู่หน้าบ้านทีม Inventory & System ขยับตามขนาดโซน Inventory · บอร์ดประกาศเปลี่ยนจาก ❗ หมุน เป็นป้ายตัวเลข "❗ ยังไม่อ่าน N ประกาศ" ลอยเหนือบอร์ด · กล้องภาพรวมถอยออกให้เห็นโซนคลัง
+- (7 ธ.ค. v0.9.2) ขยับโซนคลัง HAVI ห่างจากหน้าโซน Inventory เพิ่ม (เว้นทางเดินกว้าง ~4.5 ช่อง) เพื่อไม่ให้บังกัน · กล้องภาพรวมถอยออกอีกเล็กน้อย
+
+## 19. v0.10 – ข้อมูลกลาง มือถือ = PC 100% (2026-12-07)
+- สาเหตุเดิม: ข้อมูลเก็บใน localStorage ของแต่ละเครื่อง/เบราว์เซอร์ จึงไม่ตรงกัน
+- ใหม่: ใช้ฐานข้อมูลกลางของ Artifact (capability `db` + `user`) ทุกการกระทำเป็นเอกสารใน `acts` (id = เวลา+เครื่อง) ทุกเครื่องเล่นซ้ำ snapshot + actions ด้วย reducer เดียวกัน ข้อมูลภาพรวมจึงเหมือนกันทุกเครื่องและอัปเดตสด
+- Snapshot แบ่งชิ้น `snap/head` + `snap/p<i>`; actions เก่ากว่า 2 ชม. (≥150 รายการ) ถูกพับเข้า snapshot อัตโนมัติ (lease `meta/lock`)
+- ส่วนตัวต่อเครื่อง: การล็อกอิน (session), พรีวิวฤดู/เวลา/เลเวลบ้าน, โหมดซ้อมวันศุกร์ (เห็นเฉพาะ Manager ในโหมดข้อมูลกลาง)
+- หน้าโหลดรอข้อมูลกลางก่อนเข้าเมือง; ป้ายเตือนเมื่อออฟไลน์/ดูได้อย่างเดียว; รีเซ็ตโดย Manager มีผลทุกเครื่อง
+- สิทธิ์: ผู้ที่ได้รับแชร์ระดับแก้ไข/Contributor ขึ้นไปบันทึกได้ ระดับ Viewer ดูอย่างเดียว
+- v0.10.1: หอนาฬิกาหลังเมือง (ซ้ายของตึก 80M) แสดงวัน วันที่ (พ.ศ.) และเวลาไทย GMT+7 อัปเดตทุกนาที; ถ้าเปิดโหมดซ้อมจะขึ้น "เวลาจำลอง" สีแดง
+- พรีวิวฤดู/เวลา/เลเวลบ้าน/ซ้อมวันศุกร์ เก็บเฉพาะรอบที่เปิดอยู่ (ปิดแล้วกลับเป็นเวลาจริง) และป้ายฤดูขึ้น "👁 พรีวิว" ขณะพรีวิว — แก้ปัญหามือถือค้างเป็นกลางคืน
+- v0.10.2: ชื่อแผนกบนบอร์ด GOOD/BAD ย่อขนาดเท่ากันทุกแถวอัตโนมัติ ไม่ทับช่องผล LM
+- v0.10.3 (Dew 2026-12-07): จำนวนคนจริง Asset 6, Inventory & System 6, System Admin 12, Solution 5 (รวมหัวหน้า) + Observer 5 → ลานกลางยืนเป็นแถวโค้งตามวงลาน รองรับ 44 คนในวง (เกินกว่านั้นต่อแถวออกนอกวง); โซนแผนกยืน 3 แถว × 5 = 15 คน; คลัง HAVI แสดงคนเข้ากะได้ 12 คน; ถ้าคนในลานเกิน 14 คน ซ่อนป้ายชื่อคนอื่น เหลือป้ายชื่อตัวเอง
+- v0.10.4 (Dew 2026-12-07): บทบาท "ผู้สังเกตการณ์" (ผู้บริหาร / ทีม DDP) เลือกตอนสมัคร ไม่ต้องเลือกแผนก รอ Manager อนุมัติตาม Flow ปกติ; ดูได้ทุกอย่าง เข้าประชุม กดอีโมจิ แต่งตัวได้; ไม่ทำ LM ไม่ใช้อิฐ ไม่นับคะแนน/GOOD-BAD/การเข้าประชุมของแผนก; เมนูล่างมีปุ่ม "บอร์ด" แทน "โซนทีม"; ป้ายชื่อ 👁 สีเทาในลาน; สมัครเป็น Manager ซ้ำไม่ได้ (บัญชี Manager มีได้บัญชีแรกเท่านั้น); แถวสุดท้ายในลานจัดกึ่งกลาง
+- v0.10.5 (Dew 2026-12-07): เสียง (สังเคราะห์ด้วย Web Audio ทั้งหมด ไม่ใช้ไฟล์/เพลงลิขสิทธิ์) — เพลงพื้นหลังเลือกได้ในเมนู: อัตโนมัติ (ธ.ค. = คริสต์มาส, เดือนอื่น Sci-fi), Sci-fi pad เบาๆ, เพลงคริสต์มาส (Jingle Bells + We Wish You a Merry Christmas ซึ่งเป็นเพลงสาธารณะ แบบกล่องดนตรี + กระดิ่งเลื่อน), ปิด; ปรับความดังได้ (ค่าเริ่ม 35%); เปิด/ปิดเสียงประกอบ. เสียงประกอบ: กดปุ่ม, สำเร็จ, เหรียญเพิ่ม, แจ้งเตือน, เปิดศูนย์ประกาศ, เข้าประชุม, พลุ, และแตรฉลองตอนมอบ/รับรางวัลบนเวที (ทุกคนในประชุมได้ยิน). เพลงหยุดเมื่อสลับแอป; ตั้งค่าเสียงเก็บเฉพาะเครื่อง

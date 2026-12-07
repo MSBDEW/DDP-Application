@@ -1,0 +1,616 @@
+import { COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, FIREWORKS_COST, LEVEL_MULT, lmById, LMS, minLmsFor, SEASON_START } from './catalog';
+import { dailyQuiz, specialQuiz } from './quiz';
+import { layoutZone } from './zoneGrid';
+import { festivalOf, SANTA_BRICKS } from './festival';
+import { beforeFridayMeeting, bkkDateKey, bkkWeekday, fridaysOfMonth, isoWeekKey, meetingStatus, MeetingStatus, occurrenceKey, prevDateKey, prevWeekKey } from './time';
+
+/** Scoring rules (pilot defaults proposed 2026-12-06, configurable). Points = coins earned. */
+export const REWARD = {
+  helpFriend: 5,
+  lmDaily: 10, lmWeeklyOnTime: 15, lmWeeklyLate: 10, lmBricks: 10,
+  dailyStreakEvery: 5, dailyStreakBonus: 20, weeklyStreakEvery: 4, weeklyStreakBonus: 30,
+  meeting: { early: 15, on_time: 10, late: 3, shift: 10 } as Record<MeetingStatus, number>, meetingBricks: 5, fullMonthAttendance: 50,
+  reaction: 1, reactionCap: 10, weeklyTopPlayer: 50, weeklyTopDeptBricks: 100,
+  boardRead: 2, caseReport: 5, readAllNews: 3, quizRight: 5, quizRightBricks: 2, quizWrong: 1, playMinutes: 15, playCoins: 10, playBricks: 5,
+};
+
+export interface Avatar {
+  body: string; hair: number; skin: string; hairColor?: number; eyes?: number; mouth?: number; facial?: number;
+  hat?: string; face?: string; back?: string; suit?: string;
+}
+export interface User {
+  id: string; username: string; passHash: string; firstName: string; lastName: string; gameName: string;
+  deptId: DeptId; role: 'manager' | 'player' | 'observer'; status: 'pending' | 'approved'; activeLmIds: string[]; owned: string[]; avatar: Avatar; demo?: boolean;
+}
+export interface LmLog { key: string; userId: string; lmId: string; deptId: DeptId; occ: string; dateKey: string; value?: number; at: string }
+export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; bricks: number; reason: string; at: string }
+export interface Quest { id: string; deptId: DeptId | 'all'; titleTh: string; rewardCoins: number; rewardBricks: number; completedBy: string[]; at: string }
+export interface Commitment { id: string; userId: string; weekKey: string; text: string; result?: string }
+export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
+export interface MeetingState { date: string; hostId?: string; order: DeptId[]; current: number; screenWeek?: string; screenView?: 'overview' | DeptId | '' }
+export interface DailyRec { board?: boolean; quiz?: 'right' | 'wrong'; minutes?: number; news?: string[]; newsAll?: boolean }
+export interface Notice { id: string; title: string; text: string; by: string; at: string }
+export interface WorkCase { n: number; note: string; fix?: string; by: string; at: string }
+export interface Announcement { id: string; month: string; title: string; text: string; winners: { kind: 'user' | 'dept'; id: string; coins: number; bricks: number }[]; by: string; at: string }
+export interface Special { month: string; kind: 'quiz' | 'hunt'; coins: number; bricks: number; by: string; at: string; done: Record<string, number> }
+export interface PlacedDeco { id: string; deptId: DeptId; decoId: string; by: string; at: string; gx?: number; gz?: number }
+export interface Nudge { from: string; to: string; at: string }
+export interface FxEvent { id: string; kind: 'emoji' | 'fireworks' | 'award'; userId: string; deptId: DeptId; emoji?: string; text?: string; by?: string; at: string }
+
+export interface GameState {
+  users: User[]; logs: LmLog[]; ledger: LedgerEntry[];
+  deptLevel: Record<DeptId, number>; decorations: PlacedDeco[];
+  spent: Record<DeptId, number>; spentCoins: Record<string, number>;
+  quests: Quest[]; attendance: Record<string, Record<string, MeetingStatus>>; inMeeting: string[];
+  issues: Issue[]; meeting: MeetingState; weeksClosed: string[];
+  fx: FxEvent[]; commitments: Commitment[]; nudges?: Nudge[];
+  daily?: Record<string, Record<string, DailyRec>>; deptHead?: Partial<Record<DeptId, string>>; deptMinLms?: Partial<Record<DeptId, number>>; workCases?: Partial<Record<DeptId, Record<string, WorkCase>>>; shifts?: Record<string, Record<string, string>>; notices?: Notice[];
+  announcements?: Announcement[]; specials?: Special[];
+  profitActual: number | null; wigActual: Record<DeptId, number | null>;
+}
+
+export type Action =
+  | { type: 'register'; user: Omit<User, 'status' | 'role' | 'activeLmIds' | 'owned'> & { role?: User['role'] } }
+  | { type: 'approveUser'; by: string; userId: string }
+  | { type: 'setActiveLms'; userId: string; lmIds: string[] }
+  | { type: 'buyCosmetic'; userId: string; itemId: string }
+  | { type: 'setAvatar'; userId: string; avatar: Avatar }
+  | { type: 'logLm'; userId: string; lmId: string; value?: number; at: string }
+  | { type: 'buyDecoration'; userId: string; decoId: string; at: string }
+  | { type: 'placeDecoration'; userId: string; instId: string; gx: number; gz: number; at?: string }
+  | { type: 'readBoard'; userId: string; at: string }
+  | { type: 'answerQuiz'; userId: string; at: string; choice: number }
+  | { type: 'playTick'; userId: string; at: string }
+  | { type: 'setDeptHead'; by: string; deptId: DeptId; userId: string }
+  | { type: 'setDeptMinLms'; by: string; deptId: DeptId; n: number }
+  | { type: 'logCases'; by: string; deptId: DeptId; day: string; n: number; note: string; fix?: string; at: string }
+  | { type: 'markShift'; by: string; day: string; userId: string; on: boolean; at: string }
+  | { type: 'postNotice'; by: string; notice: Omit<Notice, 'by'> }
+  | { type: 'readNews'; userId: string; itemId: string; at: string }
+  | { type: 'setScreen'; by: string; week?: string; view?: MeetingState['screenView'] }
+  | { type: 'announce'; by: string; ann: Omit<Announcement, 'by'> }
+  | { type: 'startSpecial'; by: string; month: string; kind: Special['kind']; coins: number; bricks: number; at: string }
+  | { type: 'completeSpecial'; userId: string; at: string; answers?: number[] }
+  | { type: 'buyFireworks'; userId: string; at: string; id: string }
+  | { type: 'emoji'; userId: string; emoji: string; at: string; id: string }
+  | { type: 'createQuest'; by: string; quest: Omit<Quest, 'completedBy'> }
+  | { type: 'completeQuest'; by: string; questId: string; userId: string; at: string }
+  | { type: 'joinMeeting'; userId: string; at: string }
+  | { type: 'leaveMeeting'; userId: string }
+  | { type: 'commit'; userId: string; text: string; at: string; id: string }
+  | { type: 'reportIssue'; issue: Omit<Issue, 'status' | 'deptId'> }
+  | { type: 'setIssueStatus'; by: string; issueId: string; status: Issue['status']; note?: string }
+  | { type: 'setHost'; by: string; hostId: string; date: string }
+  | { type: 'setMeetingOrder'; by: string; order: DeptId[] }
+  | { type: 'showDept'; by: string; index: number }
+  | { type: 'closeWeek'; by: string; at: string }
+  | { type: 'nudge'; from: string; to: string; at: string }
+  | { type: 'claimSanta'; userId: string; at: string }
+  | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
+
+const zeroDept = <T,>(v: T) => Object.fromEntries(DEPARTMENTS.map(d => [d.id, v])) as Record<DeptId, T>;
+export function emptyState(): GameState {
+  return { users: [], logs: [], ledger: [], deptLevel: zeroDept(1), decorations: [], spent: zeroDept(0), spentCoins: {},
+    quests: [], attendance: {}, inMeeting: [], issues: [], meeting: { date: '', order: DEPARTMENTS.map(d => d.id), current: -1 }, weeksClosed: [], fx: [], commitments: [], nudges: [], profitActual: null, wigActual: zeroDept(null) };
+}
+
+// ---------- derived values ----------
+export const coinsOf = (s: GameState, userId: string) =>
+  s.ledger.filter(e => e.userId === userId).reduce((a, e) => a + e.coins, 0) - (s.spentCoins[userId] ?? 0);
+export const bricksOf = (s: GameState, deptId: DeptId) =>
+  s.ledger.filter(e => e.deptId === deptId).reduce((a, e) => a + e.bricks, 0) - s.spent[deptId];
+export const userById = (s: GameState, id: string) => s.users.find(u => u.id === id);
+const isManager = (s: GameState, id: string) => userById(s, id)?.role === 'manager';
+
+export function streakOf(s: GameState, userId: string, now: Date): number {
+  const days = new Set(s.logs.filter(l => l.userId === userId).map(l => l.dateKey));
+  let k = bkkDateKey(now); if (!days.has(k)) k = prevDateKey(k);
+  let n = 0;
+  // skip weekends: Sat/Sun with no log do not break a streak
+  for (let i = 0; i < 400; i++) {
+    const wd = new Date(k + 'T05:00:00Z').getUTCDay();
+    if (days.has(k)) n++; else if (wd !== 0 && wd !== 6) break;
+    k = prevDateKey(k);
+  }
+  return n;
+}
+
+export function lmDoneNow(s: GameState, userId: string, lmId: string, now: Date): boolean {
+  const lm = lmById(lmId); if (!lm) return false;
+  const occ = occurrenceKey(lm.frequency, now);
+  return s.logs.some(l => l.userId === userId && l.lmId === lmId && l.occ === occ);
+}
+
+/** Week-to-date LM completion for a department: done / expected occurrences of members' active LMs. */
+export function deptScore(s: GameState, deptId: DeptId, now: Date) {
+  const week = isoWeekKey(now); const wd = bkkWeekday(now); const workdaysSoFar = wd === 0 || wd === 6 ? 5 : wd;
+  let done = 0, expected = 0;
+  for (const u of s.users.filter(u => u.deptId === deptId && u.status === 'approved')) for (const lmId of u.activeLmIds) {
+    const lm = lmById(lmId)!;
+    const mine = s.logs.filter(l => l.userId === u.id && l.lmId === lm.id && isoWeekKey(new Date(l.at)) === week);
+    if (lm.frequency === 'daily') { expected += workdaysSoFar; done += Math.min(mine.length, workdaysSoFar); }
+    else if (lm.frequency === 'weekly') { expected += 1; done += Math.min(mine.length, 1); }
+    else if (mine.length) { expected += mine.length; done += mine.length; }
+  }
+  return { done, expected, pct: expected ? Math.round((done / expected) * 100) : 0 };
+}
+
+/** Points = coins earned (not spent) within a period prefix of dateKey, e.g. '2026-12' or a week key. */
+export function ranking(s: GameState, filter: (e: LedgerEntry) => boolean, deptId?: DeptId) {
+  const pts: Record<string, number> = {};
+  for (const e of s.ledger) if (filter(e) && e.coins > 0 && (!deptId || e.deptId === deptId)) pts[e.userId] = (pts[e.userId] ?? 0) + e.coins;
+  return s.users.filter(u => u.status === 'approved' && u.role === 'player' && (!deptId || u.deptId === deptId))
+    .map(u => ({ user: u, points: pts[u.id] ?? 0 }))
+    .sort((a, b) => b.points - a.points || a.user.gameName.localeCompare(b.user.gameName));
+}
+export const weekFilter = (now: Date) => { const w = isoWeekKey(now); return (e: LedgerEntry) => isoWeekKey(new Date(e.at)) === w; };
+
+export const levelMult = (s: GameState, deptId: DeptId, now: Date) => LEVEL_MULT[teamLevel(s, deptId, now).level] ?? 1;
+export const canHost = (s: GameState, userId: string) => isManager(s, userId) || s.meeting.hostId === userId;
+
+export function weeklyStreakOf(s: GameState, userId: string, now: Date): number {
+  const weeks = new Set(s.logs.filter(l => l.userId === userId && lmById(l.lmId)?.frequency === 'weekly').map(l => l.occ));
+  let k = isoWeekKey(now); let d = now; if (!weeks.has(k)) { d = new Date(now.getTime() - 7 * 86400000); k = isoWeekKey(d); }
+  let n = 0; while (weeks.has(k) && n < 60) { n++; d = new Date(d.getTime() - 7 * 86400000); k = isoWeekKey(d); }
+  return n;
+}
+
+/** Members' average points this week: fair across departments of different size. */
+export function deptAvgPoints(s: GameState, deptId: DeptId, filter: (e: LedgerEntry) => boolean) {
+  const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
+  const total = s.ledger.filter(e => e.deptId === deptId && e.coins > 0 && filter(e) && members.some(m => m.id === e.userId)).reduce((a, e) => a + e.coins, 0);
+  return { total, members: members.length, avg: members.length ? Math.round(total / members.length) : 0 };
+}
+
+/** Per-department completion % for each of the last n workdays (oldest first) — continuity strip. */
+export function deptDailyStrip(s: GameState, deptId: DeptId, now: Date, n = 10) {
+  const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
+  const out: { date: string; pct: number | null }[] = []; let k = bkkDateKey(now);
+  while (out.length < n) {
+    const wd = new Date(k + 'T05:00:00Z').getUTCDay();
+    if (wd !== 0 && wd !== 6) {
+      let exp = 0, done = 0;
+      for (const m of members) for (const id of m.activeLmIds) { if (lmById(id)?.frequency !== 'daily') continue; exp++; if (s.logs.some(l => l.userId === m.id && l.lmId === id && l.dateKey === k)) done++; }
+      out.push({ date: k, pct: exp ? Math.round((done / exp) * 100) : null });
+    }
+    k = prevDateKey(k);
+  }
+  return out.reverse();
+}
+
+export function disciplinedPlayers(s: GameState, now: Date, n = 5) {
+  return s.users.filter(u => u.status === 'approved' && u.role === 'player')
+    .map(u => ({ user: u, streak: streakOf(s, u.id, now) })).filter(x => x.streak > 0)
+    .sort((a, b) => b.streak - a.streak).slice(0, n);
+}
+
+// ---------- reducer ----------
+/** Observers (executives / DDP team) watch and join meetings but never log LMs, spend team bricks or count toward a department. */
+const OBSERVER_BLOCKED = new Set<Action['type']>(['setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue']);
+const actorOf = (a: Action): string | undefined => (a as any).userId ?? (a as any).by ?? (a as any).from ?? (a as any).issue?.by;
+export const isObserver = (s: GameState, id?: string) => !!id && userById(s, id)?.role === 'observer';
+export function applyAction(s: GameState, a: Action): { state: GameState; error?: string } {
+  if (OBSERVER_BLOCKED.has(a.type) && isObserver(s, actorOf(a))) return { state: s, error: 'ผู้สังเกตการณ์ดูได้อย่างเดียว ไม่ต้องทำ LM หรือใช้อิฐทีม' };
+  return applyActionInner(s, a);
+}
+function applyActionInner(s: GameState, a: Action): { state: GameState; error?: string } {
+  const fail = (error: string) => ({ state: s, error });
+  const ok = (patch: Partial<GameState>) => ({ state: { ...s, ...patch } });
+  switch (a.type) {
+    case 'register': {
+      if (s.users.some(u => u.username.toLowerCase() === a.user.username.toLowerCase())) return fail('ชื่อผู้ใช้นี้ถูกใช้แล้ว');
+      // only the very first account may be a manager; everyone else signs up as staff or observer and waits for approval
+      const role = a.user.role === 'manager' && s.users.some(u => u.role === 'manager') ? 'player' : (a.user.role ?? 'player');
+      return ok({ users: [...s.users, { ...a.user, role, status: role === 'manager' ? 'approved' : 'pending', activeLmIds: [], owned: [] }] });
+    }
+    case 'approveUser':
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      return ok({ users: s.users.map(u => (u.id === a.userId ? { ...u, status: 'approved' } : u)) });
+    case 'setActiveLms': {
+      const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      const ids = [...new Set(a.lmIds)];
+      if (ids.some(id => lmById(id)?.deptId !== u.deptId)) return fail('เลือก LM ของแผนกตัวเองเท่านั้น');
+      const min = minLmsFor(u.deptId, s.deptMinLms?.[u.deptId]); if (ids.length < min) return fail(`เลือก LM อย่างน้อย ${min} ข้อ`);
+      return ok({ users: s.users.map(x => (x.id === u.id ? { ...x, activeLmIds: ids } : x)) });
+    }
+    case 'buyCosmetic': {
+      const u = userById(s, a.userId); const c = COSMETICS.find(x => x.id === a.itemId);
+      if (!u || !c) return fail('ไม่พบไอเทม');
+      if (c.price === 0 || u.owned.includes(c.id) || u.role === 'manager') return fail('มีไอเทมนี้แล้ว');
+      if (playerLevel(s, u.id).level < c.minLevel) return fail(`ปลดล็อกที่ Lv${c.minLevel}`);
+      if (coinsOf(s, u.id) < c.price) return fail('เหรียญไม่พอ');
+      return ok({ spentCoins: { ...s.spentCoins, [u.id]: (s.spentCoins[u.id] ?? 0) + c.price }, users: s.users.map(x => (x.id === u.id ? { ...x, owned: [...x.owned, c.id] } : x)) });
+    }
+    case 'setAvatar': {
+      const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      for (const slot of ['hat', 'face', 'back', 'suit'] as const) {
+        const id = a.avatar[slot]; if (!id) continue; const c = COSMETICS.find(x => x.id === id);
+        if (!c || c.slot !== slot) return fail('ไอเทมไม่ถูกต้อง');
+        if (u.role !== 'manager' && (playerLevel(s, u.id).level < c.minLevel || (c.price > 0 && !u.owned.includes(id)))) return fail('ยังไม่ได้ปลดล็อกไอเทมนี้');
+      }
+      return ok({ users: s.users.map(x => (x.id === a.userId ? { ...x, avatar: a.avatar } : x)) });
+    }
+    case 'logLm': {
+      const u = userById(s, a.userId);
+      if (!u || u.status !== 'approved') return fail('บัญชีรอ Manager อนุมัติ');
+      const lm = u.activeLmIds.includes(a.lmId) ? lmById(a.lmId) : undefined; if (!lm) return fail('LM นี้ไม่ได้อยู่ในภารกิจของคุณ');
+      if (lm.kind === 'quantity' && (a.value === undefined || !(a.value >= 0))) return fail('กรอกจำนวนให้ถูกต้อง');
+      const now = new Date(a.at); const occ = occurrenceKey(lm.frequency, now);
+      const key = `${u.id}|${lm.id}|${occ}`;
+      if (s.logs.some(l => l.key === key)) return fail('บันทึกแล้วสำหรับรอบนี้');
+      const logs = [...s.logs, { key, userId: u.id, lmId: lm.id, deptId: u.deptId, occ, dateKey: bkkDateKey(now), value: a.value, at: a.at }];
+      const mult = levelMult(s, u.deptId, now);
+      const base = lm.frequency === 'weekly' ? (beforeFridayMeeting(now) ? REWARD.lmWeeklyOnTime : REWARD.lmWeeklyLate) : REWARD.lmDaily;
+      const ledger = [...s.ledger, { userId: u.id, deptId: u.deptId, coins: Math.round(base * mult), bricks: Math.round(REWARD.lmBricks * mult), reason: `LM ${lm.code}${mult > 1 ? ` ×${mult}` : ''}`, at: a.at }];
+      const after2 = { ...s, logs };
+      if (lm.frequency === 'daily') {
+        const before = streakOf(s, u.id, now); const after = streakOf(after2, u.id, now);
+        if (after > before && after % REWARD.dailyStreakEvery === 0)
+          ledger.push({ userId: u.id, deptId: u.deptId, coins: REWARD.dailyStreakBonus, bricks: 0, reason: `ต่อเนื่อง ${after} วัน`, at: a.at });
+      } else if (lm.frequency === 'weekly') {
+        const before = weeklyStreakOf(s, u.id, now); const after = weeklyStreakOf(after2, u.id, now);
+        if (after > before && after % REWARD.weeklyStreakEvery === 0)
+          ledger.push({ userId: u.id, deptId: u.deptId, coins: REWARD.weeklyStreakBonus, bricks: 0, reason: `รายสัปดาห์ต่อเนื่อง ${after} สัปดาห์`, at: a.at });
+      }
+      if (lm.frequency === 'daily') {
+        const day = bkkDateKey(now);
+        if (pendingDailyLms({ ...s, logs }, u.id, day).length === 0)
+          for (const n of (s.nudges ?? []).filter(n => n.to === u.id && bkkDateKey(new Date(n.at)) === day)) {
+            const helper = userById(s, n.from); const reason = `ช่วยเพื่อน ${u.gameName}`;
+            if (helper?.role === 'player' && !ledger.some(e => e.userId === helper.id && e.reason === reason && bkkDateKey(new Date(e.at)) === day))
+              ledger.push({ userId: helper.id, deptId: helper.deptId, coins: REWARD.helpFriend, bricks: 0, reason, at: a.at });
+          }
+      }
+      return ok({ logs, ledger });
+    }
+    case 'buyDecoration': {
+      const u = userById(s, a.userId); const d = DECORATIONS.find(x => x.id === a.decoId);
+      if (!u || u.status !== 'approved' || !d) return fail('ซื้อไม่ได้');
+      const tl = teamLevel(s, u.deptId, new Date(a.at)).level;
+      if (tl < d.minLevel) return fail(`ทีมต้องถึง Lv${d.minLevel} ก่อน`);
+      if (bricksOf(s, u.deptId) < d.cost) return fail('อิฐทีมไม่พอ');
+      const inst: PlacedDeco = { id: `${a.at}-${u.id}`, deptId: u.deptId, decoId: d.id, by: u.id, at: a.at };
+      const mine = s.decorations.filter(x => x.deptId === u.deptId);
+      const lay = layoutZone([...mine, inst], tl); const spot = lay.placed.find(x => x.id === inst.id);
+      if (!spot) return fail('พื้นที่โซนเต็มแล้ว ทีมต้องขึ้นเลเวลเพื่อขยายพื้นที่');
+      return ok({ spent: { ...s.spent, [u.deptId]: s.spent[u.deptId] + d.cost }, decorations: [...s.decorations, { ...inst, gx: spot.gx, gz: spot.gz }] });
+    }
+    case 'placeDecoration': {
+      const u = userById(s, a.userId); const inst = s.decorations.find(x => x.id === a.instId);
+      if (!u || !inst || (u.deptId !== inst.deptId && u.role !== 'manager')) return fail('จัดวางได้เฉพาะโซนทีมตัวเอง');
+      const tl = teamLevel(s, inst.deptId, a.at ? new Date(a.at) : new Date()).level;
+      const others = s.decorations.filter(x => x.deptId === inst.deptId && x.id !== inst.id);
+      const lay = layoutZone(others, tl);
+      if (!lay.fits(inst.decoId, a.gx, a.gz)) return fail('วางตรงนี้ไม่ได้ (ทับของอื่น บ้าน หรือที่ยืนของทีม)');
+      return ok({ decorations: s.decorations.map(x => (x.id === inst.id ? { ...x, gx: a.gx, gz: a.gz } : x)) });
+    }
+    case 'buyFireworks': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return fail('ไม่ได้รับอนุญาต');
+      if (bricksOf(s, u.deptId) < FIREWORKS_COST) return fail('อิฐทีมไม่พอ');
+      return ok({ spent: { ...s.spent, [u.deptId]: s.spent[u.deptId] + FIREWORKS_COST },
+        fx: [...s.fx.slice(-40), { id: a.id, kind: 'fireworks', userId: u.id, deptId: u.deptId, at: a.at }] });
+    }
+    case 'emoji': {
+      const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      const recent = s.fx.filter(f => f.userId === u.id && f.kind === 'emoji' && Date.parse(a.at) - Date.parse(f.at) < 1000);
+      if (recent.length) return fail('ช้าลงหน่อย');
+      const fx = [...s.fx.slice(-40), { id: a.id, kind: 'emoji' as const, userId: u.id, deptId: u.deptId, emoji: a.emoji, at: a.at }];
+      const day = bkkDateKey(new Date(a.at)); const inMeet = s.inMeeting.includes(u.id) && !!s.attendance[day]?.[u.id];
+      const given = s.ledger.filter(e => e.userId === u.id && e.reason === 'Reaction' && bkkDateKey(new Date(e.at)) === day).length;
+      if (!inMeet || u.role !== 'player' || given >= REWARD.reactionCap) return ok({ fx });
+      return ok({ fx, ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.reaction, bricks: 0, reason: 'Reaction', at: a.at }] });
+    }
+    case 'createQuest':
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      return ok({ quests: [...s.quests, { ...a.quest, completedBy: [] }] });
+    case 'completeQuest': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const q = s.quests.find(x => x.id === a.questId); const u = userById(s, a.userId);
+      if (!q || !u || q.completedBy.includes(u.id)) return fail('ให้รางวัลไปแล้ว');
+      return ok({ quests: s.quests.map(x => (x.id === q.id ? { ...x, completedBy: [...x.completedBy, u.id] } : x)),
+        ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: q.rewardCoins, bricks: q.rewardBricks, reason: `Quest: ${q.titleTh}`, at: a.at }],
+        // award ceremony on the plaza stage: recipient steps up beside the Manager + golden fireworks
+        fx: [...s.fx.slice(-40), { id: `award-${a.at}-${u.id}`, kind: 'award' as const, userId: u.id, deptId: u.deptId, text: q.titleTh, by: a.by, at: a.at }] });
+    }
+    case 'joinMeeting': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return fail('บัญชีรออนุมัติ');
+      const now = new Date(a.at); const day = bkkDateKey(now);
+      const inMeeting = s.inMeeting.includes(u.id) ? s.inMeeting : [...s.inMeeting, u.id];
+      if (bkkWeekday(now) !== 5 || s.attendance[day]?.[u.id]) return ok({ inMeeting });
+      const st = meetingStatus(now);
+      const attendance = { ...s.attendance, [day]: { ...(s.attendance[day] ?? {}), [u.id]: st } };
+      if (u.role !== 'player') return ok({ inMeeting, attendance });
+      const label = { early: 'เข้าประชุมก่อนเวลา', on_time: 'เข้าประชุมตรงเวลา', late: 'เข้าประชุม (ช้า)' }[st];
+      const ledger = [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.meeting[st], bricks: st === 'late' ? 0 : REWARD.meetingBricks, reason: label, at: a.at }];
+      const fridays = fridaysOfMonth(now);
+      if (fridays[fridays.length - 1] === day && fridays.every(f => attendance[f]?.[u.id]))
+        ledger.push({ userId: u.id, deptId: u.deptId, coins: REWARD.fullMonthAttendance, bricks: 0, reason: 'เข้าประชุมครบทั้งเดือน', at: a.at });
+      return ok({ inMeeting, attendance, ledger });
+    }
+    case 'leaveMeeting':
+      return ok({ inMeeting: s.inMeeting.filter(id => id !== a.userId) });
+    case 'commit':
+      if (!a.text.trim()) return fail('พิมพ์สิ่งที่จะทำ');
+      return ok({ commitments: [...s.commitments, { id: a.id, userId: a.userId, weekKey: isoWeekKey(new Date(a.at)), text: a.text.trim() }] });
+    case 'reportIssue': {
+      const u = userById(s, a.issue.userId); if (!u || u.status !== 'approved') return fail('ไม่ได้รับอนุญาต');
+      if (!a.issue.title.trim() || !a.issue.fix.trim()) return fail('กรอกปัญหาและแนวทางแก้ไข');
+      return ok({ issues: [...s.issues, { ...a.issue, title: a.issue.title.trim(), detail: a.issue.detail.trim(), fix: a.issue.fix.trim(), deptId: u.deptId, status: 'open' }] });
+    }
+    case 'setIssueStatus':
+      if (!canHost(s, a.by)) return fail('เฉพาะ Manager หรือผู้ดำเนินการประชุม');
+      return ok({ issues: s.issues.map(i => (i.id === a.issueId ? { ...i, status: a.status, note: a.note ?? i.note } : i)) });
+    case 'setHost':
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      return ok({ meeting: { ...s.meeting, hostId: a.hostId, date: a.date, current: -1 } });
+    case 'setMeetingOrder':
+      if (!canHost(s, a.by)) return fail('เฉพาะผู้ดำเนินการประชุม');
+      if (a.order.length !== DEPARTMENTS.length || new Set(a.order).size !== DEPARTMENTS.length) return fail('ลำดับต้องครบ 4 แผนก');
+      return ok({ meeting: { ...s.meeting, order: a.order, current: -1 } });
+    case 'showDept':
+      if (!canHost(s, a.by)) return fail('เฉพาะผู้ดำเนินการประชุม');
+      return ok({ meeting: { ...s.meeting, current: Math.max(-1, Math.min(DEPARTMENTS.length - 1, a.index)) } });
+    case 'closeWeek': {
+      if (!canHost(s, a.by)) return fail('เฉพาะ Manager หรือผู้ดำเนินการประชุม');
+      const now = new Date(a.at); const wk = isoWeekKey(now);
+      if (s.weeksClosed.includes(wk)) return fail('แจกรางวัลสัปดาห์นี้ไปแล้ว');
+      const inWeek = (e: LedgerEntry) => isoWeekKey(new Date(e.at)) === wk;
+      const ledger = [...s.ledger];
+      for (const d of DEPARTMENTS) {
+        const top = ranking(s, inWeek, d.id)[0];
+        if (top && top.points > 0) ledger.push({ userId: top.user.id, deptId: d.id, coins: REWARD.weeklyTopPlayer, bricks: 0, reason: 'ที่ 1 ของแผนกประจำสัปดาห์', at: a.at });
+      }
+      const best = DEPARTMENTS.map(d => ({ d, avg: deptAvgPoints(s, d.id, inWeek).avg })).sort((x, y) => y.avg - x.avg)[0];
+      if (best && best.avg > 0) ledger.push({ userId: a.by, deptId: best.d.id, coins: 0, bricks: REWARD.weeklyTopDeptBricks, reason: 'แผนกคะแนนเฉลี่ยสูงสุดประจำสัปดาห์', at: a.at });
+      return ok({ ledger, weeksClosed: [...s.weeksClosed, wk] });
+    }
+    case 'nudge': {
+      const f = userById(s, a.from), t = userById(s, a.to);
+      if (!f || !t || f.status !== 'approved' || t.status !== 'approved' || f.id === t.id) return fail('สะกิดไม่ได้');
+      if (f.deptId !== t.deptId && f.role !== 'manager') return fail('สะกิดได้เฉพาะเพื่อนร่วมทีม');
+      const day = bkkDateKey(new Date(a.at));
+      if (pendingDailyLms(s, t.id, day).length === 0) return fail(`${t.gameName} ทำ LM วันนี้ครบแล้ว 👍`);
+      if ((s.nudges ?? []).some(n => n.from === f.id && n.to === t.id && bkkDateKey(new Date(n.at)) === day)) return fail('วันนี้สะกิดคนนี้ไปแล้ว');
+      return ok({ nudges: [...(s.nudges ?? []).slice(-200), { from: f.id, to: t.id, at: a.at }] });
+    }
+    case 'claimSanta': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return fail('ไม่ได้รับอนุญาต');
+      if (festivalOf(new Date(a.at)) !== 'christmas') return fail('ซานต้ากลับขั้วโลกเหนือแล้ว');
+      const day = bkkDateKey(new Date(a.at));
+      if (s.ledger.some(e => e.userId === u.id && e.reason === 'Santa' && bkkDateKey(new Date(e.at)) === day)) return fail('วันนี้รับของขวัญจากซานต้าแล้ว พรุ่งนี้มาใหม่นะ 🎅');
+      return ok({ ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: 0, bricks: SANTA_BRICKS, reason: 'Santa', at: a.at }] });
+    }
+    case 'readBoard': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return ok({});
+      const day = bkkDateKey(new Date(a.at)); const rec = dailyOf(s, u.id, day); if (rec.board) return ok({});
+      return ok({ daily: setDaily(s, u.id, day, { board: true }), ledger: u.role === 'player' ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.boardRead, bricks: 0, reason: 'อ่านบอร์ด', at: a.at }] : s.ledger });
+    }
+    case 'answerQuiz': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return fail('บัญชีรออนุมัติ');
+      const day = bkkDateKey(new Date(a.at)); if (dailyOf(s, u.id, day).quiz) return fail('วันนี้ตอบคำถามแล้ว พรุ่งนี้มาใหม่นะ');
+      const right = dailyQuiz(u.id, u.deptId, day).answer === a.choice;
+      const ledger = u.role === 'player' ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins: right ? REWARD.quizRight : REWARD.quizWrong, bricks: right ? REWARD.quizRightBricks : 0, reason: right ? 'ตอบคำถามประจำวันถูก' : 'ตอบคำถามประจำวัน', at: a.at }] : s.ledger;
+      return ok({ daily: setDaily(s, u.id, day, { quiz: right ? 'right' : 'wrong' }), ledger });
+    }
+    case 'playTick': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return ok({});
+      const day = bkkDateKey(new Date(a.at)); const m = dailyOf(s, u.id, day).minutes ?? 0; if (m >= 240) return ok({});
+      const daily = setDaily(s, u.id, day, { minutes: m + 1 });
+      if (m + 1 === REWARD.playMinutes && u.role === 'player')
+        return ok({ daily, ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.playCoins, bricks: REWARD.playBricks, reason: `อยู่ในเกมครบ ${REWARD.playMinutes} นาที`, at: a.at }] });
+      return ok({ daily });
+    }
+    case 'setDeptHead':
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      if (userById(s, a.userId)?.deptId !== a.deptId) return fail('หัวหน้าต้องอยู่ในแผนกนั้น');
+      return ok({ deptHead: { ...(s.deptHead ?? {}), [a.deptId]: a.userId } });
+    case 'setDeptMinLms': {
+      if (!isManager(s, a.by) && s.deptHead?.[a.deptId] !== a.by) return fail('เฉพาะหัวหน้าแผนกหรือ Manager');
+      const n = Math.max(1, Math.min(LMS.filter(l => l.deptId === a.deptId).length, Math.round(a.n)));
+      return ok({ deptMinLms: { ...(s.deptMinLms ?? {}), [a.deptId]: n } });
+    }
+    case 'logCases': {
+      const u = userById(s, a.by); if (!u || u.status !== 'approved') return fail('ไม่ได้รับอนุญาต');
+      if (u.role !== 'manager' && u.deptId !== a.deptId) return fail('บันทึกเคสได้เฉพาะแผนกตัวเอง');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(a.day) || a.day > bkkDateKey(new Date(a.at))) return fail('วันที่ไม่ถูกต้อง');
+      const n = Math.max(0, Math.min(99, Math.round(a.n)));
+      if (n > 0 && !a.note.trim()) return fail('ใส่รายละเอียดเคสสั้นๆ ก่อน');
+      if (n > 0 && !(a.fix ?? '').trim()) return fail('ใส่แนวทางแก้ด้วย จะได้คะแนนและทีมเรียนรู้ร่วมกัน');
+      const cur = { ...(s.workCases?.[a.deptId] ?? {}) };
+      if (n === 0) delete cur[a.day]; else cur[a.day] = { n, note: a.note.trim(), fix: (a.fix ?? '').trim(), by: u.id, at: a.at };
+      // honesty reward: owning up to a case with a fix pays once per person per case-day, so nobody wants to hide cases
+      const reason = `บันทึกเคสงาน+แนวทางแก้ ${a.deptId} ${a.day}`;
+      const pay = n > 0 && u.role === 'player' && !s.ledger.some(e => e.userId === u.id && e.reason === reason);
+      return ok({ workCases: { ...(s.workCases ?? {}), [a.deptId]: cur }, ledger: pay ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.caseReport, bricks: 0, reason, at: a.at }] : s.ledger });
+    }
+    case 'markShift': {
+      const by = userById(s, a.by); const u = userById(s, a.userId);
+      if (!by || !u || u.role !== 'player') return fail('ไม่พบพนักงาน');
+      if (!isManager(s, a.by) && s.deptHead?.[u.deptId] !== a.by) return fail('เฉพาะหัวหน้าแผนกหรือ Manager');
+      if (new Date(a.day + 'T00:00:00Z').getUTCDay() !== 5) return fail('เลือกได้เฉพาะวันประชุม (ศุกร์)');
+      if (bkkDateKey(new Date(a.at)) > a.day) return fail('ต้องแจ้งภายในวันประชุม');
+      const cur = s.attendance[a.day]?.[u.id];
+      if (a.on && cur && cur !== 'shift') return fail(`${u.gameName} เข้าประชุมแล้ว`);
+      const reason = `เข้ากะ ${a.day} (นับเข้าประชุม)`;
+      const shifts = { ...(s.shifts ?? {}), [a.day]: { ...(s.shifts?.[a.day] ?? {}) } };
+      const att = { ...(s.attendance[a.day] ?? {}) };
+      let ledger = s.ledger.filter(e => !(e.userId === u.id && e.reason === reason));
+      if (a.on) {
+        shifts[a.day][u.id] = a.by; att[u.id] = 'shift';
+        ledger = [...ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.meeting.shift, bricks: REWARD.meetingBricks, reason, at: a.at }];
+        const fr = fridaysOfMonth(new Date(a.day + 'T09:00:00Z')); const attendance2 = { ...s.attendance, [a.day]: att };
+        if (fr[fr.length - 1] === a.day && fr.every(f => attendance2[f]?.[u.id]) && !ledger.some(e => e.userId === u.id && e.reason === 'เข้าประชุมครบทั้งเดือน' && bkkDateKey(new Date(e.at)).slice(0, 7) === a.day.slice(0, 7)))
+          ledger.push({ userId: u.id, deptId: u.deptId, coins: REWARD.fullMonthAttendance, bricks: 0, reason: 'เข้าประชุมครบทั้งเดือน', at: a.at });
+      } else { if (cur !== 'shift') return ok({}); delete shifts[a.day][u.id]; delete att[u.id]; }
+      return ok({ shifts, attendance: { ...s.attendance, [a.day]: att }, ledger });
+    }
+    case 'postNotice':
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      if (!a.notice.title.trim()) return fail('ใส่หัวข้อประกาศ');
+      return ok({ notices: [...(s.notices ?? []), { ...a.notice, title: a.notice.title.trim(), text: a.notice.text.trim(), by: a.by }] });
+    case 'readNews': {
+      const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      const now = new Date(a.at); const day = bkkDateKey(now); const items = newsItems(s, now).map(n => n.id);
+      if (!items.includes(a.itemId)) return fail('ไม่พบประกาศ');
+      const rec = dailyOf(s, u.id, day); const news = [...new Set([...(rec.news ?? []), a.itemId])];
+      const all = items.every(id => news.includes(id)); const pay = all && !rec.newsAll && u.role === 'player';
+      return ok({ daily: setDaily(s, u.id, day, { news, newsAll: rec.newsAll || all }),
+        ledger: pay ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.readAllNews, bricks: 0, reason: 'อ่านประกาศครบวันนี้', at: a.at }] : s.ledger });
+    }
+    case 'setScreen':
+      if (!canHost(s, a.by)) return fail('เฉพาะผู้ดำเนินรายการหรือ Manager');
+      return ok({ meeting: { ...s.meeting, ...(a.week !== undefined ? { screenWeek: a.week } : {}), ...(a.view !== undefined ? { screenView: a.view } : {}) } });
+    case 'announce': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      if (!a.ann.title.trim()) return fail('ใส่หัวข้อประกาศก่อน');
+      const ledger = [...s.ledger];
+      for (const w of a.ann.winners) {
+        if (w.kind === 'user') { const u = userById(s, w.id); if (u) ledger.push({ userId: u.id, deptId: u.deptId, coins: w.coins, bricks: w.bricks, reason: `รางวัลประจำเดือน ${a.ann.month}`, at: a.ann.at }); }
+        else { const members = s.users.filter(u => u.deptId === w.id && u.status === 'approved' && u.role === 'player');
+          members.forEach((u, i) => ledger.push({ userId: u.id, deptId: u.deptId, coins: w.coins, bricks: i === 0 ? w.bricks : 0, reason: `ทีมยอดเยี่ยมประจำเดือน ${a.ann.month}`, at: a.ann.at })); }
+      }
+      return ok({ announcements: [...(s.announcements ?? []), { ...a.ann, by: a.by }], ledger,
+        fx: [...s.fx.slice(-40), { id: `ann-${a.ann.id}`, kind: 'award' as const, userId: a.ann.winners[0]?.kind === 'user' ? a.ann.winners[0].id : a.by, deptId: userById(s, a.by)!.deptId, text: a.ann.title, by: a.by, at: a.ann.at }] });
+    }
+    case 'startSpecial': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      if ((s.specials ?? []).some(x => x.month === a.month)) return fail('เดือนนี้มีกิจกรรมพิเศษแล้ว (เดือนละครั้ง)');
+      return ok({ specials: [...(s.specials ?? []), { month: a.month, kind: a.kind, coins: a.coins, bricks: a.bricks, by: a.by, at: a.at, done: {} }] });
+    }
+    case 'completeSpecial': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return fail('บัญชีรออนุมัติ');
+      const month = bkkDateKey(new Date(a.at)).slice(0, 7); const sp = (s.specials ?? []).find(x => x.month === month);
+      if (!sp) return fail('ยังไม่มีกิจกรรมพิเศษเดือนนี้'); if (sp.done[u.id] != null) return fail('คุณร่วมกิจกรรมเดือนนี้แล้ว');
+      let score = 5;
+      if (sp.kind === 'quiz') { const qs = specialQuiz(month); if (!a.answers || a.answers.length !== qs.length) return fail('ตอบให้ครบทุกข้อ'); score = qs.filter((q, i) => q.answer === a.answers![i]).length; }
+      const coins = Math.round((sp.coins * score) / 5), bricks = Math.round((sp.bricks * score) / 5);
+      const specials = (s.specials ?? []).map(x => (x.month === month ? { ...x, done: { ...x.done, [u.id]: score } } : x));
+      return ok({ specials, ledger: u.role === 'player' ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins, bricks, reason: sp.kind === 'quiz' ? `กิจกรรมพิเศษ: ตอบคำถาม DDP ${score}/5` : 'กิจกรรมพิเศษ: เจอตัวละครลับ', at: a.at }] : s.ledger });
+    }
+    case 'setActuals':
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      return ok({ profitActual: a.profit === undefined ? s.profitActual : a.profit, wigActual: { ...s.wigActual, ...(a.wig ?? {}) } });
+  }
+}
+
+export const ALL_LMS = LMS;
+
+// ---------- daily list ----------
+export const dailyOf = (s: GameState, userId: string, day: string): DailyRec => s.daily?.[userId]?.[day] ?? {};
+const setDaily = (s: GameState, userId: string, day: string, patch: DailyRec) =>
+  ({ ...(s.daily ?? {}), [userId]: { ...(s.daily?.[userId] ?? {}), [day]: { ...dailyOf(s, userId, day), ...patch } } });
+export const monthKey = (now: Date) => bkkDateKey(now).slice(0, 7);
+export const specialOf = (s: GameState, now: Date) => (s.specials ?? []).find(x => x.month === monthKey(now));
+
+// ---------- levels ----------
+/**
+ * EXP is earned from the daily list, so it is fair whatever LMs or team size:
+ * LMs give 200 EXP per perfect week split across the player's LMs, + board 5, daily question 10/5, 15 min in game 10,
+ * meeting 20/15/5, monthly special 30, monthly award 50. A steady player (~90%) reaches Lv15 around Aug 2027.
+ */
+export const XP = {
+  lmWeek: 200, eventEach: 5, eventCapDay: 10, board: 5, quizRight: 10, quizWrong: 5, play: 10,
+  meeting: { early: 20, on_time: 15, late: 5, shift: 15 } as Record<MeetingStatus, number>, special: 30, award: 50,
+  weekRank: [60, 40, 25, 10], meetFull: 40, meetAllOnTime: 10, meetMost: 20, meetHalf: 5,
+};
+const curve = (max: number, levels: number, pow: number) => Array.from({ length: levels }, (_, i) => (i === 0 ? 0 : Math.round((max * Math.pow(i / (levels - 1), pow)) / 10) * 10));
+export const PLAYER_LEVELS = curve(11000, 15, 1.35); // cumulative EXP needed for Lv1..15
+export const TEAM_LEVELS = curve(13500, 10, 1.3);    // cumulative team EXP needed for Lv1..10
+export function levelFromTable(xp: number, table: number[]) {
+  let level = 1; while (level < table.length && xp >= table[level]) level++;
+  const max = level === table.length; const base = table[level - 1]; const next = max ? base : table[level];
+  return { level, into: xp - base, need: max ? 0 : next - base, xp, max };
+}
+
+const cache = new WeakMap<GameState, Map<string, any>>();
+function memo<T>(s: GameState, k: string, f: () => T): T {
+  let m = cache.get(s); if (!m) { m = new Map(); cache.set(s, m); }
+  if (!m.has(k)) m.set(k, f()); return m.get(k);
+}
+
+export function playerXp(s: GameState, userId: string) {
+  return memo(s, 'pxp|' + userId, () => {
+    const u = userById(s, userId); const act = (u?.activeLmIds ?? []).map(lmById).filter(Boolean) as NonNullable<ReturnType<typeof lmById>>[];
+    const D = act.filter(l => l.frequency === 'daily').length, W = act.filter(l => l.frequency === 'weekly').length, N = D + W;
+    const byDay = new Map<string, Set<string>>(); const weekly = new Set<string>(); const events = new Map<string, number>();
+    for (const l of s.logs) {
+      if (l.userId !== userId) continue; const f = lmById(l.lmId)?.frequency;
+      if (f === 'daily') { if (!byDay.has(l.dateKey)) byDay.set(l.dateKey, new Set()); byDay.get(l.dateKey)!.add(l.lmId); }
+      else if (f === 'weekly') weekly.add(`${l.occ}|${l.lmId}`);
+      else events.set(l.dateKey, (events.get(l.dateKey) ?? 0) + 1);
+    }
+    let lm = 0, perfectDays = 0;
+    if (N) {
+      for (const set of byDay.values()) { const frac = D ? Math.min(1, set.size / D) : 0; lm += ((XP.lmWeek * D) / N / 5) * frac; if (frac >= 1) perfectDays++; }
+      lm += weekly.size * (XP.lmWeek / N);
+    }
+    for (const n of events.values()) lm += Math.min(XP.eventCapDay, n * XP.eventEach);
+    let daily = 0;
+    for (const rec of Object.values(s.daily?.[userId] ?? {})) daily += (rec.board ? XP.board : 0) + (rec.quiz === 'right' ? XP.quizRight : rec.quiz === 'wrong' ? XP.quizWrong : 0) + ((rec.minutes ?? 0) >= REWARD.playMinutes ? XP.play : 0);
+    let meeting = 0; for (const att of Object.values(s.attendance)) { const st = att[userId]; if (st) meeting += XP.meeting[st]; }
+    const special = (s.specials ?? []).filter(x => x.done[userId] != null).length * XP.special;
+    const awards = (s.announcements ?? []).filter(a => a.winners.some(w => (w.kind === 'user' && w.id === userId) || (w.kind === 'dept' && w.id === u?.deptId))).length * XP.award;
+    const total = Math.round(lm + daily + meeting + special + awards);
+    return { lm: Math.round(lm), daily, meeting, special, awards, perfectDays, total };
+  });
+}
+export const playerLevel = (s: GameState, userId: string) => memo(s, 'plv|' + userId, () => ({ ...levelFromTable(playerXp(s, userId).total, PLAYER_LEVELS), ...playerXp(s, userId) }));
+
+/** Team EXP = average member EXP (fair for any team size) + central-board bonuses (weekly rank, whole-team meeting turnout). */
+export function teamXp(s: GameState, deptId: DeptId, now: Date) {
+  const current = isoWeekKey(now);
+  return memo(s, `txp|${deptId}|${current}`, () => {
+    const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
+    const avgXp = members.length ? Math.round(members.reduce((a, m) => a + playerXp(s, m.id).total, 0) / members.length) : 0;
+    const weeks = [...new Set(s.ledger.map(e => isoWeekKey(new Date(e.at))))].filter(w => w < current && w >= isoWeekKey(new Date(SEASON_START + 'T05:00:00Z')));
+    let rankXp = 0, firsts = 0;
+    for (const w of weeks) {
+      const f = (e: LedgerEntry) => isoWeekKey(new Date(e.at)) === w;
+      const order = DEPARTMENTS.map(d => ({ id: d.id, avg: deptAvgPoints(s, d.id, f).avg })).sort((a, b) => b.avg - a.avg);
+      const r = order.findIndex(o => o.id === deptId); rankXp += XP.weekRank[r] ?? 0; if (r === 0) firsts++;
+    }
+    let meetXp = 0, fullMeetings = 0;
+    for (const att of Object.values(s.attendance)) {
+      if (!members.length) break;
+      const came = members.filter(m => att[m.id]); const pct = came.length / members.length;
+      if (pct >= 1) { meetXp += XP.meetFull; fullMeetings++; if (came.every(m => att[m.id] !== 'late')) meetXp += XP.meetAllOnTime; }
+      else if (pct >= 0.8) meetXp += XP.meetMost; else if (pct >= 0.5) meetXp += XP.meetHalf;
+    }
+    return { avgXp, rankXp, firsts, meetXp, fullMeetings, members: members.length, total: avgXp + rankXp + meetXp };
+  });
+}
+export const teamLevel = (s: GameState, deptId: DeptId, now: Date) => { const t = teamXp(s, deptId, now); return { ...levelFromTable(t.total, TEAM_LEVELS), ...t }; };
+
+/** Daily list helpers. */
+export function pendingDailyLms(s: GameState, userId: string, day: string) {
+  const u = userById(s, userId); if (!u) return [];
+  return u.activeLmIds.filter(id => lmById(id)?.frequency === 'daily' && !s.logs.some(l => l.userId === userId && l.lmId === id && l.dateKey === day));
+}
+export const nudgesFor = (s: GameState, userId: string, day: string) => (s.nudges ?? []).filter(n => n.to === userId && bkkDateKey(new Date(n.at)) === day);
+
+/** Team-level rewards: what the whole team unlocks together (10 levels). */
+export const TEAM_PERKS = [
+  { level: 1, titleTh: 'ทีมเริ่มต้น', perkTh: 'บ้านทีม 1 ชั้น + ของตกแต่งพื้นฐาน' },
+  { level: 2, titleTh: 'ทีมตั้งใจ', perkTh: 'เสาไฟ ธงทีม · LM ×1.05' },
+  { level: 3, titleTh: 'ทีมสามัคคี', perkTh: 'บ้าน 2 ชั้น มีระเบียง · ซุ้มกาแฟ กองพาเลท' },
+  { level: 4, titleTh: 'ทีมพร้อมเพรียง', perkTh: 'ธงทีมบนหอกำไร · โฟล์คลิฟท์ ซุ้มดอกไม้' },
+  { level: 5, titleTh: 'ทีมมุ่งมั่น', perkTh: 'ขยายพื้นที่โซน 11×11 · น้ำพุ ป้ายนีออน' },
+  { level: 6, titleTh: 'ทีมแกร่ง', perkTh: 'ป้ายชื่อบนหลังคา · โซลาร์ ศาลา' },
+  { level: 7, titleTh: 'ทีมดาวรุ่ง', perkTh: 'อาคารปีกที่ 2 · ลานโดรน รถบรรทุก' },
+  { level: 8, titleTh: 'ทีมเหนือชั้น', perkTh: 'วงแสงรอบโซน · รูปปั้น กังหันลม' },
+  { level: 9, titleTh: 'ทีมแชมป์', perkTh: 'ขยายพื้นที่ 13×13 · บอลลูน ถ้วยทอง' },
+  { level: 10, titleTh: 'ทีมตำนาน', perkTh: 'มงกุฎทองเหนือโซน · ชิงช้าสวรรค์ จรวด 80M' },
+];
+export const teamTitle = (level: number) => TEAM_PERKS[Math.min(level, 10) - 1].titleTh;
+
+/** Everything on the plaza news board: monthly award announcements, this month's special activity, Manager notices. */
+export interface NewsItem { id: string; kind: 'award' | 'special' | 'notice'; title: string; at: string; by: string }
+export function newsItems(s: GameState, now: Date): NewsItem[] {
+  const t = now.getTime(); const recent = (at: string, days: number) => t - Date.parse(at) < days * 86400000 && Date.parse(at) <= t + 60000;
+  const out: NewsItem[] = [];
+  for (const a of s.announcements ?? []) if (recent(a.at, 40)) out.push({ id: `ann-${a.id}`, kind: 'award', title: a.title, at: a.at, by: a.by });
+  const sp = specialOf(s, now); if (sp) out.push({ id: `sp-${sp.month}`, kind: 'special', title: sp.kind === 'hunt' ? 'กิจกรรมพิเศษ: หาน้องพาเลททอง' : 'กิจกรรมพิเศษ: ตอบคำถาม DDP 5 ข้อ', at: sp.at, by: sp.by });
+  for (const n of s.notices ?? []) if (recent(n.at, 30)) out.push({ id: `nt-${n.id}`, kind: 'notice', title: n.title, at: n.at, by: n.by });
+  return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
+}
+export const unreadNews = (s: GameState, userId: string, now: Date) => { const read = dailyOf(s, userId, bkkDateKey(now)).news ?? []; return newsItems(s, now).filter(n => !read.includes(n.id)); };

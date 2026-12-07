@@ -1,0 +1,98 @@
+import { useState } from 'react';
+import { deptById, DEPARTMENTS, DeptId } from '../game/catalog';
+import { deptAvgPoints, monthKey, ranking, specialOf, User } from '../game/economy';
+import { hidingSpot } from '../game/quiz';
+import { bkkDateKey } from '../game/time';
+import { fmt, nowIso, uid, useGame, useNow, useStore } from './hooks';
+
+/** Which month's award to prepare: last month during the first week, otherwise this month (prepare before the month-end meeting). */
+export function awardMonth(now: Date) { const bkk = new Date(now.getTime() + 7 * 3600000); const d = bkk.getUTCDate(); if (d <= 7) { const p = new Date(Date.UTC(bkk.getUTCFullYear(), bkk.getUTCMonth() - 1, 15)); return p.toISOString().slice(0, 7); } return bkk.toISOString().slice(0, 7); }
+const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+export const monthTh = (m: string) => `${TH_MONTH[+m.slice(5, 7) - 1]} ${+m.slice(0, 4) % 100}`;
+
+export function ManagerPanel({ user, onClose, toast }: { user: User; onClose: () => void; toast: (t: string, g?: boolean) => void }) {
+  const s = useGame(); const store = useStore(); const now = useNow(10000);
+  const pending = s.users.filter(u => u.status === 'pending');
+  const players = s.users.filter(u => u.status === 'approved' && u.role === 'player');
+  const [q, setQ] = useState({ title: '', dept: 'all' as DeptId | 'all', coins: 50, bricks: 30 });
+  const [award, setAward] = useState({ quest: '', player: '' });
+  const [profit, setProfit] = useState(s.profitActual == null ? '' : String(s.profitActual));
+  const [wig, setWig] = useState<Record<string, string>>(Object.fromEntries(DEPARTMENTS.map(d => [d.id, s.wigActual[d.id] == null ? '' : String(s.wigActual[d.id])])));
+  const att = s.attendance[bkkDateKey(now)] ?? {};
+  const [host, setHost] = useState(s.meeting.hostId ?? '');
+  const d = (e?: string, ok = 'บันทึกแล้ว') => (e ? toast(e) : toast(ok, true));
+  const am = awardMonth(now); const mf = (e: { at: string }) => e.at.slice(0, 7) === am || bkkDateKey(new Date(e.at)).slice(0, 7) === am;
+  const topP = ranking(s, mf)[0]; const topD = [...DEPARTMENTS].map(x => ({ x, avg: deptAvgPoints(s, x.id, mf).avg })).sort((a, b) => b.avg - a.avg)[0];
+  const done = (s.announcements ?? []).find(a => a.month === am);
+  const [nt, setNt] = useState({ title: '', text: '' });
+  const [ann, setAnn] = useState({ title: `ประกาศรางวัลประจำเดือน ${monthTh(am)}`, text: '', user: '', ucoins: 100, ubricks: 0, dept: '', dcoins: 20, dbricks: 100 });
+  const sp = specialOf(s, now); const [spk, setSpk] = useState<{ kind: 'quiz' | 'hunt'; coins: number; bricks: number }>({ kind: 'hunt', coins: 50, bricks: 20 });
+  const num = (v: string) => (v.trim() === '' ? null : Number(v));
+  return (
+    <aside className="sheet">
+      <div className="sheet-head"><h3>🛠️ Manager</h3><button className="x" onClick={onClose}>✕</button></div>
+      <h4>รออนุมัติ ({pending.length})</h4>
+      <ul className="members">{pending.map(p => <li key={p.id}><span><b>{p.gameName}</b> <small>{p.firstName} {p.lastName} · {p.role === 'observer' ? '👁 ผู้สังเกตการณ์' : deptById(p.deptId).nameTh}</small></span>
+        <button className="primary sm" onClick={() => d(store.dispatch({ type: 'approveUser', by: user.id, userId: p.id }), 'อนุมัติแล้ว')}>อนุมัติ</button></li>)}
+        {!pending.length && <li className="muted">ไม่มีคำขอ</li>}</ul>
+      <h4>📣 ประกาศรางวัลประจำเดือน {monthTh(am)}</h4>
+      {done ? <small className="muted">ประกาศแล้ว: {done.title}</small> : <div className="form">
+        <small className="muted">แนะนำจากคะแนนเดือนนี้: 🥇 {topP?.points ? `${topP.user.gameName} (${fmt(topP.points)} แต้ม)` : '—'} · 🏆 ทีม {topD?.x.nameTh} (เฉลี่ย {fmt(topD?.avg ?? 0)}/คน)</small>
+        <input value={ann.title} onChange={e => setAnn({ ...ann, title: e.target.value })} placeholder="หัวข้อประกาศ" />
+        <textarea rows={3} value={ann.text} onChange={e => setAnn({ ...ann, text: e.target.value })} placeholder="ข้อความจาก Manager เช่น ขอบคุณทุกคน เดือนนี้..." />
+        <div className="row3"><select value={ann.user} onChange={e => setAnn({ ...ann, user: e.target.value })}><option value="">คนที่ได้ที่ 1 (ไม่บังคับ)</option>{players.map(p => <option key={p.id} value={p.id}>{p.gameName} · {deptById(p.deptId).nameTh}</option>)}</select>
+          <label>🪙<input type="number" value={ann.ucoins} onChange={e => setAnn({ ...ann, ucoins: +e.target.value })} /></label><label>🧱<input type="number" value={ann.ubricks} onChange={e => setAnn({ ...ann, ubricks: +e.target.value })} /></label></div>
+        <div className="row3"><select value={ann.dept} onChange={e => setAnn({ ...ann, dept: e.target.value })}><option value="">ทีมยอดเยี่ยม (ไม่บังคับ)</option>{DEPARTMENTS.map(x => <option key={x.id} value={x.id}>{x.nameTh}</option>)}</select>
+          <label>🪙/คน<input type="number" value={ann.dcoins} onChange={e => setAnn({ ...ann, dcoins: +e.target.value })} /></label><label>🧱<input type="number" value={ann.dbricks} onChange={e => setAnn({ ...ann, dbricks: +e.target.value })} /></label></div>
+        <button className="ghost sm" onClick={() => setAnn({ ...ann, user: topP?.user.id ?? '', dept: topD?.x.id ?? '' })}>ใช้ผู้ชนะที่ระบบแนะนำ</button>
+        <button className="primary" onClick={() => d(store.dispatch({ type: 'announce', by: user.id, ann: { id: uid(), month: am, title: ann.title, text: ann.text, at: nowIso(),
+          winners: [...(ann.user ? [{ kind: 'user' as const, id: ann.user, coins: ann.ucoins, bricks: ann.ubricks }] : []), ...(ann.dept ? [{ kind: 'dept' as const, id: ann.dept, coins: ann.dcoins, bricks: ann.dbricks }] : [])] } }), 'ประกาศแล้ว ขึ้นป้ายที่ลานประชุม 📣')}>📣 ประกาศ + มอบคะแนนพิเศษ</button>
+      </div>}
+      <h4>📢 ประกาศทั่วไป (ขึ้นบอร์ดประกาศ Sci-fi ที่ลาน)</h4>
+      <div className="form">
+        <input placeholder="หัวข้อ เช่น ศุกร์นี้ประชุม 15:30 แทน" value={nt.title} onChange={e => setNt({ ...nt, title: e.target.value })} />
+        <textarea placeholder="รายละเอียด" value={nt.text} onChange={e => setNt({ ...nt, text: e.target.value })} />
+        <button onClick={() => { const e = store.dispatch({ type: 'postNotice', by: user.id, notice: { id: uid(), title: nt.title, text: nt.text, at: nowIso() } }); if (!e) setNt({ title: '', text: '' }); d(e, '📢 ประกาศแล้ว ทุกคนจะเห็น ❗ ที่บอร์ดจนกว่าจะอ่าน'); }}>📢 ประกาศ</button>
+      </div>
+      <h4>🎯 กิจกรรมพิเศษประจำเดือน {monthTh(monthKey(now))}</h4>
+      {sp ? <small className="muted">{sp.kind === 'hunt' ? `🔍 หาตัวละครลับ (คำใบ้: ${hidingSpot(sp.month).hintTh})` : '❓ ตอบคำถาม DDP 5 ข้อ'} · รางวัล 🪙{sp.coins} 🧱{sp.bricks} · ร่วมแล้ว {Object.keys(sp.done).length} คน</small> : <div className="form row3">
+        <select value={spk.kind} onChange={e => setSpk({ ...spk, kind: e.target.value as any })}><option value="hunt">🔍 หาตัวละครลับในเมือง</option><option value="quiz">❓ ตอบคำถาม DDP 5 ข้อ</option></select>
+        <label>🪙<input type="number" value={spk.coins} onChange={e => setSpk({ ...spk, coins: +e.target.value })} /></label><label>🧱<input type="number" value={spk.bricks} onChange={e => setSpk({ ...spk, bricks: +e.target.value })} /></label>
+        <button className="primary" onClick={() => d(store.dispatch({ type: 'startSpecial', by: user.id, month: monthKey(now), kind: spk.kind, coins: spk.coins, bricks: spk.bricks, at: nowIso() }), 'เริ่มกิจกรรมพิเศษแล้ว 🎯')}>เริ่ม</button></div>}
+      <h4>👔 หัวหน้าแผนก</h4>
+      <div className="form">{DEPARTMENTS.map(x => <label key={x.id}>{x.nameTh}<select value={s.deptHead?.[x.id] ?? ''} onChange={e => e.target.value && d(store.dispatch({ type: 'setDeptHead', by: user.id, deptId: x.id, userId: e.target.value }), 'แต่งตั้งหัวหน้าแผนกแล้ว')}>
+        <option value="">ยังไม่แต่งตั้ง</option>{players.filter(p => p.deptId === x.id).map(p => <option key={p.id} value={p.id}>{p.gameName}</option>)}</select></label>)}
+        <small className="muted">หัวหน้าแผนกปรับจำนวน LM ขั้นต่ำที่สมาชิกต้องเลือกได้ในหน้าโซนทีม</small></div>
+      <h4>🎤 ผู้ดำเนินรายการประจำ (Default)</h4>
+      <div className="form row3">
+        <select value={host} onChange={e => setHost(e.target.value)}><option value="">เลือกพนักงาน</option>{players.map(p => <option key={p.id} value={p.id}>{p.gameName} · {deptById(p.deptId).nameTh}</option>)}</select>
+        <button className="primary" disabled={!host} onClick={() => d(store.dispatch({ type: 'setHost', by: user.id, hostId: host, date: '' }), 'ตั้งผู้ดำเนินรายการประจำแล้ว')}>ตั้ง</button>
+      </div>
+      <small className="muted">ปัจจุบัน: {s.meeting.hostId ? s.users.find(u => u.id === s.meeting.hostId)?.gameName : 'Manager'} · ใช้ทุกประชุมจนกว่า Manager จะเปลี่ยน</small>
+      <h4>สร้าง Quest</h4>
+      <div className="form">
+        <input placeholder="ชื่อ Quest เช่น ทำ LM ครบ 5 วัน" value={q.title} onChange={e => setQ({ ...q, title: e.target.value })} />
+        <div className="row3">
+          <select value={q.dept} onChange={e => setQ({ ...q, dept: e.target.value as any })}><option value="all">ทุกแผนก</option>{DEPARTMENTS.map(x => <option key={x.id} value={x.id}>{x.nameTh}</option>)}</select>
+          <label>🪙<input type="number" value={q.coins} onChange={e => setQ({ ...q, coins: +e.target.value })} /></label>
+          <label>🧱<input type="number" value={q.bricks} onChange={e => setQ({ ...q, bricks: +e.target.value })} /></label>
+        </div>
+        <button className="primary" disabled={!q.title.trim()} onClick={() => { d(store.dispatch({ type: 'createQuest', by: user.id, quest: { id: uid(), deptId: q.dept, titleTh: q.title.trim(), rewardCoins: q.coins, rewardBricks: q.bricks, at: nowIso() } }), 'สร้าง Quest แล้ว'); setQ({ ...q, title: '' }); }}>สร้าง Quest</button>
+      </div>
+      <h4>มอบรางวัล Quest</h4>
+      <div className="form row3">
+        <select value={award.quest} onChange={e => setAward({ ...award, quest: e.target.value })}><option value="">เลือก Quest</option>{s.quests.map(x => <option key={x.id} value={x.id}>{x.titleTh}</option>)}</select>
+        <select value={award.player} onChange={e => setAward({ ...award, player: e.target.value })}><option value="">เลือกพนักงาน</option>{players.map(p => <option key={p.id} value={p.id}>{p.gameName} · {deptById(p.deptId).nameTh}</option>)}</select>
+        <button className="primary" disabled={!award.quest || !award.player} onClick={() => d(store.dispatch({ type: 'completeQuest', by: user.id, questId: award.quest, userId: award.player, at: nowIso() }), 'มอบรางวัลแล้ว 🏅')}>มอบ</button>
+      </div>
+      <h4>ผลจริง (กำไร / WIG)</h4>
+      <div className="form">
+        <label>กำไรสะสม (บาท)<input inputMode="numeric" value={profit} onChange={e => setProfit(e.target.value)} placeholder="ว่าง = รอข้อมูล" /></label>
+        {DEPARTMENTS.map(x => <label key={x.id}>{x.nameTh} ({x.wig.unit})<input inputMode="decimal" value={wig[x.id]} onChange={e => setWig({ ...wig, [x.id]: e.target.value })} /></label>)}
+        <button className="primary" onClick={() => d(store.dispatch({ type: 'setActuals', by: user.id, profit: num(profit), wig: Object.fromEntries(DEPARTMENTS.map(x => [x.id, num(wig[x.id])])) as any }))}>บันทึกผลจริง</button>
+      </div>
+      <h4>เช็กชื่อประชุมวันนี้</h4>
+      <ul className="members">{players.map(p => <li key={p.id}><span>{p.gameName} <small>{deptById(p.deptId).nameTh}</small></span><span>{att[p.id] === 'early' ? '⭐ ก่อนเวลา' : att[p.id] === 'on_time' ? '✅ ตรงเวลา' : att[p.id] === 'late' ? '🕓 ช้า' : '—'}</span></li>)}</ul>
+    </aside>
+  );
+}
