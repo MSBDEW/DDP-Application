@@ -1,5 +1,7 @@
 # DDP Application — HAVI Solution DDP City
 
+**เปิดเล่น:** https://ddp-application.vercel.app (มือถือ / PC) · ฐานข้อมูล Supabase `ddp-application` (Singapore) · Deploy อัตโนมัติจาก branch `main`
+
 เกมเมือง 3 มิติสำหรับขับเคลื่อน **DDP FY2027 (4DX: WIG · Lead Measure · Scoreboard · Weekly WIG Meeting)** ของ 4 หน่วยงาน
 Solution · System Admin · Assets Control · Inventory & System — เป้ากำไร 80 ล้านบาท · Season 1 ธ.ค. 2569 – 30 ก.ย. 2570
 
