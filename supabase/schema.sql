@@ -34,6 +34,7 @@ drop policy if exists ddp_docs_rw on public.ddp_docs;
 create policy ddp_docs_rw on public.ddp_docs for all to anon, authenticated
   using (col in ('acts', 'snap', 'meta')) with check (col in ('acts', 'snap', 'meta') and pg_column_size(data) < 300000);
 grant select, insert, update, delete on public.ddp_docs to anon, authenticated;
+revoke execute on function public.ddp_acquire(text, text, int) from public;
 grant execute on function public.ddp_acquire(text, text, int) to anon, authenticated;
 
 alter table public.ddp_docs replica identity full; -- deletes carry `col`, so realtime filters see them

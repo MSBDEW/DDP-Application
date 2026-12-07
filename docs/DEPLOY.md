@@ -13,7 +13,7 @@
 ## 2) Vercel (เว็บ) ~5 นาที
 1. เข้า https://vercel.com ด้วยบัญชี GitHub → **Add New → Project** → เลือก repo `DDP-Application`
 2. Framework = Vite (ตรวจอัตโนมัติ) · Build `npm run build` · Output `dist`
-3. **Environment Variables** ใส่ `VITE_SUPABASE_URL` และ `VITE_SUPABASE_ANON_KEY` จากข้อ 1
+3. ค่า Supabase อยู่ในไฟล์ `.env.production` ของ repo แล้ว (เป็นคีย์สาธารณะสำหรับเว็บ) — ถ้าเปลี่ยนโปรเจกต์ Supabase ให้แก้ไฟล์นี้หรือใส่ใน Environment Variables ของ Vercel (ค่าใน Vercel มีผลก่อน)
 4. **Deploy** → ได้ลิงก์ เช่น `https://ddp-application.vercel.app` (ตั้งชื่อโดเมนเองได้ใน Settings → Domains)
 5. ทุกครั้งที่ push เข้า `main` Vercel จะ build/deploy ให้อัตโนมัติ (มี Preview link ให้ทดสอบก่อนสำหรับ branch อื่น)
 
