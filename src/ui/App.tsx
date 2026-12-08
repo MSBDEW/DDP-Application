@@ -67,9 +67,10 @@ function SyncBanner() {
 
 function Root() {
   const s = useGame();
+  const store = useStore();
   const [me, setMe] = useState<string | null>(() => session.getItem(SESSION));
   const [view, setView] = useState<View>({ kind: 'city' });
-  const login = (id: string | null) => { id ? session.setItem(SESSION, id) : session.removeItem(SESSION); setMe(id); setView({ kind: 'city' }); };
+  const login = (id: string | null) => { if (!id && me) store.dispatch({ type: 'goOffline', userId: me, at: new Date().toISOString() }); id ? session.setItem(SESSION, id) : session.removeItem(SESSION); setMe(id); setView({ kind: 'city' }); };
   const user = me ? userById(s, me) : undefined;
   if (!user) return <AuthScreen onLogin={login} />;
   if (user.status === 'pending') return (

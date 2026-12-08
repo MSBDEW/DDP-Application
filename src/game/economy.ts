@@ -72,6 +72,7 @@ export type Action =
   | { type: 'answerQuiz'; userId: string; at: string; choice: number }
   | { type: 'playTick'; userId: string; at: string }
   | { type: 'seen'; userId: string; at: string }
+  | { type: 'goOffline'; userId: string; at: string }
   | { type: 'setDeptHead'; by: string; deptId: DeptId; userId: string }
   | { type: 'requestLm'; req: Omit<LmRequest, 'status' | 'decidedBy' | 'decidedAt' | 'note' | 'resultLmId' | 'before'> }
   | { type: 'assignLms'; by: string; userId: string; lmIds: string[]; at: string }
@@ -471,6 +472,11 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
     case 'seen': {
       const u = userById(s, a.userId); if (!u || u.status !== 'approved') return ok({});
       return ok({ seen: { ...(s.seen ?? {}), [u.id]: a.at } });
+    }
+    case 'goOffline': { // logging out: show offline at once (HQ lights off) and step out of the meeting
+      const u = userById(s, a.userId); if (!u) return ok({});
+      const seen = { ...(s.seen ?? {}) }; delete seen[u.id];
+      return ok({ seen, inMeeting: s.inMeeting.filter(id => id !== u.id) });
     }
     case 'playTick': {
       const u = userById(s, a.userId); if (!u || u.status !== 'approved') return ok({});

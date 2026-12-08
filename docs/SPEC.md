@@ -298,3 +298,4 @@ Target running time: ≤15 minutes, with a timer on screen.
 - Online: lantern lit, rotating beams over the city, blinking antenna, sign "🟢 {name} อยู่ในเมือง". Offline: dim, no beams, "⚪ Manager ออฟไลน์".
 - Tap the tower or the 👑 HQ pill (city view) to zoom in; in HQ view banners hide and the mission card shows as a small pill (tap → back to city, expanded).
 - v0.14.1 (Dew): every emoji reaction rises above the sender's own position — Manager/host on stage, award recipient, or their crowd spot.
+- v0.14.2 (Dew, 2026-12-08): tapping "ออกจากระบบ" marks the user offline at once (HQ lights off immediately for the Manager) and removes them from the meeting; closing/hiding the app still goes offline after ~2.5 min.

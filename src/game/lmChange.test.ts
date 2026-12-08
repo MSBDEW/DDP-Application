@@ -1,5 +1,5 @@
 import { activeLms, lmById } from './catalog';
-import { Action, applyAction, emptyState, GameState, newsItems } from './economy';
+import { Action, applyAction, emptyState, GameState, isOnline, newsItems } from './economy';
 const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => { const r = applyAction(st, a); if (r.error) throw new Error(r.error); return r.state; }, s);
 const reg = (id: string, role?: 'manager') => ({ type: 'register', user: { id, username: id, passHash: 'x', firstName: id, lastName: id, gameName: id.toUpperCase(), deptId: id === 'm' ? 'solution' : 'admin', avatar: { body: 'n', hair: 0, skin: '#fff' }, role } } as Action);
 const base = () => run(emptyState(), reg('m', 'manager'), reg('h'), reg('a'), { type: 'approveUser', by: 'm', userId: 'h' }, { type: 'approveUser', by: 'm', userId: 'a' },
@@ -71,4 +71,13 @@ test('head assigns a member LMs; member can no longer change them; logged', () =
   const a = s.users.find(u => u.id === 'a')!; expect(a.activeLmIds).toEqual(['adm-2', 'adm-3', 'adm-4']); expect(a.lmSetBy).toBe('h');
   expect(applyAction(s, { type: 'setActiveLms', userId: 'a', lmIds: ['adm-1', 'adm-2'] }).error).toBeTruthy();
   expect(s.lmAssigns).toHaveLength(1);
+});
+
+test('logging out shows the Manager offline at once and leaves the meeting', () => {
+  const at = '2026-12-08T15:00:00Z', now = new Date('2026-12-08T15:00:30Z');
+  let s = run(base(), { type: 'seen', userId: 'm', at }, { type: 'joinMeeting', userId: 'm', at } as Action);
+  expect(isOnline(s, 'm', now)).toBe(true);
+  s = run(s, { type: 'goOffline', userId: 'm', at });
+  expect(isOnline(s, 'm', now)).toBe(false);
+  expect(s.inMeeting).not.toContain('m');
 });
