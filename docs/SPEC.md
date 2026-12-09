@@ -299,3 +299,4 @@ Target running time: ≤15 minutes, with a timer on screen.
 - Tap the tower or the 👑 HQ pill (city view) to zoom in; in HQ view banners hide and the mission card shows as a small pill (tap → back to city, expanded).
 - v0.14.1 (Dew): every emoji reaction rises above the sender's own position — Manager/host on stage, award recipient, or their crowd spot.
 - v0.14.2 (Dew, 2026-12-08): tapping "ออกจากระบบ" marks the user offline at once (HQ lights off immediately for the Manager) and removes them from the meeting; closing/hiding the app still goes offline after ~2.5 min.
+- v0.15 (Dew, 2026-12-09): every approved staff member with no LMs gets their department's full LM set automatically (matches WIG_DDP HAVI FY2027 slides: Solution 2, System Admin 4, Assets Control 3, Inventory & System 2). A newly approved LM is added to every member of that department. Heads can still adjust per person; the Manager plays no LMs.

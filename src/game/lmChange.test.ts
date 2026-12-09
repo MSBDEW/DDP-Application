@@ -37,7 +37,7 @@ test('Manager approves add / edit / remove; change is logged and pinned on the n
   expect(activeLms('admin')).toHaveLength(5);
   s = run(s, req({ id: 'r4', op: 'remove', lmId: 'adm-4', titleTh: '' }), { type: 'decideLm', by: 'm', reqId: 'r4', approve: true, at: '2026-12-08T06:00:00Z' });
   expect(activeLms('admin').some(l => l.id === 'adm-4')).toBe(false);
-  expect(s.users.find(u => u.id === 'a')!.activeLmIds).toEqual(['adm-1']);
+  expect(s.users.find(u => u.id === 'a')!.activeLmIds).toEqual(['adm-1', 'admin-cmxcomw00']);
   expect(lmById('adm-4')?.retired).toBe(true); // history keeps resolving
   expect(s.lmRequests!.map(r => r.status)).toEqual(['approved', 'approved', 'rejected', 'approved']);
 });
@@ -80,4 +80,10 @@ test('logging out shows the Manager offline at once and leaves the meeting', () 
   s = run(s, { type: 'goOffline', userId: 'm', at });
   expect(isOnline(s, 'm', now)).toBe(false);
   expect(s.inMeeting).not.toContain('m');
+});
+
+test('approved staff without LMs get their department\'s full LM set automatically', () => {
+  const s = run(emptyState(), reg('m', 'manager'), reg('b'), { type: 'approveUser', by: 'm', userId: 'b' });
+  expect(s.users.find(u => u.id === 'b')!.activeLmIds).toEqual(activeLms('admin').map(l => l.id));
+  expect(s.users.find(u => u.id === 'm')!.activeLmIds).toEqual([]); // the Manager plays no LMs
 });

@@ -244,7 +244,13 @@ export const isObserver = (s: GameState, id?: string) => !!id && userById(s, id)
 export function applyAction(s: GameState, a: Action): { state: GameState; error?: string } {
   setLmRegistry(s.lmCustom);
   if (OBSERVER_BLOCKED.has(a.type) && isObserver(s, actorOf(a))) return { state: s, error: 'ผู้สังเกตการณ์ดูได้อย่างเดียว ไม่ต้องทำ LM หรือใช้อิฐทีม' };
-  return applyActionInner(s, a);
+  const r = applyActionInner(s, a);
+  return r.error ? r : { state: withFullLmSets(r.state) };
+}
+/** Dew 2026-12-09: every approved staff member without LMs gets the full LM set of their department automatically (the head can still adjust per person). */
+function withFullLmSets(s: GameState): GameState {
+  if (!s.users.some(u => u.role === 'player' && u.status === 'approved' && !u.activeLmIds.length)) return s;
+  return { ...s, users: s.users.map(u => (u.role === 'player' && u.status === 'approved' && !u.activeLmIds.length ? { ...u, activeLmIds: activeLms(u.deptId).map(l => l.id) } : u)) };
 }
 function applyActionInner(s: GameState, a: Action): { state: GameState; error?: string } {
   const fail = (error: string) => ({ state: s, error });
@@ -516,11 +522,12 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
         if (r.op === 'remove') users = s.users.map(u => (u.activeLmIds.includes(cur.id) ? { ...u, activeLmIds: u.activeLmIds.filter(x => x !== cur.id) } : u));
       }
       custom[lm.id] = lm; setLmRegistry(custom);
+      if (r.op === 'add') users = users.map(u => (u.deptId === r.deptId && u.role === 'player' && !u.activeLmIds.includes(lm.id) ? { ...u, activeLmIds: [...u.activeLmIds, lm.id] } : u));
       // announce on the news board until the next Friday WIG meeting so everyone knows
       const now = new Date(a.at); let until = new Date(nextMeetingDay(now) + 'T09:00:00Z'); if (until <= now) until = new Date(until.getTime() + 7 * 86400000);
       const verb = r.op === 'add' ? 'เพิ่ม' : r.op === 'edit' ? 'ปรับ' : 'ยกเลิก';
       const notice: Notice = { id: `lm-${r.id}`, by: a.by, at: a.at, until: until.toISOString(), title: `🎯 ${deptById(r.deptId).nameTh} ${verb} ${lm.code}: ${lm.titleTh}`,
-        text: `${r.op === 'edit' && r.before ? `เดิม: ${r.before}\n` : ''}เหตุผล: ${r.reason}\nหัวหน้าแผนก ${userById(s, r.by)?.gameName ?? ''} ขอเมื่อ ${r.at.slice(0, 10)} · Manager อนุมัติ ${a.at.slice(0, 10)} · มีผลทันที · ${lm.frequency === 'weekly' ? 'ทำทุกสัปดาห์ (ก่อนศุกร์ 16:00)' : lm.frequency === 'daily' ? 'ทำทุกวัน' : 'เมื่อมีเหตุการณ์'}${r.op === 'add' ? ' · สมาชิกเพิ่ม LM นี้ได้ที่ "แก้ไข LM"' : ''}` };
+        text: `${r.op === 'edit' && r.before ? `เดิม: ${r.before}\n` : ''}เหตุผล: ${r.reason}\nหัวหน้าแผนก ${userById(s, r.by)?.gameName ?? ''} ขอเมื่อ ${r.at.slice(0, 10)} · Manager อนุมัติ ${a.at.slice(0, 10)} · มีผลทันที · ${lm.frequency === 'weekly' ? 'ทำทุกสัปดาห์ (ก่อนศุกร์ 16:00)' : lm.frequency === 'daily' ? 'ทำทุกวัน' : 'เมื่อมีเหตุการณ์'}${r.op === 'add' ? ' · เพิ่มให้สมาชิกทุกคนในแผนกแล้ว (หัวหน้าปรับรายคนได้)' : ''}` };
       return ok({ lmCustom: custom, users, notices: [...(s.notices ?? []), notice], lmRequests: (s.lmRequests ?? []).map(x => (x.id === r.id ? { ...decided, resultLmId: lm.id } : x)) });
     }
     case 'setDeptMinLms': {
