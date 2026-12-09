@@ -109,3 +109,9 @@ test('password reset from the login page needs matching names and the Manager to
   expect(s.users.find(u => u.id === 'a')!.passHash).toBe('NEW');
   expect(s.pwResets?.[0].newHash).toBe('');
 });
+
+test('actual results reject non-numbers instead of silently saving nothing', () => {
+  const s = base();
+  expect(applyAction(s, { type: 'setActuals', by: 'm', profit: NaN } as Action).error).toBeTruthy();
+  expect(run(s, { type: 'setActuals', by: 'm', profit: 20100000 } as Action).profitActual).toBe(20100000);
+});

@@ -31,7 +31,7 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
   const lmReqs = (s.lmRequests ?? []).filter(r => r.status === 'pending'); const [lmNote, setLmNote] = useState<Record<string, string>>({});
   const resets = (s.pwResets ?? []).filter(r => r.status === 'pending');
   const others = s.users.filter(u => u.status === 'approved' && u.role !== 'manager').sort((a, b) => a.deptId.localeCompare(b.deptId) || a.gameName.localeCompare(b.gameName));
-  const num = (v: string) => (v.trim() === '' ? null : Number(v));
+  const num = (v: string) => { const t = v.replace(/[,\s฿%บาท]/g, ''); return t === '' ? null : Number(t); }; // accepts 20,100,000 or 99.5%
   return (
     <aside className="sheet">
       <div className="sheet-head"><h3>🛠️ Manager</h3><button className="x" onClick={onClose}>✕</button></div>
@@ -118,7 +118,7 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
       <div className="form">
         <label>กำไรสะสม (บาท)<input inputMode="numeric" value={profit} onChange={e => setProfit(e.target.value)} placeholder="ว่าง = รอข้อมูล" /></label>
         {DEPARTMENTS.map(x => <label key={x.id}>{x.nameTh} ({x.wig.unit})<input inputMode="decimal" value={wig[x.id]} onChange={e => setWig({ ...wig, [x.id]: e.target.value })} /></label>)}
-        <button className="primary" onClick={() => d(store.dispatch({ type: 'setActuals', by: user.id, profit: num(profit), wig: Object.fromEntries(DEPARTMENTS.map(x => [x.id, num(wig[x.id])])) as any }))}>บันทึกผลจริง</button>
+        <button className="primary" onClick={() => { const bad = [profit, ...Object.values(wig)].some(v => { const n = num(v); return n !== null && !Number.isFinite(n); }); if (bad) return toast('ใส่ได้เฉพาะตัวเลข เช่น 20,100,000'); d(store.dispatch({ type: 'setActuals', by: user.id, profit: num(profit), wig: Object.fromEntries(DEPARTMENTS.map(x => [x.id, num(wig[x.id])])) as any }), 'บันทึกผลจริงแล้ว เสากำไรอัปเดตทันที'); }}>บันทึกผลจริง</button>
       </div>
       <h4>เช็กชื่อประชุมวันนี้</h4>
       <ul className="members">{players.map(p => <li key={p.id}><span>{p.gameName} <small>{deptById(p.deptId).nameTh}</small></span><span>{att[p.id] === 'early' ? '⭐ ก่อนเวลา' : att[p.id] === 'on_time' ? '✅ ตรงเวลา' : att[p.id] === 'late' ? '🕓 ช้า' : '—'}</span></li>)}</ul>

@@ -654,6 +654,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
     }
     case 'setActuals':
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      if ([a.profit, ...Object.values(a.wig ?? {})].some(v => v != null && !Number.isFinite(v))) return fail('ใส่ได้เฉพาะตัวเลข');
       return ok({ profitActual: a.profit === undefined ? s.profitActual : a.profit, wigActual: { ...s.wigActual, ...(a.wig ?? {}) } });
   }
 }
