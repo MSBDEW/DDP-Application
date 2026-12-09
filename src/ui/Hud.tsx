@@ -46,10 +46,21 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   }, [user.id]);
   // daily list: minutes in game (only while the page is visible)
   useEffect(() => {
-    const t = setInterval(() => { if (document.visibilityState === 'visible') {
-      const before = store.getState().ledger.length; store.dispatch({ type: 'playTick', userId: user.id, at: nowIso() });
-      if (store.getState().ledger.length > before) { setToast({ text: '⏱️ อยู่ในเกมครบ 15 นาทีวันนี้ +10🪙 +5🧱 ให้ทีม', good: true }); setTimeout(() => setToast(null), 3000); }
-    } }, 60000);
+    // seconds on screen add up across short visits (kept per user per day on this device), so reopening the app never loses time;
+    // gaps over 15 s (screen off, app in background, throttled timer) are not counted
+    let last = Date.now();
+    const t = setInterval(() => {
+      const nowMs = Date.now(); const dt = nowMs - last; last = nowMs;
+      if (document.visibilityState !== 'visible' || dt > 15000) return;
+      const key = `ddpcity.playAcc.${user.id}.${bkkDateKey(new Date())}`;
+      let acc = Number(local.getItem(key) || 0) + dt;
+      while (acc >= 60000) {
+        acc -= 60000;
+        const before = store.getState().ledger.length; store.dispatch({ type: 'playTick', userId: user.id, at: nowIso() });
+        if (store.getState().ledger.length > before) { setToast({ text: '⏱️ อยู่ในเกมครบ 15 นาทีวันนี้ +10🪙 +5🧱 ให้ทีม', good: true }); setTimeout(() => setToast(null), 3000); }
+      }
+      local.setItem(key, String(acc));
+    }, 5000);
     return () => clearInterval(t);
   }, [user.id]);
   useEffect(() => { const h = (e: Event) => { const d = (e as CustomEvent).detail; setToast(d); setTimeout(() => setToast(null), 3000); }; window.addEventListener('ddp:toast', h); return () => window.removeEventListener('ddp:toast', h); }, []);
