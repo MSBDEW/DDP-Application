@@ -133,6 +133,8 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         const minNeed = minLmsFor(user.deptId, s.deptMinLms?.[user.deptId]);
         if (placing || view.kind === 'meeting' || view.kind === 'hq') return null;
         const lmPending = (s.lmRequests ?? []).filter(r => r.status === 'pending').length;
+        const pw = (s.pwResets ?? []).filter(r => r.status === 'pending').length;
+        if (isMgr && pw) return <button className="banner mgr" onClick={() => setSheet('manager')}>🔑 มีคำขอตั้งรหัสผ่านใหม่ {pw} รายการ → แตะเพื่อยืนยัน</button>;
         if (isMgr && lmPending) return <button className="banner mgr" onClick={() => setSheet('manager')}>📨 หัวหน้าแผนกขอเปลี่ยน LM {lmPending} รายการ → แตะเพื่ออนุมัติ</button>;
         if (isMgr && am >= SEASON_START.slice(0, 7) && !(s.announcements ?? []).some(a => a.month === am) && (day >= 24 || day <= 7))
           return <button className="banner mgr" onClick={() => setSheet('manager')}>📣 เตรียมประกาศรางวัลประจำเดือน {monthTh(am)} ก่อนเข้าประชุม → แตะเพื่อดูผู้ชนะที่ระบบแนะนำ</button>;

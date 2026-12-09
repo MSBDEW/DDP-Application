@@ -260,3 +260,5 @@ textarea { font:inherit; color:var(--txt); background:rgba(255,255,255,.07); bor
 .assign-chips { display:flex; flex-direction:column; gap:6px; } .assign-chips button { text-align:left; font-size:14px; } .assign-chips button.on { border-color:#34d399; background:rgba(52,211,153,.12); }
 
 .zone-pills .hq-btn{border-color:#f5c542;background:linear-gradient(135deg,#2a1f5c,#0b3b5c);color:#ffe9a8;font-weight:700}
+
+.users-mgmt li{gap:6px;flex-wrap:wrap}.users-mgmt select{font-size:12px;padding:4px 6px;margin-left:4px}

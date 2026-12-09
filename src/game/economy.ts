@@ -42,6 +42,8 @@ export interface PlacedDeco { id: string; deptId: DeptId; decoId: string; by: st
 export interface Nudge { from: string; to: string; at: string }
 export interface FxEvent { id: string; kind: 'emoji' | 'fireworks' | 'award'; userId: string; deptId: DeptId; emoji?: string; text?: string; by?: string; at: string }
 
+export interface PwReset { id: string; userId: string; at: string; newHash: string; status: 'pending' | 'approved' | 'rejected'; decidedBy?: string; decidedAt?: string }
+
 export interface GameState {
   users: User[]; logs: LmLog[]; ledger: LedgerEntry[];
   deptLevel: Record<DeptId, number>; decorations: PlacedDeco[];
@@ -53,6 +55,9 @@ export interface GameState {
   announcements?: Announcement[]; specials?: Special[];
   /** Last time each user had the game open (playTick / seen), for showing who is in the city right now. */
   seen?: Record<string, string>;
+  /** Password reset requests from the login page; the Manager confirms before the new password works. */
+  pwResets?: PwReset[];
+  userLog?: { by: string; userId: string; at: string; what: string }[];
   lmCustom?: Record<string, LeadMeasure>; lmRequests?: LmRequest[]; lmAssigns?: { by: string; userId: string; lmIds: string[]; at: string }[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
 }
@@ -74,6 +79,10 @@ export type Action =
   | { type: 'seen'; userId: string; at: string }
   | { type: 'goOffline'; userId: string; at: string }
   | { type: 'setDeptHead'; by: string; deptId: DeptId; userId: string }
+  | { type: 'changeDept'; by: string; userId: string; deptId: DeptId; at: string }
+  | { type: 'setUserRole'; by: string; userId: string; role: 'player' | 'observer'; at: string }
+  | { type: 'requestPwReset'; id: string; username: string; firstName: string; lastName: string; newHash: string; at: string }
+  | { type: 'decidePwReset'; by: string; reqId: string; approve: boolean; at: string }
   | { type: 'requestLm'; req: Omit<LmRequest, 'status' | 'decidedBy' | 'decidedAt' | 'note' | 'resultLmId' | 'before'> }
   | { type: 'assignLms'; by: string; userId: string; lmIds: string[]; at: string }
   | { type: 'decideLm'; by: string; reqId: string; approve: boolean; note?: string; at: string }
@@ -492,6 +501,36 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (m + 1 === REWARD.playMinutes && u.role === 'player')
         return ok({ seen, daily, ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.playCoins, bricks: REWARD.playBricks, reason: `อยู่ในเกมครบ ${REWARD.playMinutes} นาที`, at: a.at }] });
       return ok({ seen, daily });
+    }
+    case 'changeDept': { // Manager moves a staff member: they get the new department's full LM set and stop being head of the old one
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const u = userById(s, a.userId); if (!u || u.role === 'manager') return fail('ไม่พบพนักงาน');
+      if (u.deptId === a.deptId) return ok({});
+      const deptHead = { ...(s.deptHead ?? {}) }; if (deptHead[u.deptId] === u.id) delete deptHead[u.deptId];
+      const users = s.users.map(x => (x.id === u.id ? { ...x, deptId: a.deptId, activeLmIds: [], lmSetBy: undefined, lmSetAt: undefined } : x));
+      return ok({ users, deptHead, userLog: [...(s.userLog ?? []), { by: a.by, userId: u.id, at: a.at, what: `ย้ายแผนก ${deptById(u.deptId).nameTh} → ${deptById(a.deptId).nameTh}` }] });
+    }
+    case 'setUserRole': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const u = userById(s, a.userId); if (!u || u.role === 'manager') return fail('ไม่พบผู้ใช้');
+      if (u.role === a.role) return ok({});
+      const deptHead = { ...(s.deptHead ?? {}) }; if (a.role === 'observer' && deptHead[u.deptId] === u.id) delete deptHead[u.deptId];
+      const users = s.users.map(x => (x.id === u.id ? { ...x, role: a.role, activeLmIds: a.role === 'observer' ? [] : x.activeLmIds, lmSetBy: undefined } : x));
+      return ok({ users, deptHead, userLog: [...(s.userLog ?? []), { by: a.by, userId: u.id, at: a.at, what: a.role === 'observer' ? 'เปลี่ยนเป็นผู้สังเกตการณ์' : 'เปลี่ยนเป็นพนักงาน' }] });
+    }
+    case 'requestPwReset': { // from the login page, no old password: name must match, then the Manager confirms
+      const u = s.users.find(x => x.username.toLowerCase() === a.username.trim().toLowerCase());
+      const same = (x: string, y: string) => x.trim().toLowerCase() === y.trim().toLowerCase();
+      if (!u || !same(u.firstName, a.firstName) || !same(u.lastName, a.lastName)) return fail('ข้อมูลไม่ตรงกับบัญชีใด ตรวจชื่อผู้ใช้ ชื่อ และนามสกุลอีกครั้ง');
+      const rest = (s.pwResets ?? []).filter(r => !(r.userId === u.id && r.status === 'pending')); // newest request replaces an older pending one
+      return ok({ pwResets: [...rest, { id: a.id, userId: u.id, at: a.at, newHash: a.newHash, status: 'pending' }] });
+    }
+    case 'decidePwReset': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager ยืนยันการตั้งรหัสใหม่');
+      const r = (s.pwResets ?? []).find(x => x.id === a.reqId); if (!r || r.status !== 'pending') return fail('ไม่พบคำขอที่รอยืนยัน');
+      const pwResets = (s.pwResets ?? []).map(x => (x.id === r.id ? { ...x, status: a.approve ? 'approved' as const : 'rejected' as const, decidedBy: a.by, decidedAt: a.at, newHash: '' } : x));
+      const users = a.approve ? s.users.map(u => (u.id === r.userId ? { ...u, passHash: r.newHash } : u)) : s.users;
+      return ok({ pwResets, users });
     }
     case 'setDeptHead':
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');

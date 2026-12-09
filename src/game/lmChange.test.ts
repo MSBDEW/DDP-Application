@@ -87,3 +87,25 @@ test('approved staff without LMs get their department\'s full LM set automatical
   expect(s.users.find(u => u.id === 'b')!.activeLmIds).toEqual(activeLms('admin').map(l => l.id));
   expect(s.users.find(u => u.id === 'm')!.activeLmIds).toEqual([]); // the Manager plays no LMs
 });
+
+test('Manager moves a staff member to another department: new full LM set, head role cleared', () => {
+  let s = run(base(), { type: 'setDeptHead', by: 'm', deptId: 'admin', userId: 'h' } as Action);
+  expect(applyAction(s, { type: 'changeDept', by: 'h', userId: 'a', deptId: 'asset', at: 'x' } as Action).error).toBeTruthy();
+  s = run(s, { type: 'changeDept', by: 'm', userId: 'h', deptId: 'asset', at: '2026-12-09T09:00:00Z' } as Action);
+  const h = s.users.find(u => u.id === 'h')!;
+  expect(h.deptId).toBe('asset');
+  expect(h.activeLmIds).toEqual(activeLms('asset').map(l => l.id));
+  expect(s.deptHead?.admin).toBeUndefined();
+  expect(s.userLog?.length).toBe(1);
+});
+
+test('password reset from the login page needs matching names and the Manager to confirm', () => {
+  let s = base(); const old = s.users.find(u => u.id === 'a')!.passHash;
+  expect(applyAction(s, { type: 'requestPwReset', id: 'p0', username: 'a', firstName: 'x', lastName: 'a', newHash: 'NEW', at: 't' } as Action).error).toBeTruthy();
+  s = run(s, { type: 'requestPwReset', id: 'p1', username: 'A', firstName: 'a', lastName: 'a', newHash: 'NEW', at: 't' } as Action);
+  expect(s.users.find(u => u.id === 'a')!.passHash).toBe(old); // not yet
+  expect(applyAction(s, { type: 'decidePwReset', by: 'a', reqId: 'p1', approve: true, at: 't' } as Action).error).toBeTruthy();
+  s = run(s, { type: 'decidePwReset', by: 'm', reqId: 'p1', approve: true, at: 't' } as Action);
+  expect(s.users.find(u => u.id === 'a')!.passHash).toBe('NEW');
+  expect(s.pwResets?.[0].newHash).toBe('');
+});

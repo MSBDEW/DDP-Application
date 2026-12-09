@@ -29,6 +29,8 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
   const [ann, setAnn] = useState({ title: `ประกาศรางวัลประจำเดือน ${monthTh(am)}`, text: '', user: '', ucoins: 100, ubricks: 0, dept: '', dcoins: 20, dbricks: 100 });
   const sp = specialOf(s, now); const [spk, setSpk] = useState<{ kind: 'quiz' | 'hunt'; coins: number; bricks: number }>({ kind: 'hunt', coins: 50, bricks: 20 });
   const lmReqs = (s.lmRequests ?? []).filter(r => r.status === 'pending'); const [lmNote, setLmNote] = useState<Record<string, string>>({});
+  const resets = (s.pwResets ?? []).filter(r => r.status === 'pending');
+  const others = s.users.filter(u => u.status === 'approved' && u.role !== 'manager').sort((a, b) => a.deptId.localeCompare(b.deptId) || a.gameName.localeCompare(b.gameName));
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
   return (
     <aside className="sheet">
@@ -37,6 +39,18 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
       <ul className="members">{pending.map(p => <li key={p.id}><span><b>{p.gameName}</b> <small>{p.firstName} {p.lastName} · {p.role === 'observer' ? '👁 ผู้สังเกตการณ์' : deptById(p.deptId).nameTh}</small></span>
         <button className="primary sm" onClick={() => d(store.dispatch({ type: 'approveUser', by: user.id, userId: p.id }), 'อนุมัติแล้ว')}>อนุมัติ</button></li>)}
         {!pending.length && <li className="muted">ไม่มีคำขอ</li>}</ul>
+      <h4>🔑 คำขอตั้งรหัสผ่านใหม่ ({resets.length})</h4>
+      <ul className="members">{resets.map(r => { const u = s.users.find(x => x.id === r.userId); return <li key={r.id}><span><b>{u?.gameName}</b> <small>{u?.firstName} {u?.lastName} · {u?.username} · ขอเมื่อ {new Date(r.at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Bangkok' })}</small></span>
+        <span><button className="primary sm" onClick={() => d(store.dispatch({ type: 'decidePwReset', by: user.id, reqId: r.id, approve: true, at: nowIso() }), 'ยืนยันแล้ว รหัสใหม่ใช้ได้ทันที')}>ยืนยัน</button> <button className="sm" onClick={() => d(store.dispatch({ type: 'decidePwReset', by: user.id, reqId: r.id, approve: false, at: nowIso() }), 'ปฏิเสธคำขอแล้ว')}>ปฏิเสธ</button></span></li>; })}
+        {!resets.length && <li className="muted">ไม่มีคำขอ · ยืนยันเฉพาะเมื่อเจ้าของบัญชีแจ้งเองจริง</li>}</ul>
+      <h4>👥 จัดการผู้ใช้ ({others.length})</h4>
+      <ul className="members users-mgmt">{others.map(u => <li key={u.id}><span><b>{u.gameName}</b> <small>{u.firstName} {u.lastName} · {u.username}{s.deptHead?.[u.deptId] === u.id ? ' · 👔 หัวหน้า' : ''}</small></span>
+        <span>{u.role === 'player' && <select value={u.deptId} onChange={e => d(store.dispatch({ type: 'changeDept', by: user.id, userId: u.id, deptId: e.target.value as DeptId, at: nowIso() }), `ย้าย ${u.gameName} ไป ${deptById(e.target.value as DeptId).nameTh} แล้ว (ได้ LM ครบชุดของแผนกใหม่)`)}>
+          {DEPARTMENTS.map(x => <option key={x.id} value={x.id}>{x.nameTh}</option>)}</select>}
+          <select value={u.role} onChange={e => d(store.dispatch({ type: 'setUserRole', by: user.id, userId: u.id, role: e.target.value as 'player' | 'observer', at: nowIso() }), 'เปลี่ยนบทบาทแล้ว')}>
+            <option value="player">พนักงาน</option><option value="observer">👁 ผู้สังเกตการณ์</option></select></span></li>)}
+        {!others.length && <li className="muted">ยังไม่มีผู้ใช้</li>}</ul>
+      <small className="muted">ย้ายแผนก: ได้ LM ครบชุดของแผนกใหม่ คะแนนเดิมยังอยู่กับตัวคน · ถ้าเป็นหัวหน้าแผนกเดิมจะถูกถอดออก</small>
       <h4>📊 ภาพรวมแผนก + หัวหน้าแผนก</h4>
       <div className="dept-ov">{DEPARTMENTS.map(x => { const mem = players.filter(p => p.deptId === x.id); const full = mem.filter(m => m.activeLmIds.length && todayDone(s, m, now) === m.activeLmIds.length).length;
         const wk = Math.round(mem.reduce((a, m) => a + memberWeek(s, m, now).pct, 0) / Math.max(1, mem.length)); const pr = lmReqs.filter(r => r.deptId === x.id).length;
