@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { ReactNode, useMemo, useRef } from 'react';
 import { AdditiveBlending, DoubleSide, Group, Mesh, MeshStandardMaterial, Sprite } from 'three';
 import { textTexture } from './labels';
+import { StreetLamp } from './Lights';
 
 const CYAN = '#22d3ee', GOLD = '#fde68a', VIOLET = '#a78bfa';
 
@@ -53,6 +54,13 @@ export function ManagerHQ({ position, online, night, name, children, onClick }: 
     <mesh position={[0, 0, 0]} rotation={[0, Math.PI / 6, 0]}><cylinderGeometry args={[4.6, 4.9, 0.3, 6]} /><meshStandardMaterial color="#111827" metalness={0.7} roughness={0.35} /></mesh>
     <mesh position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 6]}><ringGeometry args={[4.35, 4.6, 6]} /><meshBasicMaterial color={GOLD} transparent opacity={0.35 + 0.6 * glow} toneMapped={false} /></mesh>
     <mesh ref={ring} position={[0, 0.17, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[2.9, 3.05, 48, 1, 0, Math.PI * 1.6]} /><meshBasicMaterial color={CYAN} transparent opacity={0.25 + 0.6 * glow} toneMapped={false} /></mesh>
+    {/* ground lights (Dew 2026-12-09): six lamps round the deck like the other zones + cyan uplights at the tower foot */}
+    {[0, 1, 2, 3, 4, 5].map(i => { const a = (i * Math.PI) / 3; return <StreetLamp key={i} night={night} position={[Math.cos(a) * 5.4, 0, Math.sin(a) * 5.4]} h={2.6} />; })}
+    {Array.from({ length: 8 }, (_, i) => { const a = (i * Math.PI) / 4 + Math.PI / 8; return <group key={i} position={[Math.cos(a) * 2.2, 0.17, Math.sin(a) * 2.2]}>
+      <mesh><cylinderGeometry args={[0.16, 0.18, 0.12, 12]} /><meshStandardMaterial color="#e0f2fe" emissive={CYAN} emissiveIntensity={night ? 3 * glow + 0.6 : 0.4 + glow} toneMapped={false} /></mesh>
+      {night && <mesh position={[0, 0.9, 0]}><cylinderGeometry args={[0.05, 0.22, 1.8, 10, 1, true]} /><meshBasicMaterial color={CYAN} transparent opacity={0.12 + 0.18 * glow} blending={AdditiveBlending} depthWrite={false} side={DoubleSide} /></mesh>}
+    </group>; })}
+    {night && <pointLight position={[0, 2.5, 3]} intensity={22} distance={12} color="#fcd34d" />}
     {/* tower: tapered white body with glowing glass bands */}
     <mesh position={[0, 4.8, 0]}><cylinderGeometry args={[0.95, 1.6, 9.3, 24]} /><meshStandardMaterial color="#f1f5f9" metalness={0.35} roughness={0.3} /></mesh>
     {bands.map((y, i) => { const r = 1.6 - (y / 9.3) * 0.65 + 0.02; return <mesh key={y} position={[0, y, 0]}><cylinderGeometry args={[r, r + 0.04, 0.32, 24, 1, true]} /><meshStandardMaterial color={i % 2 ? VIOLET : CYAN} emissive={i % 2 ? VIOLET : CYAN} emissiveIntensity={0.3 + 1.6 * glow} toneMapped={false} side={DoubleSide} /></mesh>; })}
