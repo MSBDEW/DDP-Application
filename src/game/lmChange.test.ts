@@ -1,5 +1,5 @@
 import { activeLms, lmById } from './catalog';
-import { Action, applyAction, emptyState, GameState, isOnline, newsItems } from './economy';
+import { Action, applyAction, emptyState, GameState, isOnline, newsItems, oldNews } from './economy';
 const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => { const r = applyAction(st, a); if (r.error) throw new Error(r.error); return r.state; }, s);
 const reg = (id: string, role?: 'manager') => ({ type: 'register', user: { id, username: id, passHash: 'x', firstName: id, lastName: id, gameName: id.toUpperCase(), deptId: id === 'm' ? 'solution' : 'admin', avatar: { body: 'n', hair: 0, skin: '#fff' }, role } } as Action);
 const base = () => run(emptyState(), reg('m', 'manager'), reg('h'), reg('a'), { type: 'approveUser', by: 'm', userId: 'h' }, { type: 'approveUser', by: 'm', userId: 'a' },
@@ -114,4 +114,26 @@ test('actual results reject non-numbers instead of silently saving nothing', () 
   const s = base();
   expect(applyAction(s, { type: 'setActuals', by: 'm', profit: NaN } as Action).error).toBeTruthy();
   expect(run(s, { type: 'setActuals', by: 'm', profit: 20100000 } as Action).profitActual).toBe(20100000);
+});
+
+describe('categorised notices with an expiry', () => {
+  const at = '2026-12-11T03:00:00Z';
+  const post = (by: string, over: any = {}) => ({ type: 'postNotice', by, notice: { id: 'n1', title: 'อัปเดตเกม v0.17', text: 'x', at, cat: 'update', days: 3, ...over } } as Action);
+  test('Manager and dept heads can post; staff cannot; days 1-30 required', () => {
+    let s = run(base(), { type: 'setDeptHead', by: 'm', deptId: 'admin', userId: 'h' } as Action);
+    expect(applyAction(s, post('a')).error).toBeTruthy();
+    expect(applyAction(s, post('m', { days: 0 })).error).toBeTruthy();
+    expect(applyAction(s, post('m', { days: 31 })).error).toBeTruthy();
+    s = run(s, post('h', { id: 'n2', cat: 'dept' }));
+    const n = s.notices!.find(x => x.id === 'n2')!;
+    expect(n.by).toBe('h'); expect(n.until).toBe('2026-12-14T03:00:00.000Z');
+  });
+  test('active notices show with their category; expired ones move to old news', () => {
+    const s = run(base(), post('m'));
+    const live = newsItems(s, new Date('2026-12-12T00:00:00Z'));
+    expect(live.find(i => i.id === 'nt-n1')?.cat).toBe('update');
+    const later = new Date('2026-12-15T00:00:00Z');
+    expect(newsItems(s, later).some(i => i.id === 'nt-n1')).toBe(false);
+    expect(oldNews(s, later).some(i => i.id === 'nt-n1')).toBe(true);
+  });
 });

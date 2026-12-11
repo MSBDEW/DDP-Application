@@ -262,3 +262,8 @@ textarea { font:inherit; color:var(--txt); background:rgba(255,255,255,.07); bor
 .zone-pills .hq-btn{border-color:#f5c542;background:linear-gradient(135deg,#2a1f5c,#0b3b5c);color:#ffe9a8;font-weight:700}
 
 .users-mgmt li{gap:6px;flex-wrap:wrap}.users-mgmt select{font-size:12px;padding:4px 6px;margin-left:4px}
+
+.news-tabs{display:flex;gap:6px;margin-bottom:6px}.news-tabs button{flex:1;font-size:13px;border-color:rgba(34,211,238,.4);background:rgba(8,47,73,.5)}.news-tabs button.on{background:#22d3ee;color:#020617;font-weight:800}
+.news-topics button.on{font-weight:800;opacity:1}
+.notice-form .cat-pick{display:flex;flex-wrap:wrap;gap:6px}.notice-form .cat-pick button{font-size:12px;padding:5px 9px;border-width:1px;border-radius:999px}
+.news-topics,.news-tabs{flex-shrink:0;min-height:max-content}

@@ -3,6 +3,7 @@ import { activeLms, deptById, DeptId, lmById } from '../game/catalog';
 import { GameState, lmDoneNow, LmRequest, playerLevel, playerLmPct, streakOf, User, weekPeriod } from '../game/economy';
 import { bkkDateKey, isoWeekKey } from '../game/time';
 import { nowIso, uid, useGame, useNow, useStore } from './hooks';
+import { NoticeForm } from './NoticeForm';
 
 const d2 = (iso: string) => { const d = new Date(Date.parse(iso) + 7 * 3600000).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`; };
 const ATT: Record<string, string> = { early: '⭐ ก่อนเวลา', on_time: '✅ ตรงเวลา', late: '⏰ สาย', shift: '🏭 เข้ากะ', absent: '❌ ขาด' };
@@ -20,8 +21,7 @@ export function LmRequestRow({ r, s }: { r: LmRequest; s: GameState }) {
     <small>ขอโดย {name(r.by)} {d2(r.at)} · เหตุผล: {r.reason}{r.note ? ` · Manager: ${r.note}` : ''}</small></span><small className="st">{st}</small></li>;
 }
 
-/** Department head's page in their own zone: monitor members today/this week and request LM changes (Manager approves). */
-export function HeadPanel({ user, dept: deptId, onClose, toast }: { user: User; dept: DeptId; onClose: () => void; toast: (t: string, g?: boolean) => void }) {
+/** Department head's page in their own zone: monitor members today/this week and request LM changes (Manager approves). */export function HeadPanel({ user, dept: deptId, onClose, toast }: { user: User; dept: DeptId; onClose: () => void; toast: (t: string, g?: boolean) => void }) {
   const s = useGame(); const store = useStore(); const now = useNow(10000);
   const dept = deptById(deptId); const isHead = s.deptHead?.[deptId] === user.id;
   const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
@@ -83,6 +83,7 @@ export function HeadPanel({ user, dept: deptId, onClose, toast }: { user: User; 
       </div> : <button onClick={() => setForm({ op: 'add', titleTh: '', kind: 'check', unit: '', frequency: 'daily', reason: '' })}>➕ ขอเพิ่ม LM ใหม่</button>)
         : <small className="muted">{user.role === 'manager' ? 'อนุมัติคำขอได้ที่ 🛠️ Manager → คำขอเปลี่ยน LM' : 'เฉพาะหัวหน้าแผนกที่ Manager แต่งตั้งขอเปลี่ยน LM ได้'}</small>}
 
+      {s.deptHead?.[deptId] === user.id && <><h4>📢 ลงประกาศ (ชื่อคุณจะแสดงในประกาศ)</h4><NoticeForm user={user} toast={toast} /></>}
       <h4>🗂️ ประวัติการขอเปลี่ยน LM ({reqs.length})</h4>
       <ul className="members">{reqs.map(r => <LmRequestRow key={r.id} r={r} s={s} />)}{!reqs.length && <li className="muted">ยังไม่มีการขอเปลี่ยน</li>}</ul>
     </aside>

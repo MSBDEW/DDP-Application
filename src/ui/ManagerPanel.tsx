@@ -5,6 +5,7 @@ import { hidingSpot } from '../game/quiz';
 import { bkkDateKey } from '../game/time';
 import { fmt, nowIso, uid, useGame, useNow, useStore } from './hooks';
 import { LmRequestRow, memberWeek, todayDone } from './HeadPanel';
+import { NoticeForm } from './NoticeForm';
 
 /** Which month's award to prepare: last month during the first week, otherwise this month (prepare before the month-end meeting). */
 export function awardMonth(now: Date) { const bkk = new Date(now.getTime() + 7 * 3600000); const d = bkk.getUTCDate(); if (d <= 7) { const p = new Date(Date.UTC(bkk.getUTCFullYear(), bkk.getUTCMonth() - 1, 15)); return p.toISOString().slice(0, 7); } return bkk.toISOString().slice(0, 7); }
@@ -81,12 +82,8 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
         <button className="primary" onClick={() => d(store.dispatch({ type: 'announce', by: user.id, ann: { id: uid(), month: am, title: ann.title, text: ann.text, at: nowIso(),
           winners: [...(ann.user ? [{ kind: 'user' as const, id: ann.user, coins: ann.ucoins, bricks: ann.ubricks }] : []), ...(ann.dept ? [{ kind: 'dept' as const, id: ann.dept, coins: ann.dcoins, bricks: ann.dbricks }] : [])] } }), 'ประกาศแล้ว ขึ้นป้ายที่ลานประชุม 📣')}>📣 ประกาศ + มอบคะแนนพิเศษ</button>
       </div>}
-      <h4>📢 ประกาศทั่วไป (ขึ้นบอร์ดประกาศ Sci-fi ที่ลาน)</h4>
-      <div className="form">
-        <input placeholder="หัวข้อ เช่น ศุกร์นี้ประชุม 15:30 แทน" value={nt.title} onChange={e => setNt({ ...nt, title: e.target.value })} />
-        <textarea placeholder="รายละเอียด" value={nt.text} onChange={e => setNt({ ...nt, text: e.target.value })} />
-        <button onClick={() => { const e = store.dispatch({ type: 'postNotice', by: user.id, notice: { id: uid(), title: nt.title, text: nt.text, at: nowIso() } }); if (!e) setNt({ title: '', text: '' }); d(e, '📢 ประกาศแล้ว ทุกคนจะเห็น ❗ ที่บอร์ดจนกว่าจะอ่าน'); }}>📢 ประกาศ</button>
-      </div>
+      <h4>📢 ลงประกาศ (เลือกหมวด + จำนวนวัน)</h4>
+      <NoticeForm user={user} toast={toast} />
       <h4>🎯 กิจกรรมพิเศษประจำเดือน {monthTh(monthKey(now))}</h4>
       {sp ? <small className="muted">{sp.kind === 'hunt' ? `🔍 หาตัวละครลับ (คำใบ้: ${hidingSpot(sp.month).hintTh})` : '❓ ตอบคำถาม DDP 5 ข้อ'} · รางวัล 🪙{sp.coins} 🧱{sp.bricks} · ร่วมแล้ว {Object.keys(sp.done).length} คน</small> : <div className="form row3">
         <select value={spk.kind} onChange={e => setSpk({ ...spk, kind: e.target.value as any })}><option value="hunt">🔍 หาตัวละครลับในเมือง</option><option value="quiz">❓ ตอบคำถาม DDP 5 ข้อ</option></select>
