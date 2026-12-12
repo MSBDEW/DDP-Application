@@ -25,7 +25,7 @@ export interface User {
   lmSetBy?: string; lmSetAt?: string;
 }
 export interface LmLog { key: string; userId: string; lmId: string; deptId: DeptId; occ: string; dateKey: string; value?: number; at: string }
-export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; bricks: number; reason: string; at: string }
+export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; bricks: number; reason: string; at: string; gift?: boolean }
 export interface Quest { id: string; deptId: DeptId | 'all'; titleTh: string; rewardCoins: number; rewardBricks: number; completedBy: string[]; at: string }
 export interface Commitment { id: string; userId: string; weekKey: string; text: string; result?: string }
 export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
@@ -65,6 +65,9 @@ export interface GameState {
   seen?: Record<string, string>;
   /** Password reset requests from the login page; the Manager confirms before the new password works. */
   pwResets?: PwReset[];
+  /** One-off login gifts: who claimed (user → at) and which teams already got their bricks; bonusXp lifts a player's level only. */
+  gifts?: Record<string, { users: Record<string, string>; depts: Partial<Record<DeptId, string>> }>;
+  bonusXp?: Record<string, number>;
   userLog?: { by: string; userId: string; at: string; what: string }[];
   lmCustom?: Record<string, LeadMeasure>; lmRequests?: LmRequest[]; lmAssigns?: { by: string; userId: string; lmIds: string[]; at: string }[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
@@ -87,6 +90,7 @@ export type Action =
   | { type: 'seen'; userId: string; at: string }
   | { type: 'goOffline'; userId: string; at: string }
   | { type: 'setDeptHead'; by: string; deptId: DeptId; userId: string }
+  | { type: 'claimGift'; userId: string; at: string }
   | { type: 'changeDept'; by: string; userId: string; deptId: DeptId; at: string }
   | { type: 'setUserRole'; by: string; userId: string; role: 'player' | 'observer'; at: string }
   | { type: 'requestPwReset'; id: string; username: string; firstName: string; lastName: string; newHash: string; at: string }
@@ -162,7 +166,7 @@ export function deptScore(s: GameState, deptId: DeptId, now: Date) {
 /** Points = coins earned (not spent) within a period prefix of dateKey, e.g. '2026-12' or a week key. */
 export function ranking(s: GameState, filter: (e: LedgerEntry) => boolean, deptId?: DeptId) {
   const pts: Record<string, number> = {};
-  for (const e of s.ledger) if (filter(e) && e.coins > 0 && (!deptId || e.deptId === deptId)) pts[e.userId] = (pts[e.userId] ?? 0) + e.coins;
+  for (const e of s.ledger) if (filter(e) && e.coins > 0 && !e.gift && (!deptId || e.deptId === deptId)) pts[e.userId] = (pts[e.userId] ?? 0) + e.coins;
   return s.users.filter(u => u.status === 'approved' && u.role === 'player' && (!deptId || u.deptId === deptId))
     .map(u => ({ user: u, points: pts[u.id] ?? 0 }))
     .sort((a, b) => b.points - a.points || a.user.gameName.localeCompare(b.user.gameName));
@@ -510,6 +514,20 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
         return ok({ seen, daily, ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.playCoins, bricks: REWARD.playBricks, reason: `อยู่ในเกมครบ ${REWARD.playMinutes} นาที`, at: a.at }] });
       return ok({ seen, daily });
     }
+    case 'claimGift': {
+      const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      if (!giftOpen(a.at)) return fail('รับของขวัญได้วันที่ 14/12 เวลา 08:00–18:00 เท่านั้น');
+      if (!giftEligible(s, u.id)) return fail('ของขวัญนี้สำหรับพนักงานที่เข้าเกมก่อนวันที่ 14/12');
+      if (giftClaimed(s, u.id)) return fail('รับของขวัญไปแล้ว');
+      const g = s.gifts?.[LAUNCH_GIFT.id] ?? { users: {}, depts: {} };
+      const cur = playerLevel(s, u.id).level; const target = Math.min(PLAYER_LEVELS.length, cur + LAUNCH_GIFT.levels);
+      const xp = PLAYER_LEVELS[target - 1] - PLAYER_LEVELS[cur - 1];
+      const ledger = [...s.ledger, { userId: u.id, deptId: u.deptId, coins: LAUNCH_GIFT.coins, bricks: 0, reason: '🎁 ของขวัญเปิดเกม', at: a.at, gift: true }];
+      const teamFirst = !g.depts[u.deptId];
+      if (teamFirst) ledger.push({ userId: '', deptId: u.deptId, coins: 0, bricks: LAUNCH_GIFT.teamBricks, reason: '🎁 ของขวัญเปิดเกม (ทีม)', at: a.at, gift: true });
+      return ok({ ledger, bonusXp: { ...(s.bonusXp ?? {}), [u.id]: (s.bonusXp?.[u.id] ?? 0) + xp },
+        gifts: { ...(s.gifts ?? {}), [LAUNCH_GIFT.id]: { users: { ...g.users, [u.id]: a.at }, depts: teamFirst ? { ...g.depts, [u.deptId]: a.at } : g.depts } } });
+    }
     case 'changeDept': { // Manager moves a staff member: they get the new department's full LM set and stop being head of the old one
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
       const u = userById(s, a.userId); if (!u || u.role === 'manager') return fail('ไม่พบพนักงาน');
@@ -730,8 +748,9 @@ export function playerXp(s: GameState, userId: string) {
     let meeting = 0; for (const att of Object.values(s.attendance)) { const st = att[userId]; if (st) meeting += XP.meeting[st]; }
     const special = (s.specials ?? []).filter(x => x.done[userId] != null).length * XP.special;
     const awards = (s.announcements ?? []).filter(a => a.winners.some(w => (w.kind === 'user' && w.id === userId) || (w.kind === 'dept' && w.id === u?.deptId))).length * XP.award;
-    const total = Math.round(lm + daily + meeting + special + awards);
-    return { lm: Math.round(lm), daily, meeting, special, awards, perfectDays, total };
+    const bonus = s.bonusXp?.[userId] ?? 0;
+    const total = Math.round(lm + daily + meeting + special + awards) + bonus;
+    return { lm: Math.round(lm), daily, meeting, special, awards, perfectDays, bonus, total };
   });
 }
 export const playerLevel = (s: GameState, userId: string) => memo(s, 'plv|' + userId, () => ({ ...levelFromTable(playerXp(s, userId).total, PLAYER_LEVELS), ...playerXp(s, userId) }));
@@ -741,7 +760,7 @@ export function teamXp(s: GameState, deptId: DeptId, now: Date) {
   const current = isoWeekKey(now);
   return memo(s, `txp|${deptId}|${current}`, () => {
     const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
-    const avgXp = members.length ? Math.round(members.reduce((a, m) => a + playerXp(s, m.id).total, 0) / members.length) : 0;
+    const avgXp = members.length ? Math.round(members.reduce((a, m) => a + playerXp(s, m.id).total - playerXp(s, m.id).bonus, 0) / members.length) : 0;
     const weeks = [...new Set(s.ledger.map(e => isoWeekKey(new Date(e.at))))].filter(w => w < current && w >= isoWeekKey(new Date(SEASON_START + 'T05:00:00Z')));
     let rankXp = 0, firsts = 0;
     for (const w of weeks) {
@@ -783,6 +802,18 @@ export const TEAM_PERKS = [
 ];
 export const teamTitle = (level: number) => TEAM_PERKS[Math.min(level, 10) - 1].titleTh;
 
+/** Dew 2026-12-12: launch gift — staff who entered the game before 14 Dec 2026 and log in on 14 Dec 08:00–18:00 (BKK) get +5 player Lv and 400 coins; each team gets 400 bricks once. */
+export const LAUNCH_GIFT = { id: 'launch-2026-12-14', day: '2026-12-14', fromH: 8, toH: 18, levels: 5, coins: 400, teamBricks: 400 };
+const bkkHour = (at: string) => new Date(Date.parse(at) + 7 * 3600000).getUTCHours();
+export function giftOpen(at: string) { const d = bkkDateKey(new Date(at)); const h = bkkHour(at); return d === LAUNCH_GIFT.day && h >= LAUNCH_GIFT.fromH && h < LAUNCH_GIFT.toH; }
+/** "Signed up and entered the game before the gift day": any in-game day, LM log or reward dated before it. */
+export function giftEligible(s: GameState, userId: string) {
+  const u = userById(s, userId); if (!u || u.role !== 'player' || u.status !== 'approved') return false;
+  const before = (at: string) => bkkDateKey(new Date(at)) < LAUNCH_GIFT.day;
+  return Object.keys(s.daily?.[userId] ?? {}).some(d => d < LAUNCH_GIFT.day) || s.logs.some(l => l.userId === userId && l.dateKey < LAUNCH_GIFT.day) || s.ledger.some(e => e.userId === userId && before(e.at));
+}
+export const giftClaimed = (s: GameState, userId: string) => !!s.gifts?.[LAUNCH_GIFT.id]?.users[userId];
+
 /** Everything on the plaza news board: monthly award announcements, this month's special activity, Manager notices. */
 export interface NewsItem { id: string; kind: 'award' | 'special' | 'notice'; cat: NewsCat; title: string; at: string; by: string; until?: string }
 function allNews(s: GameState, now: Date): (NewsItem & { live: boolean })[] {
@@ -794,6 +825,9 @@ function allNews(s: GameState, now: Date): (NewsItem & { live: boolean })[] {
     const until = n.until ?? new Date(Date.parse(n.at) + 30 * 86400000).toISOString();
     out.push({ id: `nt-${n.id}`, kind: 'notice', cat: n.cat ?? (n.id.startsWith('lm-') ? 'update' : 'dept'), title: n.title, at: n.at, by: n.by, until, live: Date.parse(until) > t });
   }
+  const mgr = s.users.find(u => u.role === 'manager');
+  const giftEnd = Date.parse(`${LAUNCH_GIFT.day}T${String(LAUNCH_GIFT.toH - 7).padStart(2, '0')}:00:00Z`);
+  if (mgr && t >= Date.parse('2026-12-12T00:00:00Z')) out.push({ id: `nt-${LAUNCH_GIFT.id}`, kind: 'notice', cat: 'award', title: '🎁 ของขวัญเปิดเกม! เข้าเกมวันจันทร์ 14/12 เวลา 08:00–18:00 รับ +5 Lv, 400🪙 และอิฐทีมละ 400🧱', at: '2026-12-12T13:30:00Z', by: mgr.id, until: new Date(giftEnd).toISOString(), live: t < giftEnd });
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 /** Live items on the plaza news board (each must be read daily for the bonus). */

@@ -1,5 +1,5 @@
 import { activeLms, lmById } from './catalog';
-import { Action, applyAction, emptyState, GameState, isOnline, newsItems, oldNews } from './economy';
+import { Action, applyAction, bricksOf, coinsOf, emptyState, GameState, isOnline, newsItems, oldNews, playerLevel, ranking } from './economy';
 const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => { const r = applyAction(st, a); if (r.error) throw new Error(r.error); return r.state; }, s);
 const reg = (id: string, role?: 'manager') => ({ type: 'register', user: { id, username: id, passHash: 'x', firstName: id, lastName: id, gameName: id.toUpperCase(), deptId: id === 'm' ? 'solution' : 'admin', avatar: { body: 'n', hair: 0, skin: '#fff' }, role } } as Action);
 const base = () => run(emptyState(), reg('m', 'manager'), reg('h'), reg('a'), { type: 'approveUser', by: 'm', userId: 'h' }, { type: 'approveUser', by: 'm', userId: 'a' },
@@ -135,5 +135,26 @@ describe('categorised notices with an expiry', () => {
     const later = new Date('2026-12-15T00:00:00Z');
     expect(newsItems(s, later).some(i => i.id === 'nt-n1')).toBe(false);
     expect(oldNews(s, later).some(i => i.id === 'nt-n1')).toBe(true);
+  });
+});
+
+describe('launch gift on 14 Dec 2026', () => {
+  const pre = { type: 'playTick', userId: 'a', at: '2026-12-10T03:00:00Z' } as Action;
+  test('eligible player in the window gets +5 Lv, 400 coins (not ranked), team 400 bricks once', () => {
+    let s = run(base(), pre, { type: 'playTick', userId: 'h', at: '2026-12-10T03:00:00Z' } as Action);
+    const lv0 = playerLevel(s, 'a').level, c0 = coinsOf(s, 'a'), b0 = bricksOf(s, 'admin');
+    expect(applyAction(s, { type: 'claimGift', userId: 'a', at: '2026-12-14T00:30:00Z' } as Action).error).toBeTruthy(); // 07:30 BKK
+    expect(applyAction(s, { type: 'claimGift', userId: 'a', at: '2026-12-14T11:00:00Z' } as Action).error).toBeTruthy(); // 18:00 BKK
+    s = run(s, { type: 'claimGift', userId: 'a', at: '2026-12-14T02:00:00Z' } as Action);
+    expect(playerLevel(s, 'a').level).toBe(lv0 + 5);
+    expect(coinsOf(s, 'a') - c0).toBe(400);
+    expect(bricksOf(s, 'admin') - b0).toBe(400);
+    expect(applyAction(s, { type: 'claimGift', userId: 'a', at: '2026-12-14T03:00:00Z' } as Action).error).toBeTruthy();
+    s = run(s, { type: 'claimGift', userId: 'h', at: '2026-12-14T03:00:00Z' } as Action);
+    expect(bricksOf(s, 'admin') - b0).toBe(400); // team bricks only once
+    expect(ranking(s, () => true)[0].points).toBe(0);
+  });
+  test('players who never entered before 14 Dec cannot claim', () => {
+    expect(applyAction(base(), { type: 'claimGift', userId: 'a', at: '2026-12-14T02:00:00Z' } as Action).error).toBeTruthy();
   });
 });

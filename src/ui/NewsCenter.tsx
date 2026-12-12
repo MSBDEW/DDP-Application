@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { sfx } from '../audio/sound';
 import { deptById, DeptId } from '../game/catalog';
-import { dailyOf, NEWS_CATS, NewsCat, newsItems, oldNews, REWARD, User } from '../game/economy';
+import { dailyOf, LAUNCH_GIFT, NEWS_CATS, NewsCat, newsItems, oldNews, REWARD, User } from '../game/economy';
 import { hidingSpot } from '../game/quiz';
 import { monthLabel } from '../game/summary';
 import { bkkDateKey } from '../game/time';
@@ -63,6 +63,7 @@ export function NewsCenter({ user, onClose, onSpecial, toast }: { user: User; on
                 <p>รางวัล 🪙{sp.coins} 🧱{sp.bricks} · เดือนละครั้ง · ร่วมแล้ว {Object.keys(sp.done).length} คน</p>
                 {sp.done[user.id] == null ? <button className="primary" onClick={onSpecial}>เริ่มภารกิจ ▶</button> : <p className="ok">✔ คุณร่วมแล้ว</p>}
               </>}
+              {i.id === `nt-${LAUNCH_GIFT.id}` && <p className="pre">{'พนักงานทุกคนที่สมัครและเข้าเกมก่อนวันที่ 14/12 เพียงเข้าเกมวันจันทร์ที่ 14/12 ช่วง 08:00–18:00 น. จะได้รับทันที:\n⭐ เลเวลเพิ่ม 5 Lv\n🪙 400 เหรียญ\n🧱 อิฐให้ทีม ทีมละ 400 ก้อน\nระบบจะเด้งของขวัญขึ้นมาเองเมื่อเข้าเกม ชวนเพื่อนในทีมเข้ามารับด้วยนะ! 🎉'}</p>}
               {nt && <p className="pre">{nt.text || '—'}</p>}
               {nt?.until && nt.id.startsWith('lm-') && <small className="muted">📌 ปักประกาศไว้จนถึงประชุม WIG {dmy(nt.until)} 16:00</small>}
             </div>}

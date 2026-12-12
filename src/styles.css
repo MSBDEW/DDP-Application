@@ -267,3 +267,8 @@ textarea { font:inherit; color:var(--txt); background:rgba(255,255,255,.07); bor
 .news-topics button.on{font-weight:800;opacity:1}
 .notice-form .cat-pick{display:flex;flex-wrap:wrap;gap:6px}.notice-form .cat-pick button{font-size:12px;padding:5px 9px;border-width:1px;border-radius:999px}
 .news-topics,.news-tabs{flex-shrink:0;min-height:max-content}
+
+.gift-pop{position:fixed;inset:0;z-index:80;background:rgba(2,6,23,.72);display:grid;place-items:center;padding:20px;animation:fadeIn .3s}
+.gift-card{max-width:380px;width:100%;text-align:center;background:linear-gradient(160deg,#312e81,#0b3b5c);border:2px solid #fbbf24;border-radius:18px;padding:22px;box-shadow:0 0 40px rgba(251,191,36,.45)}
+.gift-card h2{color:#fde68a;margin:6px 0}.gift-card ul{list-style:none;padding:0;text-align:left;margin:14px 0;display:grid;gap:8px}.gift-card li{background:rgba(255,255,255,.08);padding:8px 12px;border-radius:10px}
+.gift-box{font-size:64px;animation:giftPop 1.2s ease-in-out infinite}@keyframes giftPop{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.15) rotate(-6deg)}}@keyframes fadeIn{from{opacity:0}to{opacity:1}}

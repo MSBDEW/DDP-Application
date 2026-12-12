@@ -3,7 +3,7 @@ import { bkkDateKey } from '../game/time';
 import { session } from '../data/safeStorage';
 import { lazy, Suspense, useEffect, useState , useRef} from 'react';
 import { deptById, DEPARTMENTS, lmById, minLmsFor, PROFIT_TARGET, SEASON_START } from '../game/catalog';
-import { Avatar, bricksOf, coinsOf, lmDoneNow, streakOf, User, playerLevel, nudgesFor, pendingDailyLms, specialOf, unreadNews, REWARD } from '../game/economy';
+import { Avatar, bricksOf, coinsOf, lmDoneNow, streakOf, User, playerLevel, nudgesFor, pendingDailyLms, specialOf, unreadNews, REWARD, LAUNCH_GIFT, giftOpen, giftEligible, giftClaimed } from '../game/economy';
 import { DECORATIONS } from '../game/catalog';
 import { DailyChips, dailyItems, GuideSheet, QuizSheet, SpecialSheet } from './DailyUI';
 import { awardMonth, monthTh } from './ManagerPanel';
@@ -32,6 +32,19 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   const s = useGame(); const store = useStore(); const now = useNow(5000);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [toast, setToast] = useState<{ text: string; good?: boolean } | null>(null);
+  // launch gift: claim automatically on entering the game during the window and celebrate with a popup
+  const [gift, setGift] = useState<{ from: number; to: number; team: boolean } | null>(null);
+  useEffect(() => {
+    const tryClaim = () => {
+      const st = store.getState(); const at = nowIso();
+      if (document.visibilityState !== 'visible' || !giftOpen(at) || !giftEligible(st, user.id) || giftClaimed(st, user.id)) return;
+      const from = playerLevel(st, user.id).level; const team = !st.gifts?.[LAUNCH_GIFT.id]?.depts[user.deptId];
+      if (store.dispatch({ type: 'claimGift', userId: user.id, at })) return;
+      sfx('award'); setGift({ from, to: playerLevel(store.getState(), user.id).level, team });
+    };
+    tryClaim(); const t = setInterval(tryClaim, 30000); document.addEventListener('visibilitychange', tryClaim);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', tryClaim); };
+  }, [user.id]);
   const [qty, setQty] = useState<Record<string, string>>({});
   const [draftAv, setDraftAv] = useState<Avatar>(user.avatar);
   const [draftLms, setDraftLms] = useState<string[]>(user.activeLmIds);
@@ -118,6 +131,13 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   </>;
   return (
     <>
+      {gift && <div className="gift-pop" onClick={() => setGift(null)}><div className="gift-card" onClick={e => e.stopPropagation()}>
+        <div className="gift-box">🎁</div>
+        <h2>ของขวัญเปิดเกม!</h2>
+        <p>ขอบคุณที่เข้าร่วม HAVI Solution DDP City ตั้งแต่วันแรก ๆ</p>
+        <ul><li>⭐ เลเวล <b>Lv{gift.from} → Lv{gift.to}</b></li><li>🪙 เหรียญ <b>+{LAUNCH_GIFT.coins}</b></li><li>🧱 อิฐทีม {dept.nameTh} <b>+{LAUNCH_GIFT.teamBricks}</b>{gift.team ? '' : ' (เพื่อนร่วมทีมรับให้ทีมแล้ว)'}</li></ul>
+        <button className="primary big" onClick={() => setGift(null)}>รับของขวัญ 🎉</button>
+      </div></div>}
       <header className="topbar">
         <div className="who" onClick={openAvatar} title="แต่งตัวละคร">
           <div className="mini-av" style={{ borderColor: dept.color }}><Suspense fallback={null}><AvatarPreview avatar={user.avatar} color={dept.color} mini /></Suspense><span>✏️</span></div>
