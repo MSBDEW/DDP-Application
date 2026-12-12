@@ -6,6 +6,7 @@ import { bkkDateKey } from '../game/time';
 import { fmt, nowIso, uid, useGame, useNow, useStore } from './hooks';
 import { LmRequestRow, memberWeek, todayDone } from './HeadPanel';
 import { NoticeForm } from './NoticeForm';
+import { NumInput } from './NumInput';
 
 /** Which month's award to prepare: last month during the first week, otherwise this month (prepare before the month-end meeting). */
 export function awardMonth(now: Date) { const bkk = new Date(now.getTime() + 7 * 3600000); const d = bkk.getUTCDate(); if (d <= 7) { const p = new Date(Date.UTC(bkk.getUTCFullYear(), bkk.getUTCMonth() - 1, 15)); return p.toISOString().slice(0, 7); } return bkk.toISOString().slice(0, 7); }
@@ -75,9 +76,9 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
         <input value={ann.title} onChange={e => setAnn({ ...ann, title: e.target.value })} placeholder="หัวข้อประกาศ" />
         <textarea rows={3} value={ann.text} onChange={e => setAnn({ ...ann, text: e.target.value })} placeholder="ข้อความจาก Manager เช่น ขอบคุณทุกคน เดือนนี้..." />
         <div className="row3"><select value={ann.user} onChange={e => setAnn({ ...ann, user: e.target.value })}><option value="">คนที่ได้ที่ 1 (ไม่บังคับ)</option>{players.map(p => <option key={p.id} value={p.id}>{p.gameName} · {deptById(p.deptId).nameTh}</option>)}</select>
-          <label>🪙<input type="number" value={ann.ucoins} onChange={e => setAnn({ ...ann, ucoins: +e.target.value })} /></label><label>🧱<input type="number" value={ann.ubricks} onChange={e => setAnn({ ...ann, ubricks: +e.target.value })} /></label></div>
+          <label>🪙<NumInput value={ann.ucoins} onChange={n => setAnn({ ...ann, ucoins: n })} /></label><label>🧱<NumInput value={ann.ubricks} onChange={n => setAnn({ ...ann, ubricks: n })} /></label></div>
         <div className="row3"><select value={ann.dept} onChange={e => setAnn({ ...ann, dept: e.target.value })}><option value="">ทีมยอดเยี่ยม (ไม่บังคับ)</option>{DEPARTMENTS.map(x => <option key={x.id} value={x.id}>{x.nameTh}</option>)}</select>
-          <label>🪙/คน<input type="number" value={ann.dcoins} onChange={e => setAnn({ ...ann, dcoins: +e.target.value })} /></label><label>🧱<input type="number" value={ann.dbricks} onChange={e => setAnn({ ...ann, dbricks: +e.target.value })} /></label></div>
+          <label>🪙/คน<NumInput value={ann.dcoins} onChange={n => setAnn({ ...ann, dcoins: n })} /></label><label>🧱<NumInput value={ann.dbricks} onChange={n => setAnn({ ...ann, dbricks: n })} /></label></div>
         <button className="ghost sm" onClick={() => setAnn({ ...ann, user: topP?.user.id ?? '', dept: topD?.x.id ?? '' })}>ใช้ผู้ชนะที่ระบบแนะนำ</button>
         <button className="primary" onClick={() => d(store.dispatch({ type: 'announce', by: user.id, ann: { id: uid(), month: am, title: ann.title, text: ann.text, at: nowIso(),
           winners: [...(ann.user ? [{ kind: 'user' as const, id: ann.user, coins: ann.ucoins, bricks: ann.ubricks }] : []), ...(ann.dept ? [{ kind: 'dept' as const, id: ann.dept, coins: ann.dcoins, bricks: ann.dbricks }] : [])] } }), 'ประกาศแล้ว ขึ้นป้ายที่ลานประชุม 📣')}>📣 ประกาศ + มอบคะแนนพิเศษ</button>
@@ -87,7 +88,7 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
       <h4>🎯 กิจกรรมพิเศษประจำเดือน {monthTh(monthKey(now))}</h4>
       {sp ? <small className="muted">{sp.kind === 'hunt' ? `🔍 หาตัวละครลับ (คำใบ้: ${hidingSpot(sp.month).hintTh})` : '❓ ตอบคำถาม DDP 5 ข้อ'} · รางวัล 🪙{sp.coins} 🧱{sp.bricks} · ร่วมแล้ว {Object.keys(sp.done).length} คน</small> : <div className="form row3">
         <select value={spk.kind} onChange={e => setSpk({ ...spk, kind: e.target.value as any })}><option value="hunt">🔍 หาตัวละครลับในเมือง</option><option value="quiz">❓ ตอบคำถาม DDP 5 ข้อ</option></select>
-        <label>🪙<input type="number" value={spk.coins} onChange={e => setSpk({ ...spk, coins: +e.target.value })} /></label><label>🧱<input type="number" value={spk.bricks} onChange={e => setSpk({ ...spk, bricks: +e.target.value })} /></label>
+        <label>🪙<NumInput value={spk.coins} onChange={n => setSpk({ ...spk, coins: n })} /></label><label>🧱<NumInput value={spk.bricks} onChange={n => setSpk({ ...spk, bricks: n })} /></label>
         <button className="primary" onClick={() => d(store.dispatch({ type: 'startSpecial', by: user.id, month: monthKey(now), kind: spk.kind, coins: spk.coins, bricks: spk.bricks, at: nowIso() }), 'เริ่มกิจกรรมพิเศษแล้ว 🎯')}>เริ่ม</button></div>}
       <h4>🎤 ผู้ดำเนินรายการประจำ (Default)</h4>
       <div className="form row3">
@@ -100,8 +101,8 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
         <input placeholder="ชื่อ Quest เช่น ทำ LM ครบ 5 วัน" value={q.title} onChange={e => setQ({ ...q, title: e.target.value })} />
         <div className="row3">
           <select value={q.dept} onChange={e => setQ({ ...q, dept: e.target.value as any })}><option value="all">ทุกแผนก</option>{DEPARTMENTS.map(x => <option key={x.id} value={x.id}>{x.nameTh}</option>)}</select>
-          <label>🪙<input type="number" value={q.coins} onChange={e => setQ({ ...q, coins: +e.target.value })} /></label>
-          <label>🧱<input type="number" value={q.bricks} onChange={e => setQ({ ...q, bricks: +e.target.value })} /></label>
+          <label>🪙<NumInput value={q.coins} onChange={n => setQ({ ...q, coins: n })} /></label>
+          <label>🧱<NumInput value={q.bricks} onChange={n => setQ({ ...q, bricks: n })} /></label>
         </div>
         <button className="primary" disabled={!q.title.trim()} onClick={() => { d(store.dispatch({ type: 'createQuest', by: user.id, quest: { id: uid(), deptId: q.dept, titleTh: q.title.trim(), rewardCoins: q.coins, rewardBricks: q.bricks, at: nowIso() } }), 'สร้าง Quest แล้ว'); setQ({ ...q, title: '' }); }}>สร้าง Quest</button>
       </div>
