@@ -17,6 +17,7 @@ function Eyes({ style }: { style: number }) {
     }
   };
   if (style === 4) return <>{eye(-0.1, 0)}{eye(0.1, 1)}</>;
+  if (style === 5) return <>{[-0.1, 0.1].map(x => <group key={x} position={[x, 1.0, 0.285]}><mesh scale={[1.5, 0.75, 0.5]}><sphereGeometry args={[0.05, 12, 8]} /><meshBasicMaterial color="#fff" /></mesh><mesh position={[0, 0, 0.022]}><sphereGeometry args={[0.03, 10, 8]} /><meshBasicMaterial color="#3b2a1e" /></mesh><mesh position={[0, 0.03, 0.01]} scale={[1.6, 0.25, 0.4]}><sphereGeometry args={[0.05, 10, 6]} />{black}</mesh></group>)}</>;
   return <>{eye(-0.1, style)}{eye(0.1, style)}</>;
 }
 
@@ -26,9 +27,27 @@ function Mouth({ style }: { style: number }) {
     case 2: return <mesh position={[0, 0.87, 0.3]}><torusGeometry args={[0.035, 0.014, 8, 16]} /><meshBasicMaterial color="#7f1d1d" /></mesh>;
     case 3: return <group><mesh position={[0, 0.9, 0.3]} rotation={[0, 0, PI]}><torusGeometry args={[0.055, 0.012, 6, 12, PI]} /><meshBasicMaterial color="#7f1d1d" /></mesh><mesh position={[0.02, 0.84, 0.29]} scale={[1, 1.2, 0.5]}><sphereGeometry args={[0.035, 10, 8]} /><meshBasicMaterial color="#f472b6" /></mesh></group>;
     case 4: return <mesh position={[0, 0.88, 0.305]}><boxGeometry args={[0.09, 0.015, 0.01]} /><meshBasicMaterial color="#7f1d1d" /></mesh>;
+    case 5: return <group position={[0, 0.89, 0.3]} rotation={[0, 0, PI]}><mesh><circleGeometry args={[0.07, 16, 0, PI]} /><meshBasicMaterial color="#7f1d1d" /></mesh><mesh position={[0, 0.045, 0.002]}><planeGeometry args={[0.11, 0.025]} /><meshBasicMaterial color="#fff" /></mesh></group>;
     default: return <mesh position={[0, 0.9, 0.3]} rotation={[0, 0, PI]}><torusGeometry args={[0.055, 0.012, 6, 12, PI]} /><meshBasicMaterial color="#7f1d1d" /></mesh>;
   }
 }
+
+function Brows({ style, color }: { style: number; color: string }) {
+  if (style === 4) return null;
+  const m = <meshStandardMaterial color={color} roughness={0.9} />;
+  const t = [0.016, 0.028, 0.018, 0.022][style] ?? 0.016;
+  return <>{[-1, 1].map(k => <mesh key={k} position={[k * 0.1, 1.085 + (style === 2 ? 0.01 : 0), 0.29]} rotation={[-0.25, 0, style === 3 ? -k * 0.35 : style === 2 ? k * 0.15 : 0]}>
+    {style === 2 ? <torusGeometry args={[0.045, t / 2, 4, 10, PI * 0.8]} /> : <boxGeometry args={[0.09, t, 0.015]} />}{m}</mesh>)}</>;
+}
+function Nose({ style, skin }: { style: number; skin: string }) {
+  switch (style) {
+    case 1: return <mesh position={[0, 0.95, 0.315]}><sphereGeometry args={[0.022, 8, 6]} /><meshStandardMaterial color={skin} roughness={0.6} /></mesh>;
+    case 2: return <mesh position={[0, 0.95, 0.31]}><sphereGeometry args={[0.045, 12, 10]} /><meshStandardMaterial color={skin} roughness={0.5} /></mesh>;
+    case 3: return <mesh position={[0, 0.96, 0.32]} rotation={[PI / 2.4, 0, 0]}><coneGeometry args={[0.035, 0.11, 8]} /><meshStandardMaterial color={skin} roughness={0.6} /></mesh>;
+    default: return null;
+  }
+}
+const SHAPE: [number, number, number][] = [[1, 1, 1], [1.1, 0.94, 1], [0.93, 1.08, 0.97], [1.06, 1.03, 1.04]];
 
 function Facial({ style, color }: { style: number; color: string }) {
   const m = <meshStandardMaterial color={color} roughness={0.9} />;
@@ -176,7 +195,9 @@ export function AvatarMesh({ avatar, color, position, scale = 1, bob = true, rot
         {k === 1 && avatar.hand && <group position={[0, -0.36, 0.02]} rotation={[0.7, 0, -0.12]}><HandItem id={avatar.hand} color={color} /></group>}
       </group>)}
       <SuitDetail id={avatar.suit} color={color} w={bodyW} />
-      <mesh position={[0, 0.98, 0]}><sphereGeometry args={[0.32, 20, 16]} /><meshStandardMaterial color={avatar.skin} roughness={0.7} /></mesh>
+      <mesh position={[0, 0.98, 0]} scale={SHAPE[avatar.shape ?? 0] ?? SHAPE[0]}><sphereGeometry args={[0.32, 20, 16]} /><meshStandardMaterial color={avatar.skin} roughness={0.7} /></mesh>
+      <Brows style={avatar.brows ?? 0} color={hc} />
+      <Nose style={avatar.nose ?? 0} skin={avatar.skin} />
       <Eyes style={avatar.eyes ?? 0} />
       <Mouth style={avatar.mouth ?? 0} />
       <Facial style={avatar.facial ?? 0} color={hc} />

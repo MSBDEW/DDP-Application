@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DECORATIONS, deptById, DeptId } from '../game/catalog';
+import { DECORATIONS, deptById, DeptId, teamStage } from '../game/catalog';
 import { bricksOf, decoRefund, teamLevel, User } from '../game/economy';
 import { zoneSize } from '../game/zoneGrid';
 import { fmt, nowIso, selectDeco, startPlacing, stopPlacing, useDecoSel, useGame, useNow, usePlacing, useStore } from './hooks';
@@ -34,7 +34,7 @@ export function DecorMode({ user, dept: deptId, onExit, toast }: { user: User; d
 
   return <>
     <header className="decor-top">
-      <div><b>🎨 ตกแต่งโซน <span style={{ color: dept.color }}>{dept.nameTh}</span></b><small>พื้นที่ {zoneSize(lvl)}×{zoneSize(lvl)} · วางแล้ว {onFloor.length} · ในคลัง {boxed.length}</small></div>
+      <div><b>🎨 ตกแต่งโซน <span style={{ color: dept.color }}>{dept.nameTh}</span></b><small>พื้นที่ {zoneSize(teamStage(lvl))}×{zoneSize(teamStage(lvl))} · วางแล้ว {onFloor.length} · ในคลัง {boxed.length}</small></div>
       <span className="decor-bricks">🧱 {fmt(bricks)}</span>
       <button className="primary" onClick={onExit}>✅ เสร็จ</button>
     </header>

@@ -1,4 +1,4 @@
-import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREWORKS_COST, LeadMeasure, LEVEL_MULT, lmById, LMS, minLmsFor, nextLmCode, SEASON_START, setLmRegistry } from './catalog';
+import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREWORKS_COST, LeadMeasure, LEVEL_MULT, lmById, LMS, minLmsFor, nextLmCode, PET_CHANGE_COST, PET_LEVEL, PETS, SEASON_START, setLmRegistry, TEAM_MAX_LEVEL, teamLevelCost, teamStage } from './catalog';
 import { dailyQuiz, specialQuiz } from './quiz';
 import { layoutZone } from './zoneGrid';
 import { festivalOf, SANTA_BRICKS } from './festival';
@@ -15,17 +15,18 @@ export const REWARD = {
 };
 
 export interface Avatar {
-  body: string; hair: number; skin: string; hairColor?: number; eyes?: number; mouth?: number; facial?: number;
+  body: string; hair: number; skin: string; hairColor?: number; eyes?: number; mouth?: number; facial?: number; brows?: number; nose?: number; shape?: number;
   hat?: string; face?: string; back?: string; suit?: string; hand?: string;
 }
 export interface User {
   id: string; username: string; passHash: string; firstName: string; lastName: string; gameName: string;
-  deptId: DeptId; role: 'manager' | 'player' | 'observer'; status: 'pending' | 'approved'; activeLmIds: string[]; owned: string[]; avatar: Avatar; demo?: boolean;
+  deptId: DeptId; role: 'manager' | 'player' | 'observer'; status: 'pending' | 'approved'; activeLmIds: string[]; owned: string[]; avatar: Avatar; demo?: boolean; pet?: string;
   /** Set when the dept head (or Manager) assigned this member's LMs; the member can no longer change them. */
   lmSetBy?: string; lmSetAt?: string;
 }
 export interface LmLog { key: string; userId: string; lmId: string; deptId: DeptId; occ: string; dateKey: string; value?: number; at: string }
-export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; bricks: number; reason: string; at: string; gift?: boolean }
+export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; bricks: number; reason: string; at: string; gift?: boolean;
+  /** v0.19: team-fund points from a donation (coins × headcount factor); fair = bricks already headcount-adjusted. */ fund?: number; fair?: boolean }
 export interface Quest { id: string; deptId: DeptId | 'all'; titleTh: string; rewardCoins: number; rewardBricks: number; completedBy: string[]; at: string }
 export interface Commitment { id: string; userId: string; weekKey: string; text: string; result?: string }
 export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
@@ -68,6 +69,8 @@ export interface GameState {
   /** One-off login gifts: who claimed (user → at) and which teams already got their bricks; bonusXp lifts a player's level only. */
   gifts?: Record<string, { users: Record<string, string>; depts: Partial<Record<DeptId, string>> }>;
   bonusXp?: Record<string, number>;
+  /** v0.19 team levels 1–50: bought by the dept head from the team fund (members' donations). */
+  teamLv?: Partial<Record<DeptId, number>>; fundSpent?: Partial<Record<DeptId, number>>;
   userLog?: { by: string; userId: string; at: string; what: string }[];
   lmCustom?: Record<string, LeadMeasure>; lmRequests?: LmRequest[]; lmAssigns?: { by: string; userId: string; lmIds: string[]; at: string }[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
@@ -122,6 +125,9 @@ export type Action =
   | { type: 'closeWeek'; by: string; at: string }
   | { type: 'nudge'; from: string; to: string; at: string }
   | { type: 'claimSanta'; userId: string; at: string }
+  | { type: 'donate'; userId: string; coins: number; at: string }
+  | { type: 'teamLevelUp'; by: string; deptId: DeptId; at: string }
+  | { type: 'setPet'; userId: string; pet: string; at: string }
   | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
 
 const zeroDept = <T,>(v: T) => Object.fromEntries(DEPARTMENTS.map(d => [d.id, v])) as Record<DeptId, T>;
@@ -136,7 +142,17 @@ export const coinsOf = (s: GameState, userId: string) =>
 export const bricksOf = (s: GameState, deptId: DeptId) =>
   s.ledger.filter(e => e.deptId === deptId).reduce((a, e) => a + e.bricks, 0) - s.spent[deptId];
 export const userById = (s: GameState, id: string) => s.users.find(u => u.id === id);
+/** Dew 2026-12-12: team benefits follow diligence, never headcount. Each member's bricks and donations are scaled by
+ *  average team size ÷ own team size, so equally diligent teams of 5 or 12 people get the same. */
+export function headcountFactor(s: GameState, deptId: DeptId) {
+  const n = (d: DeptId) => s.users.filter(u => u.deptId === d && u.status === 'approved' && u.role === 'player').length;
+  const sizes = DEPARTMENTS.map(d => n(d.id)).filter(x => x > 0); const mine = n(deptId);
+  if (!mine || !sizes.length) return 1;
+  return sizes.reduce((a, b) => a + b, 0) / sizes.length / mine;
+}
+export const fundOf = (s: GameState, deptId: DeptId) => s.ledger.filter(e => e.deptId === deptId && e.fund).reduce((a, e) => a + (e.fund ?? 0), 0) - (s.fundSpent?.[deptId] ?? 0);
 const isManager = (s: GameState, id: string) => userById(s, id)?.role === 'manager';
+const round1 = (x: number) => Math.round(x * 10) / 10;
 
 export function streakOf(s: GameState, userId: string, now: Date): number {
   const days = new Set(s.logs.filter(l => l.userId === userId).map(l => l.dateKey));
@@ -257,7 +273,7 @@ export function lmShare(u: User) {
 
 // ---------- reducer ----------
 /** Observers (executives / DDP team) watch and join meetings but never log LMs, spend team bricks or count toward a department. */
-const OBSERVER_BLOCKED = new Set<Action['type']>(['setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue']);
+const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue']);
 const actorOf = (a: Action): string | undefined => (a as any).userId ?? (a as any).by ?? (a as any).from ?? (a as any).issue?.by;
 /** In the city right now: the game was open within the last 2.5 minutes (ticks every minute while visible). */
 export const isOnline = (s: GameState, userId: string, now: Date) => { const t = s.seen?.[userId]; return !!t && now.getTime() - Date.parse(t) < 150_000; };
@@ -266,7 +282,18 @@ export function applyAction(s: GameState, a: Action): { state: GameState; error?
   setLmRegistry(s.lmCustom);
   if (OBSERVER_BLOCKED.has(a.type) && isObserver(s, actorOf(a))) return { state: s, error: 'ผู้สังเกตการณ์ดูได้อย่างเดียว ไม่ต้องทำ LM หรือใช้อิฐทีม' };
   const r = applyActionInner(s, a);
-  return r.error ? r : { state: withFullLmSets(r.state) };
+  return r.error ? r : { state: withFullLmSets(fairBricks(s, r.state)) };
+}
+/** New bricks a member earned in this action are scaled by the headcount factor (team-wide gifts and awards stay as they are). */
+function fairBricks(prev: GameState, next: GameState): GameState {
+  if (next.ledger.length <= prev.ledger.length) return next;
+  let changed = false;
+  const ledger = next.ledger.map((e, i) => {
+    if (i < prev.ledger.length || e.fair || e.gift || !e.userId || e.bricks <= 0) return e;
+    const u = userById(next, e.userId); if (!u || u.role !== 'player' || u.deptId !== e.deptId) return e; // team awards from the Manager stay as given
+    changed = true; return { ...e, bricks: round1(e.bricks * headcountFactor(next, e.deptId)), fair: true };
+  });
+  return changed ? { ...next, ledger } : next;
 }
 /** Dew 2026-12-09: every approved staff member without LMs gets the full LM set of their department automatically (the head can still adjust per person). */
 function withFullLmSets(s: GameState): GameState {
@@ -362,7 +389,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (bricksOf(s, u.deptId) < d.cost) return fail('อิฐทีมไม่พอ');
       const inst: PlacedDeco = { id: `${a.at}-${u.id}`, deptId: u.deptId, decoId: d.id, by: u.id, at: a.at, paid: d.cost };
       const mine = s.decorations.filter(x => x.deptId === u.deptId && !x.stored);
-      const lay = layoutZone([...mine, inst], tl); const spot = lay.placed.find(x => x.id === inst.id);
+      const lay = layoutZone([...mine, inst], teamStage(tl)); const spot = lay.placed.find(x => x.id === inst.id);
       // zone full → the item goes to the team's storage instead of failing
       const placed: PlacedDeco = spot ? { ...inst, gx: spot.gx, gz: spot.gz } : { ...inst, stored: true };
       return ok({ spent: { ...s.spent, [u.deptId]: s.spent[u.deptId] + d.cost }, decorations: [...s.decorations, placed] });
@@ -372,7 +399,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (!u || !inst || (u.deptId !== inst.deptId && u.role !== 'manager')) return fail('จัดวางได้เฉพาะโซนทีมตัวเอง');
       const tl = teamLevel(s, inst.deptId, a.at ? new Date(a.at) : new Date()).level;
       const others = s.decorations.filter(x => x.deptId === inst.deptId && x.id !== inst.id && !x.stored);
-      const lay = layoutZone(others, tl);
+      const lay = layoutZone(others, teamStage(tl));
       if (!lay.fits(inst.decoId, a.gx, a.gz)) return fail('วางตรงนี้ไม่ได้ (ทับของอื่น บ้าน หรือที่ยืนของทีม)');
       return ok({ decorations: s.decorations.map(x => (x.id === inst.id ? { ...x, gx: a.gx, gz: a.gz, stored: undefined } : x)) });
     }
@@ -513,6 +540,27 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (m + 1 === REWARD.playMinutes && u.role === 'player')
         return ok({ seen, daily, ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.playCoins, bricks: REWARD.playBricks, reason: `อยู่ในเกมครบ ${REWARD.playMinutes} นาที`, at: a.at }] });
       return ok({ seen, daily });
+    }
+    case 'donate': {
+      const u = userById(s, a.userId); if (!u || u.role !== 'player' || u.status !== 'approved') return fail('บริจาคได้เฉพาะพนักงาน');
+      const c = Math.floor(a.coins); if (!(c > 0)) return fail('ใส่จำนวนเหรียญ');
+      if (coinsOf(s, u.id) < c) return fail('เหรียญไม่พอ');
+      const fund = round1(c * headcountFactor(s, u.deptId));
+      return ok({ ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: -c, bricks: 0, fund, reason: `บริจาคให้ทีม ${c} เหรียญ`, at: a.at }] });
+    }
+    case 'teamLevelUp': {
+      if (s.deptHead?.[a.deptId] !== a.by && !isManager(s, a.by)) return fail('เฉพาะหัวหน้าแผนก');
+      const t = teamLevel(s, a.deptId); if (t.max) return fail('ทีมถึงเลเวลสูงสุดแล้ว');
+      if (fundOf(s, a.deptId) < t.need) return fail('กองทุนทีมยังไม่พอ');
+      return ok({ teamLv: { ...(s.teamLv ?? {}), [a.deptId]: t.level + 1 }, fundSpent: { ...(s.fundSpent ?? {}), [a.deptId]: (s.fundSpent?.[a.deptId] ?? 0) + t.need } });
+    }
+    case 'setPet': {
+      const u = userById(s, a.userId); if (!u || !PETS.some(p => p.id === a.pet)) return fail('ไม่พบสัตว์เลี้ยง');
+      if (u.pet === a.pet) return ok({});
+      if (u.role !== 'manager' && playerLevel(s, u.id).level < PET_LEVEL) return fail(`ปลดล็อกที่ Lv${PET_LEVEL}`);
+      const cost = u.pet && u.role !== 'manager' ? PET_CHANGE_COST : 0;
+      if (cost && coinsOf(s, u.id) < cost) return fail('เหรียญไม่พอ');
+      return ok({ users: s.users.map(x => (x.id === u.id ? { ...x, pet: a.pet } : x)), spentCoins: cost ? { ...s.spentCoins, [u.id]: (s.spentCoins[u.id] ?? 0) + cost } : s.spentCoins });
     }
     case 'claimGift': {
       const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
@@ -712,7 +760,7 @@ export const XP = {
   weekRank: [60, 40, 25, 10], meetFull: 40, meetAllOnTime: 10, meetMost: 20, meetHalf: 5,
 };
 const curve = (max: number, levels: number, pow: number) => Array.from({ length: levels }, (_, i) => (i === 0 ? 0 : Math.round((max * Math.pow(i / (levels - 1), pow)) / 10) * 10));
-export const PLAYER_LEVELS = curve(11000, 15, 1.35); // cumulative EXP needed for Lv1..15
+export const PLAYER_LEVELS = curve(5400, 15, 1.35); // v0.19: cumulative EXP for Lv1..15 — doing every daily task (~340 EXP/week) reaches Lv15 in ~16 weeks
 export const TEAM_LEVELS = curve(13500, 10, 1.3);    // cumulative team EXP needed for Lv1..10
 export function levelFromTable(xp: number, table: number[]) {
   let level = 1; while (level < table.length && xp >= table[level]) level++;
@@ -778,7 +826,12 @@ export function teamXp(s: GameState, deptId: DeptId, now: Date) {
     return { avgXp, rankXp, firsts, meetXp, fullMeetings, members: members.length, total: avgXp + rankXp + meetXp };
   });
 }
-export const teamLevel = (s: GameState, deptId: DeptId, now: Date) => { const t = teamXp(s, deptId, now); return { ...levelFromTable(t.total, TEAM_LEVELS), ...t }; };
+/** v0.19: team level 1–50 is bought from the team fund by the dept head; `now` kept for call-site compatibility. */
+export const teamLevel = (s: GameState, deptId: DeptId, _now?: Date) => {
+  const level = Math.min(TEAM_MAX_LEVEL, Math.max(1, s.teamLv?.[deptId] ?? 1)); const max = level >= TEAM_MAX_LEVEL;
+  const fund = Math.floor(fundOf(s, deptId)); const need = max ? 0 : teamLevelCost(level);
+  return { level, max, fund, need, into: Math.min(fund, need), stage: teamStage(level) };
+};
 
 /** Daily list helpers. */
 export function pendingDailyLms(s: GameState, userId: string, day: string) {
@@ -787,20 +840,20 @@ export function pendingDailyLms(s: GameState, userId: string, day: string) {
 }
 export const nudgesFor = (s: GameState, userId: string, day: string) => (s.nudges ?? []).filter(n => n.to === userId && bkkDateKey(new Date(n.at)) === day);
 
-/** Team-level rewards: what the whole team unlocks together (10 levels). */
+/** Team stages (every 5 team levels): what the whole team unlocks together. */
 export const TEAM_PERKS = [
-  { level: 1, titleTh: 'ทีมเริ่มต้น', perkTh: 'บ้านทีม 1 ชั้น + ของตกแต่งพื้นฐาน' },
-  { level: 2, titleTh: 'ทีมตั้งใจ', perkTh: 'เสาไฟ ธงทีม · LM ×1.05' },
-  { level: 3, titleTh: 'ทีมสามัคคี', perkTh: 'บ้าน 2 ชั้น มีระเบียง · ซุ้มกาแฟ กองพาเลท' },
-  { level: 4, titleTh: 'ทีมพร้อมเพรียง', perkTh: 'ธงทีมบนหอกำไร · โฟล์คลิฟท์ ซุ้มดอกไม้' },
-  { level: 5, titleTh: 'ทีมมุ่งมั่น', perkTh: 'ขยายพื้นที่โซน 11×11 · น้ำพุ ป้ายนีออน' },
-  { level: 6, titleTh: 'ทีมแกร่ง', perkTh: 'ป้ายชื่อบนหลังคา · โซลาร์ ศาลา' },
-  { level: 7, titleTh: 'ทีมดาวรุ่ง', perkTh: 'อาคารปีกที่ 2 · ลานโดรน รถบรรทุก' },
-  { level: 8, titleTh: 'ทีมเหนือชั้น', perkTh: 'วงแสงรอบโซน · รูปปั้น กังหันลม' },
-  { level: 9, titleTh: 'ทีมแชมป์', perkTh: 'ขยายพื้นที่ 13×13 · บอลลูน ถ้วยทอง' },
-  { level: 10, titleTh: 'ทีมตำนาน', perkTh: 'มงกุฎทองเหนือโซน · ชิงช้าสวรรค์ จรวด 80M' },
+  { level: 1, titleTh: 'ทีมเริ่มต้น', perkTh: 'Lv1–5 · บ้านทีม 1 ชั้น ของแต่งพื้นฐาน' },
+  { level: 2, titleTh: 'ทีมตั้งใจ', perkTh: 'Lv6–10 · เสาไฟ ธงทีม กองพาเลท ซุ้มกาแฟ' },
+  { level: 3, titleTh: 'ทีมสามัคคี', perkTh: 'Lv11–15 · ชั้นวางสินค้า โฟล์คลิฟท์ ซุ้มดอกไม้' },
+  { level: 4, titleTh: 'ทีมพร้อมเพรียง', perkTh: 'Lv16–20 · ธงทีมบนหอกำไร โรงเรือน น้ำพุ ป้ายนีออน' },
+  { level: 5, titleTh: 'ทีมมุ่งมั่น', perkTh: 'Lv21–25 · ขยายโซน 11×11 จุดชาร์จ EV โซลาร์ ศาลา' },
+  { level: 6, titleTh: 'ทีมแกร่ง', perkTh: 'Lv26–30 · ตู้คอนเทนเนอร์ Dock ลานโดรน รถบรรทุก' },
+  { level: 7, titleTh: 'ทีมดาวรุ่ง', perkTh: 'Lv31–35 · อาคารปีกที่ 2 ป้าย LED รูปปั้น กังหันลม' },
+  { level: 8, titleTh: 'ทีมเหนือชั้น', perkTh: 'Lv36–40 · วงแสงรอบโซน สายพาน บอลลูน ถ้วยทอง' },
+  { level: 9, titleTh: 'ทีมแชมป์', perkTh: 'Lv41–45 · ขยายโซน 13×13 หอเก็บน้ำ AGV ชิงช้าสวรรค์ จรวด' },
+  { level: 10, titleTh: 'ทีมตำนาน', perkTh: 'Lv46–50 · มงกุฎทองเหนือโซน ลานเฮลิคอปเตอร์ อนุสาวรีย์ WIG 80M' },
 ];
-export const teamTitle = (level: number) => TEAM_PERKS[Math.min(level, 10) - 1].titleTh;
+export const teamTitle = (level: number) => TEAM_PERKS[teamStage(level) - 1].titleTh;
 
 /** Dew 2026-12-12: launch gift — staff who entered the game before 14 Dec 2026 and log in on 14 Dec 08:00–18:00 (BKK) get +5 player Lv and 400 coins; each team gets 400 bricks once. */
 export const LAUNCH_GIFT = { id: 'launch-2026-12-14', day: '2026-12-14', fromH: 8, toH: 18, levels: 5, coins: 400, teamBricks: 400 };

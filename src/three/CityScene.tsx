@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { MapControls } from '@react-three/drei';
 import { BufferAttribute, BufferGeometry, Color, Points, PointsMaterial, Sprite, Texture, Vector3 } from 'three';
-import { DEPARTMENTS, deptById, DeptId, PROFIT_TARGET } from '../game/catalog';
+import { DEPARTMENTS, deptById, DeptId, PROFIT_TARGET, teamStage } from '../game/catalog';
+import { PetMesh } from './Pets';
 import { deptScore, disciplinedPlayers, GameState, playerLevel, ranking, teamLevel, teamTitle, weekFilter, User } from '../game/economy';
 import { getOffset, nowIso, useGame, useNow, useStore } from '../ui/hooks';
 import { festivalOf, SANTA_BRICKS } from '../game/festival';
@@ -67,10 +68,18 @@ function Label({ tex, position, height = 1, top = false }: { tex: Texture; posit
   return <sprite position={position} scale={[w, height, 1]} renderOrder={top ? 20 : 0}><spriteMaterial map={tex} transparent depthWrite={false} depthTest={!top} /></sprite>;
 }
 
-function NameTag({ name, level, color, y, mine }: { name: string; level: number; color: string; y: number; mine?: boolean }) {
+function NameTag({ name, level, color, y, mine, online }: { name: string; level: number; color: string; y: number; mine?: boolean; online?: boolean }) {
   const tex = useMemo(() => textTexture(`${mine ? '⭐ ' : ''}${level < 0 ? '👁 ' : level ? `Lv${level} ` : '👑 '}${name}`, mine ? '#0b1230' : '#fff', mine ? '#fde68a' : color + 'dd', 44), [name, level, color, mine]);
-  return <Label tex={tex} position={[0, y, 0]} height={mine ? 0.42 : 0.36} />;
+  const h = mine ? 0.42 : 0.36; const img = tex.image as HTMLCanvasElement; const w = (img.width / img.height) * h;
+  return <group position={[0, y, 0]}><Label tex={tex} position={[0, 0, 0]} height={h} />{online && <OnlineDot x={w / 2 + 0.09} />}</group>;
 }
+/** v0.19: green dot beside the name tag while that person has the game open (same for everyone, Manager included). */
+function OnlineDot({ x }: { x: number }) {
+  const m = useRef<any>(null);
+  useFrame(({ clock }) => { if (m.current) m.current.scale.setScalar(0.13 * (1 + Math.sin(clock.elapsedTime * 3) * 0.15)); });
+  return <sprite ref={m} position={[x, 0, 0]} scale={[0.13, 0.13, 1]}><spriteMaterial map={DOT_TEX} transparent depthWrite={false} toneMapped={false} /></sprite>;
+}
+const DOT_TEX = makeTexture(64, 64, c => { c.fillStyle = '#22c55e55'; c.beginPath(); c.arc(32, 32, 31, 0, Math.PI * 2); c.fill(); c.fillStyle = '#22c55e'; c.beginPath(); c.arc(32, 32, 21, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 5; c.stroke(); });
 
 /** Avatar with its in-game name floating above the head. */
 function Person({ s, u, color, position, scale = 0.8, rotationY, me, tag = true }: { s: GameState; u: User; color: string; position: [number, number, number]; scale?: number; rotationY?: number; me?: string; tag?: boolean }) {
@@ -78,7 +87,8 @@ function Person({ s, u, color, position, scale = 0.8, rotationY, me, tag = true 
   return (
     <group position={position}>
       <AvatarMesh avatar={u.avatar} color={color} position={[0, 0, 0]} scale={scale} rotationY={rotationY} />
-      {(tag || u.id === me) && <NameTag name={u.gameName} level={level} color={color} y={1.85 * scale} mine={u.id === me} />}
+      {u.pet && <PetMesh id={u.pet} position={[0.42 * scale, 0, 0.18 * scale]} scale={scale * 1.1} />}
+      {(tag || u.id === me) && <NameTag name={u.gameName} level={level} color={color} y={1.85 * scale} mine={u.id === me} online={isOnline(s, u.id, new Date())} />}
     </group>
   );
 }
@@ -215,12 +225,12 @@ function District({ dept, s, now, members, onClick, me, night, placing, preview,
   const d = deptById(dept); const p = DISTRICT_POS[dept]; const sc = deptScore(s, dept, now);
   const wig = s.wigActual[dept]; const onTrack = wig == null ? null : d.wig.better === 'lower' ? wig <= d.wig.to + (d.wig.from - d.wig.to) * 0.5 : wig >= d.wig.from + (d.wig.to - d.wig.from) * 0.5;
   const weather = onTrack == null ? '' : onTrack ? ' ☀️' : ' ⛅';
-  const realTl = teamLevel(s, dept, now).level; const tl = preview || realTl;
-  const S = zoneSize(tl), half = zoneHalf(tl);
-  const lay = useMemo(() => layoutZone(s.decorations.filter(x => x.deptId === dept && x.id !== (placing?.deptId === dept ? placing.instId : '')), tl), [s.decorations, tl, placing]);
+  const realTl = teamLevel(s, dept, now).level; const tl = preview || realTl; const st = teamStage(tl);
+  const S = zoneSize(st), half = zoneHalf(st);
+  const lay = useMemo(() => layoutZone(s.decorations.filter(x => x.deptId === dept && x.id !== (placing?.deptId === dept ? placing.instId : '')), st), [s.decorations, tl, placing]);
   const moving = placing?.deptId === dept ? s.decorations.find(x => x.id === placing.instId) : undefined;
   const free = useMemo(() => (moving ? lay.free(moving.decoId) : []), [lay, moving]);
-  const floors = floorsOf(tl); const roofTop = 0.1 + floors * 1.25 + 1.2 + (tl >= 6 ? 1.4 : 0);
+  const floors = floorsOf(st); const roofTop = 0.1 + floors * 1.25 + 1.2 + (st >= 6 ? 1.4 : 0);
   const name = useMemo(() => textTexture(`${d.nameTh} · LM ${sc.pct}% · ⭐${teamTitle(tl)} Lv${tl}${weather}`, d.color, 'rgba(11,18,48,0.85)', 56), [sc.pct, weather, tl]);
   return (
     <group position={p}>
@@ -232,7 +242,7 @@ function District({ dept, s, now, members, onClick, me, night, placing, preview,
       {/* path from the door to the team's standing rows */}
       <mesh position={[0, 0.112, 0.7]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.9, 2.4]} /><meshStandardMaterial color="#cbd5e1" /></mesh>
       <mesh position={[0, 0.112, 2.7]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[5, 2]} /><meshStandardMaterial color={d.color} transparent opacity={0.18} /></mesh>
-      <House dept={dept} level={tl} color={d.color} name={d.nameTh} night={night} />
+      <House dept={dept} level={st} color={d.color} name={d.nameTh} night={night} />
       <ZoneLamps half={half} night={night} />
       <pointLight position={[0, 6, 1]} intensity={onTrack == null ? 6 : onTrack ? 18 : 4} color={onTrack === false ? '#64748b' : d.color} distance={12} />
       {lay.placed.map(x => { const [px, pz] = decoPos(x.decoId, x.gx, x.gz); const big = BIG_DECOS.has(x.decoId);
@@ -243,8 +253,8 @@ function District({ dept, s, now, members, onClick, me, night, placing, preview,
       {moving && <PlaceTiles cells={free} big={BIG_DECOS.has(moving.decoId)} onPick={(gx, gz) => onPlace(moving.id, gx, gz)} />}
       {!decor && members.slice(0, ZONE_CAPACITY).map((m, i) => { const [x, z] = standSpot(i); return <Person key={m.id} s={s} u={m} me={me} color={d.color} position={[x, 0.1, z]} />; })}
       {!decor && <Label tex={name} position={[0, roofTop + 1.1, -1]} height={0.9} />}
-      {tl >= 8 && <mesh position={[0, 0.13, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[half * 1.414 + 0.5, half * 1.414 + 0.9, 4, 1, Math.PI / 4]} /><meshBasicMaterial color={d.color} transparent opacity={0.85} toneMapped={false} /></mesh>}
-      {tl >= 10 && <Crown color={d.color} y={roofTop + 3.3} />}
+      {st >= 8 && <mesh position={[0, 0.13, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[half * 1.414 + 0.5, half * 1.414 + 0.9, 4, 1, Math.PI / 4]} /><meshBasicMaterial color={d.color} transparent opacity={0.85} toneMapped={false} /></mesh>}
+      {st >= 10 && <Crown color={d.color} y={roofTop + 3.3} />}
       {!decor && s.issues.some(i => i.deptId === dept && i.status !== 'resolved') && <IssueMarker y={roofTop + 2.2} />}
     </group>
   );
@@ -394,7 +404,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
       {/* roads */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.15, 1.5]}><planeGeometry args={[50, 1.6]} /><meshStandardMaterial color="#1f2937" emissive="#22d3ee" emissiveIntensity={0.05} /></mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.15, 0]}><planeGeometry args={[1.6, 44]} /><meshStandardMaterial color="#1f2937" emissive="#22d3ee" emissiveIntensity={0.05} /></mesh>
-      <ProfitTower profit={s.profitActual} flags={DEPARTMENTS.filter(d => (preview || teamLevel(s, d.id, now).level) >= 4).map(d => d.color)} />
+      <ProfitTower profit={s.profitActual} flags={DEPARTMENTS.filter(d => teamStage(preview || teamLevel(s, d.id, now).level) >= 4).map(d => d.color)} />
       <Billboard s={s} now={now} />
       <ClockTower now={now} night={night} position={[-10, 0, -19]} />
       {DEPARTMENTS.map(d => <District key={d.id} dept={d.id} s={s} now={now} members={membersByDept[d.id]} me={me} night={night} placing={placing} preview={preview} onPlace={onPlace} decor={view.kind === 'decor' && view.dept === d.id} sel={sel} onClick={() => (view.kind === 'decor' || (view.kind === 'zone' && view.dept === d.id) ? emptyClick() : onView({ kind: 'zone', dept: d.id }))} />)}
@@ -404,7 +414,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
           {on.filter(u => !s.inMeeting.includes(u.id)).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color="#fde68a" position={[i * 0.9, 0.15, 2.4]} scale={0.95} />)}
         </ManagerHQ>; })()}
       {/* HAVI warehouse zone in front of the Inventory team's house: staff on shift during the meeting stand here */}
-      <group position={[DISTRICT_POS.inventory[0], 0, DISTRICT_POS.inventory[2] + zoneHalf(preview || teamLevel(s, 'inventory', now).level) + 8]}>
+      <group position={[DISTRICT_POS.inventory[0], 0, DISTRICT_POS.inventory[2] + zoneHalf(teamStage(preview || teamLevel(s, 'inventory', now).level)) + 8]}>
         <mesh position={[0, -0.05, 0]}><boxGeometry args={[9, 0.3, 7]} /><meshStandardMaterial color="#26324d" emissive="#c8102e" emissiveIntensity={0.05} /></mesh>
         <gridHelper args={[9, 9, '#c8102e', '#334a73']} position={[0, 0.105, 0]} scale={[1, 1, 7 / 9]} />
         <mesh position={[0, 0.11, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0, 0.01, 4]} /><meshBasicMaterial color="#c8102e" /></mesh>

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { DECORATIONS, deptById, DEPARTMENTS, DeptId, LEVEL_MULT, lmById, lmCountOf, minLmsFor } from '../game/catalog';
-import { bricksOf, deptScore, lmDoneNow, pendingDailyLms, playerLevel, REWARD, streakOf, TEAM_PERKS, teamLevel, teamTitle, User, XP } from '../game/economy';
+import { deptById, DEPARTMENTS, DeptId, LEVEL_MULT, lmById, lmCountOf, minLmsFor } from '../game/catalog';
+import { bricksOf, deptScore, headcountFactor, isOnline, lmDoneNow, pendingDailyLms, playerLevel, REWARD, streakOf, TEAM_PERKS, teamLevel, teamTitle, User } from '../game/economy';
 import { bkkDateKey, nextMeetingDay } from '../game/time';
 import { zoneSize } from '../game/zoneGrid';
-import { fmt, nowIso, startPlacing, uid, useGame, useNow, useStore } from './hooks';
+import { fmt, nowIso, uid, useGame, useNow, useStore } from './hooks';
 
 export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHead, toast }: { user: User; dept: DeptId; onClose: () => void; onSwitch: (d: DeptId) => void; onDecor: () => void; onHead: () => void; toast: (t: string, g?: boolean) => void }) {
   const s = useGame(); const store = useStore(); const now = useNow(10000);
@@ -25,7 +25,10 @@ export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHe
   const nudge = (m: User) => { const e = store.dispatch({ type: 'nudge', from: user.id, to: m.id, at: nowIso() }); e ? toast(e) : toast(`สะกิด ${m.gameName} แล้ว ถ้าเพื่อนทำ LM ครบวันนี้ คุณได้ +${REWARD.helpFriend} 🪙`, true); };
   const buy = (decoId: string) => { const e = store.dispatch({ type: 'buyDecoration', userId: user.id, decoId, at: nowIso() }); e ? toast(e) : toast('ซื้อแล้ว! วางให้อัตโนมัติ กด "ย้าย" เพื่อจัดวางเองบนพื้นโซน 🎉', true); };
   const setMin = (n: number) => { const e = store.dispatch({ type: 'setDeptMinLms', by: user.id, deptId, n }); e ? toast(e) : toast(`ตั้งให้สมาชิกเลือก LM อย่างน้อย ${n} ข้อแล้ว`, true); };
-  const pct = team.need ? Math.round((team.into / team.need) * 100) : 100;
+  const pct = team.need ? Math.round((team.into / team.need) * 100) : 100; const factor = headcountFactor(s, deptId);
+  const [don, setDon] = useState('');
+  const donate = (n: number) => { if (!(n > 0)) return; const e = store.dispatch({ type: 'donate', userId: user.id, coins: n, at: nowIso() }); if (e) return toast(e); setDon(''); toast(`💝 บริจาค ${n} เหรียญ = +${Math.round(n * factor * 10) / 10} แต้มกองทุนทีม ขอบคุณที่ช่วยทีม!`, true); };
+  const levelUp = () => { const e = store.dispatch({ type: 'teamLevelUp', by: user.id, deptId, at: nowIso() }); e ? toast(e) : toast(`🎉 ทีม ${dept.nameTh} ขึ้น Lv${lvl + 1} แล้ว!`, true); };
   return (
     <aside className="sheet">
       <div className="sheet-head">
@@ -37,15 +40,17 @@ export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHe
       {(isHead || isMgr) && <button className="primary big head-btn" onClick={onHead}>👔 หน้าหัวหน้า · ติดตามทีม + ขอเปลี่ยน LM{(s.lmRequests ?? []).some(r => r.deptId === deptId && r.status === 'pending') ? ' · 📨 รออนุมัติ' : ''}</button>}
       <div className="kpis">
         <div><small>LM สัปดาห์นี้</small><b>{score.pct}%</b><small>{score.done}/{score.expected} ครั้ง</small></div>
-        <div><small>⭐ ระดับทีม</small><b>{lvl}/10</b><small>คะแนน LM ×{LEVEL_MULT[lvl]}</small></div>
-        <div><small>อิฐทีม</small><b>🧱 {fmt(bricks)}</b><small>ใช้ซื้อของตกแต่ง</small></div>
+        <div><small>⭐ ระดับทีม</small><b>{lvl}/50</b><small>คะแนน LM ×{LEVEL_MULT[lvl]}</small></div>
+        <div><small>อิฐทีม</small><b>🧱 {fmt(bricks)}</b><small>ทุกคนซื้อของแต่งได้</small></div>
       </div>
       <div className="team-lv">
-        <div className="tl-head"><b>⭐ {teamTitle(lvl)} · Lv {lvl}/10</b><small>{team.max ? 'เลเวลสูงสุดแล้ว 🎉' : `EXP ${fmt(team.into)}/${fmt(team.need)}`}</small></div>
+        <div className="tl-head"><b>⭐ {teamTitle(lvl)} · Lv {lvl}/50</b><small>{team.max ? 'เลเวลสูงสุดแล้ว 🎉 กองทุนยังสะสมต่อได้' : `กองทุน ${fmt(team.fund)}/${fmt(team.need)}`}</small></div>
         <i className="xp big"><i style={{ width: `${pct}%`, background: dept.color }} /></i>
-        <small className="muted">EXP ทีม = EXP เฉลี่ยต่อคน {fmt(team.avgXp)} ({team.members} คน) + อันดับบอร์ดกลาง +{fmt(team.rankXp)} (ที่ 1 แล้ว {team.firsts} ครั้ง) + เข้าประชุมพร้อมกัน +{fmt(team.meetXp)} (ครบทุกคน {team.fullMeetings} ครั้ง)</small>
-        <div className="perks">{TEAM_PERKS.map(p => <span key={p.level} className={lvl >= p.level ? 'on' : ''}>{lvl >= p.level ? '✅' : '🔒'} Lv{p.level} {p.perkTh}</span>)}</div>
-        <small className="muted">ใช้ค่าเฉลี่ยต่อคน ทีมเล็กทีมใหญ่จึงขึ้นเลเวลได้เท่าเทียมกัน · อันดับ 1/2/3/4 ต่อสัปดาห์ +{XP.weekRank.join('/')} · ประชุมครบ 100% +{XP.meetFull} (+{XP.meetAllOnTime} ถ้าไม่มีใครสาย)</small>
+        {mine && <div className="donate"><span>💝 บริจาคเหรียญให้ทีม</span>{[10, 50, 100].map(n => <button key={n} className="sm" onClick={() => donate(n)}>{n}</button>)}
+          <input type="number" min={1} inputMode="numeric" placeholder="จำนวน" value={don} onChange={e => setDon(e.target.value.replace(/\D/g, ''))} /><button className="sm primary" disabled={!don} onClick={() => donate(+don)}>บริจาค</button></div>}
+        {(isHead || isMgr) && !team.max && <button className="primary" disabled={team.fund < team.need} onClick={levelUp}>⬆️ อัปทีมเป็น Lv{lvl + 1} (ใช้กองทุน {fmt(team.need)})</button>}
+        <small className="muted">เลเวลทีมมาจากเหรียญที่สมาชิกช่วยกันบริจาค หัวหน้าแผนกเป็นคนกดอัป · เพื่อความเท่าเทียม 1 เหรียญของทีมนี้ = {factor.toFixed(2)} แต้มกองทุน (ขนาดทีมเฉลี่ย ÷ {members.length} คน) อิฐจากกิจกรรมก็ปรับแบบเดียวกัน ทีมที่ขยันเท่ากันจึงได้เท่ากันไม่ว่าคนมากหรือน้อย · บ้านและโซนโตทุก 5 เลเวล</small>
+        <div className="perks">{TEAM_PERKS.map(p => <span key={p.level} className={team.stage >= p.level ? 'on' : ''}>{team.stage >= p.level ? '✅' : '🔒'} {p.titleTh} · {p.perkTh}</span>)}</div>
       </div>
       <div className="wig">
         <small>WIG: {dept.wig.titleTh}</small>
@@ -91,10 +96,10 @@ export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHe
         : <button className="ghost" onClick={() => setForm(true)}>⚠️ แจ้งปัญหา + แนวทางแก้ไข</button>)}
       <h4>สมาชิก ({members.length}) <small className="muted">· สะกิดเพื่อนที่ยังไม่ทำ LM วันนี้ ช่วยกันให้ทีมขึ้นเลเวล</small></h4>
       <ul className="members">
-        {members.map(m => <li key={m.id}><span><b>{m.gameName}</b>{m.id === headId && ' 👔'}{canNudge(m) && <button className="sm nudge" onClick={() => nudge(m)}>🔔 สะกิด</button>} <small className="lv">Lv{playerLevel(s, m.id).level}</small> <small>{m.activeLmIds.map(id => { const l = lmById(id)!; return `${lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'}${l.code}`; }).join('  ')}</small></span><span>🔥{streakOf(s, m.id, now)}</span></li>)}
+        {members.map(m => <li key={m.id}><span>{isOnline(s, m.id, now) && <i className="on-dot" title="ออนไลน์อยู่ในเกม" />}<b>{m.gameName}</b>{m.id === headId && ' 👔'}{canNudge(m) && <button className="sm nudge" onClick={() => nudge(m)}>🔔 สะกิด</button>} <small className="lv">Lv{playerLevel(s, m.id).level}</small> <small>{m.activeLmIds.map(id => { const l = lmById(id)!; return `${lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'}${l.code}`; }).join('  ')}</small></span><span>🔥{streakOf(s, m.id, now)}</span></li>)}
       </ul>
       {(mine || isMgr) && <>
-        <h4>🏡 ของตกแต่งในโซน <small className="muted">· วางแล้ว {decos.filter(x => !x.stored).length} · ในคลัง {decos.filter(x => x.stored).length} · พื้นที่ {zoneSize(lvl)}×{zoneSize(lvl)} ช่อง</small></h4>
+        <h4>🏡 ของตกแต่งในโซน <small className="muted">· วางแล้ว {decos.filter(x => !x.stored).length} · ในคลัง {decos.filter(x => x.stored).length} · พื้นที่ {zoneSize(team.stage)}×{zoneSize(team.stage)} ช่อง</small></h4>
         <button className="primary big" onClick={onDecor}>🎨 เข้าโหมดตกแต่ง (🧱 {fmt(bricks)})</button>
         <small className="muted">เห็นแค่พื้นที่โซนกับของที่ซื้อได้ · แตะของบนพื้นเพื่อย้าย เก็บเข้าคลัง หรือขายคืนราคาเดิม</small>
       </>}

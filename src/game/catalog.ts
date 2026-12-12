@@ -93,8 +93,19 @@ export const DECORATIONS: Decoration[] = [
 export const DECORATIONS_V18: Record<string, [number, number]> = { flowers: [25, 1], tree: [30, 1], bench: [35, 1], lamp: [40, 2], flag: [60, 2], pallets: [80, 3], kiosk: [110, 3], forklift: [120, 4], arch: [160, 4], neon: [180, 5], fountain: [200, 5], solar: [220, 6], gazebo: [260, 6], drone: [300, 7], truck: [350, 7], statue: [400, 8], windmill: [450, 8], balloon: [500, 9], trophy: [600, 9], ferris: [700, 10], rocket: [800, 10] };
 /** Decorations that take a 2×2 block of grid cells. */
 export const BIG_DECOS = new Set(['balloon', 'billboard', 'busstop', 'container', 'conveyor', 'dock', 'drone', 'ferris', 'fountain', 'gazebo', 'greenhouse', 'helipad', 'racking', 'rocket', 'statue', 'trophy', 'truck', 'watertower', 'wigmonument', 'windmill']);
-/** Team level (1–10) multiplies every LM coin reward earned by that team. index = level */
-export const LEVEL_MULT = [1, 1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.5];
+/** Team level (1–50, v0.19) multiplies every LM coin reward earned by that team: +1% per level, ×1.49 at Lv50. index = level */
+export const LEVEL_MULT = Array.from({ length: 51 }, (_, i) => (i <= 1 ? 1 : Math.round((1 + 0.01 * (i - 1)) * 100) / 100));
+export const TEAM_MAX_LEVEL = 50;
+/** House and zone grow one stage (1–10) every 5 team levels. */
+export const teamStage = (level: number) => Math.min(10, Math.max(1, Math.ceil(level / 5)));
+/** Team fund (donated coins, headcount-adjusted) needed to go from level L to L+1 — Lv1→50 ≈ 9,800 in total. */
+export const teamLevelCost = (level: number) => 80 + 5 * (level - 1);
+/** Pets unlock at character Lv15: the first pick is free, every change after that costs coins. */
+export const PETS = [
+  { id: 'dog', nameTh: 'สุนัข', emoji: '🐕' }, { id: 'cat', nameTh: 'แมว', emoji: '🐈' }, { id: 'bird', nameTh: 'นก', emoji: '🐦' },
+  { id: 'robot', nameTh: 'หุ่นยนต์', emoji: '🤖' }, { id: 'ship', nameTh: 'ยานบิน', emoji: '🛸' }, { id: 'drone', nameTh: 'โดรน', emoji: '🚁' },
+] as const;
+export const PET_LEVEL = 15; export const PET_CHANGE_COST = 150;
 export const FIREWORKS_COST = 50;
 
 /** Each player must take at least 2 LMs; a department with only 1 LM takes 1. */
@@ -148,7 +159,10 @@ export const COSMETICS: Cosmetic[] = [
 /** Before v0.19 (for the preview's "was" column). */
 export const COSMETICS_V18: Record<string, [number, number]> = { cap: [0, 1], beanie: [0, 1], helmet: [0, 1], glasses: [0, 1], clown: [30, 2], santa: [35, 3], cone: [40, 3], sunglasses: [50, 4], pallet: [60, 5], party: [70, 6], chicken: [80, 7], mask: [90, 8], durian: [100, 9], cape: [120, 10], tophat: [140, 11], wings: [150, 12], jetpack: [170, 13], banana: [180, 14], halo: [200, 14], crown: [250, 15] };
 export const HAIR_STYLES = ['สั้น', 'รองทรง', 'ยาว', 'มัดจุก', 'หยิก', 'สกินเฮด', 'โมฮอว์ก', 'แกละสองข้าง'];
-export const EYES = ['จุด', 'ยิ้มตาหยี', 'ตาโต', 'ง่วงนอน', 'ขยิบตา'];
-export const MOUTHS = ['ยิ้ม', 'ยิ้มกว้าง', 'อ้าปาก O', 'แลบลิ้น', 'เฉยๆ'];
+export const EYES = ['จุด', 'ยิ้มตาหยี', 'ตาโต', 'ง่วงนอน', 'ขยิบตา', 'ตาคม'];
+export const MOUTHS = ['ยิ้ม', 'ยิ้มกว้าง', 'อ้าปาก O', 'แลบลิ้น', 'เฉยๆ', 'ยิ้มเห็นฟัน'];
+export const BROWS = ['ปกติ', 'หนา', 'โก่ง', 'ขมวด', 'ไม่มี'];
+export const NOSES = ['ไม่มี', 'จมูกเล็ก', 'จมูกกลม', 'จมูกโด่ง'];
+export const FACE_SHAPES = ['กลม', 'กว้าง', 'เรียวยาว', 'อิ่มเต็ม'];
 export const FACIAL = ['ไม่มี', 'หนวด', 'หนวดเฟิ้ม', 'เครา', 'แพะ'];
-export const HAIR_COLORS = ['#1f1a17', '#5a3825', '#b45309', '#e5e7eb', '#db2777', '#2563eb'];
+export const HAIR_COLORS = ['#1f1a17', '#5a3825', '#b45309', '#e5e7eb', '#db2777', '#2563eb', '#7c2d12', '#9ca3af', '#f5d58a', '#7c3aed'];

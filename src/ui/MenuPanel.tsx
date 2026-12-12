@@ -33,7 +33,7 @@ export function MenuPanel({ user, onClose, onLogout, onAvatar, onLms, onGuide }:
         <label>เวลา<select value={sky.time} onChange={e => upd({ ...sky, time: e.target.value as any })}><option value="auto">ตามเวลาจริง</option><option value="day">☀️ กลางวัน</option><option value="night">🌙 กลางคืน</option></select></label>
       </div>
       <h4>ดูตัวอย่างบ้านทีมตามเลเวล (เฉพาะเครื่องนี้)</h4>
-      <label>ระดับทีม<select value={lvp} onChange={e => setLevelPreview(+e.target.value)}><option value={0}>ตามจริง</option>{Array.from({ length: 10 }, (_, i) => <option key={i} value={i + 1}>Lv{i + 1}</option>)}</select></label>
+      <label>ระดับทีม<select value={lvp} onChange={e => setLevelPreview(+e.target.value)}><option value={0}>ตามจริง</option>{[1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50].map(n => <option key={n} value={n}>Lv{n}</option>)}</select></label>
       {(store.mode !== 'shared' || user.role === 'manager') && <>
         <h4>โหมดทดลอง (ต้นแบบ)</h4>
         <label className="switch"><input type="checkbox" checked={reh} onChange={e => { setFridayRehearsal(e.target.checked); setReh(e.target.checked); }} /> จำลองเวลาเป็นวันศุกร์ 15:59 (ซ้อมประชุม){store.mode === 'shared' ? ' เฉพาะเครื่องนี้ และสิ่งที่กดจะถูกบันทึกเข้าข้อมูลกลาง' : ''}</label>

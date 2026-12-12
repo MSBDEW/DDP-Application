@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { deptById, LEVEL_MULT, minLmsFor } from '../game/catalog';
-import { newsItems, dailyOf, GameState, lmDoneNow, PLAYER_LEVELS, REWARD, specialOf, TEAM_LEVELS, User, XP } from '../game/economy';
+import { deptById, minLmsFor, PET_CHANGE_COST } from '../game/catalog';
+import { newsItems, dailyOf, GameState, lmDoneNow, PLAYER_LEVELS, REWARD, specialOf, User, XP } from '../game/economy';
 import { dailyQuiz, hidingSpot, specialQuiz } from '../game/quiz';
 import { bkkDateKey } from '../game/time';
 import { fmt, nowIso } from './hooks';
@@ -93,11 +93,11 @@ export function GuideSheet({ s, user, onClose }: { s: GameState; user: User; onC
     <h4>⭐ เลเวลตัวละคร (15 Lv)</h4>
     <p>EXP มาจากภารกิจประจำวัน: LM {XP.lmWeek} EXP/สัปดาห์ (แบ่งตามจำนวน LM ที่เลือก จึงยุติธรรมทุกคน) + อ่านบอร์ด {XP.board} + คำถาม {XP.quizRight} + อยู่ในเกม 15 นาที {XP.play} + ประชุม {XP.meeting.early}/{XP.meeting.on_time}/{XP.meeting.late} + กิจกรรมพิเศษ {XP.special} + รางวัลประจำเดือน {XP.award}. ใช้เหรียญซื้อของ EXP ไม่ลด · เลเวลปลดล็อกชุดแต่งตัวใหม่ทีละขั้น · ทำสม่ำเสมอ ~90% จะถึง Lv15 ราว ส.ค. 2027</p>
     <p className="muted">EXP สะสมที่ต้องใช้: {PLAYER_LEVELS.map((x, i) => `Lv${i + 1} ${fmt(x)}`).join(' · ')}</p>
-    <h4>🏡 ระดับทีม (10 Lv)</h4>
-    <p>EXP ทีม = EXP เฉลี่ยต่อคนในทีม (ทีมเล็กทีมใหญ่เท่าเทียม) + อันดับบอร์ดกลางรายสัปดาห์ (ที่ 1–4: {XP.weekRank.join('/')}) + เข้าประชุมพร้อมกันทั้งทีม (ครบ {XP.meetFull}, ไม่มีใครสาย +{XP.meetAllOnTime}). ระดับทีมขยายพื้นที่โซน อัปเกรดบ้าน ปลดล็อกของตกแต่ง และเพิ่มตัวคูณคะแนน LM (สูงสุด ×{LEVEL_MULT[10]})</p>
-    <p className="muted">EXP ทีมสะสมที่ต้องใช้: {TEAM_LEVELS.map((x, i) => `Lv${i + 1} ${fmt(x)}`).join(' · ')}</p>
+    <p>ทำครบทุกวันได้ราว 340 EXP/สัปดาห์ ถึง Lv15 ในประมาณ 4 เดือน · ถึง Lv15 เลือกสัตว์เลี้ยงได้ 1 ตัวฟรี (สุนัข แมว นก หุ่นยนต์ ยานบิน โดรน) เปลี่ยนตัวครั้งละ {PET_CHANGE_COST}🪙</p>
+    <h4>🏡 ระดับทีม (50 Lv)</h4>
+    <p>สมาชิกบริจาคเหรียญเข้ากองทุนทีม แล้วหัวหน้าแผนกกดอัปเลเวล ค่าอัปขั้นละ 80 + 5 × (Lv − 1) แต้ม (รวม Lv1→50 ราว 9,800) · เพื่อความเท่าเทียม เหรียญบริจาคและอิฐที่สมาชิกหาได้คูณด้วย ขนาดทีมเฉลี่ย ÷ จำนวนคนในทีม ทีมที่ขยันเท่ากันจึงได้เท่ากันไม่ว่าคนมากหรือน้อย · ทุกคนบริจาคราว 30% ของเหรียญ ทีมถึง Lv50 ในราว 5 เดือน · บ้านและโซนโตทุก 5 เลเวล · คะแนน LM เพิ่ม 1% ต่อเลเวลทีม</p>
     <h4>🧱 อิฐทีม และ 🪙 เหรียญส่วนตัว</h4>
-    <p>อิฐทีมใช้ซื้อของตกแต่งโซน (วางเองบนตาราง Grid ได้) และพลุในประชุม · เหรียญส่วนตัวใช้ซื้อชุดแต่งตัวที่ปลดล็อกแล้ว</p>
+    <p>อิฐทีมใช้ซื้อของตกแต่งโซน ทุกคนในทีมซื้อได้ ขายคืนได้เต็มราคา และใช้ซื้อพลุในประชุม · เหรียญส่วนตัวใช้ซื้อชุด ของถือ เปลี่ยนสัตว์เลี้ยง และบริจาคให้ทีม · 🟢 จุดเขียวข้างป้ายชื่อ = กำลังออนไลน์อยู่ในเกม</p>
     <h4>🎯 กิจกรรมพิเศษ & 📣 ประกาศประจำเดือน</h4>
     <p>เดือนละครั้ง Manager เปิดกิจกรรมพิเศษ (ตอบคำถาม DDP 5 ข้อ หรือ หาตัวละครลับในเมือง) และประกาศรางวัลคนที่ 1 / ทีมยอดเยี่ยมบนป้ายประกาศที่ลานประชุม พร้อมคะแนนพิเศษ</p>
     <h4>🎄 ลูกเล่นตามเทศกาล</h4>

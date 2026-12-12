@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { activeLms, deptById, DeptId, lmById } from '../game/catalog';
-import { GameState, lmDoneNow, LmRequest, playerLevel, playerLmPct, streakOf, User, weekPeriod } from '../game/economy';
+import { GameState, isOnline, lmDoneNow, LmRequest, playerLevel, playerLmPct, streakOf, User, weekPeriod } from '../game/economy';
 import { bkkDateKey, isoWeekKey } from '../game/time';
 import { nowIso, uid, useGame, useNow, useStore } from './hooks';
 import { NoticeForm } from './NoticeForm';
@@ -51,7 +51,7 @@ export function LmRequestRow({ r, s }: { r: LmRequest; s: GameState }) {
           const t = todayDone(s, m, now); const n = m.activeLmIds.length;
           return <tr key={m.id} className={n && t === n ? 'ok' : t === 0 ? 'bad' : ''}>
             {canAssign && <td><button className="sm" title="กำหนด LM ของคนนี้" onClick={() => setEdit({ id: m.id, lms: [...m.activeLmIds] })}>🎯</button></td>}
-            <td><b>{m.gameName}</b>{s.deptHead?.[deptId] === m.id && ' 👔'}<small> Lv{playerLevel(s, m.id).level}</small></td>
+            <td>{isOnline(s, m.id, new Date()) && <i className="on-dot" title="ออนไลน์อยู่ในเกม" />}<b>{m.gameName}</b>{s.deptHead?.[deptId] === m.id && ' 👔'}<small> Lv{playerLevel(s, m.id).level}</small></td>
             <td title={(m.lmSetBy ? '🔒 หัวหน้ากำหนด · ' : '') + m.activeLmIds.map(id => `${lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'} ${lmById(id)?.code}`).join(' ')}>{m.activeLmIds.map(id => <span key={id}>{lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'}</span>)} {t}/{n}{m.lmSetBy ? ' 🔒' : ''}</td>
             <td>{w.pct}%</td><td>{streakOf(s, m.id, now)}</td>
             <td>{lm ? ATT[s.attendance[lm]?.[m.id] ?? 'absent'] : '—'}</td>

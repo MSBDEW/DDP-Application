@@ -279,3 +279,8 @@ textarea { font:inherit; color:var(--txt); background:rgba(255,255,255,.07); bor
 .eng-col i{display:block;width:100%;background:#38bdf8;border-radius:4px 4px 0 0;opacity:.75}.eng-col.today i{opacity:1;background:#22d3ee}.eng-col small{font-size:9px;opacity:.7;margin-top:2px}.eng-val{font-size:10px;position:absolute;top:-2px;color:#e0f2fe}
 .eng-dept{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 10px;margin:6px 0;font-size:12px}.eng-dept div{display:flex;gap:4px;align-items:baseline}.eng-dept b{margin-left:auto}.eng-dept small{opacity:.6}
 .eng-col i{max-width:18px}.eng-chart{gap:4px}
+
+/* v0.19 */
+.on-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px #22c55e44;margin-right:6px;vertical-align:middle}
+.donate{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.donate input{width:90px;font-size:16px;padding:6px 8px;border-radius:8px;border:1px solid #334a73;background:#0b1230;color:#fff}

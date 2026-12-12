@@ -122,7 +122,7 @@ test('Santa gives team bricks once per day, only at Christmas', () => {
 
 test('locked decorations need the team level', () => {
   let s = run(base(), { type: 'approveUser', by: 'm', userId: 'a' }, { type: 'claimSanta', userId: 'a', at: '2026-12-07T03:00:00Z' });
-  expect(applyAction(s, { type: 'buyDecoration', userId: 'a', decoId: 'pallets', at: '2026-12-07T04:00:00Z' }).error).toBe('ทีมต้องถึง Lv3 ก่อน');
+  expect(applyAction(s, { type: 'buyDecoration', userId: 'a', decoId: 'pallets', at: '2026-12-07T04:00:00Z' }).error).toBe('ทีมต้องถึง Lv10 ก่อน');
 });
 
 test('nudging a teammate who then finishes daily LMs pays the helper', () => {
@@ -173,7 +173,7 @@ test('monthly special activity: once a month, once per person', () => {
 
 test('decorations cannot be placed on the team standing rows', () => {
   let s = run(base(), { type: 'approveUser', by: 'm', userId: 'a' }, { type: 'claimSanta', userId: 'a', at: '2026-12-07T03:00:00Z' },
-    { type: 'claimSanta', userId: 'a', at: '2026-12-08T03:00:00Z' }, { type: 'buyDecoration', userId: 'a', decoId: 'flowers', at: '2026-12-08T04:00:00Z' });
+    { type: 'claimSanta', userId: 'a', at: '2026-12-08T03:00:00Z' }, { type: 'claimSanta', userId: 'a', at: '2026-12-09T03:00:00Z' }, { type: 'claimSanta', userId: 'a', at: '2026-12-10T03:00:00Z' }, { type: 'buyDecoration', userId: 'a', decoId: 'flowers', at: '2026-12-08T04:00:00Z' });
   const id = s.decorations[0].id;
   expect(applyAction(s, { type: 'placeDecoration', userId: 'a', instId: id, gx: 0, gz: 2 }).error).toBeTruthy();
   expect(applyAction(s, { type: 'placeDecoration', userId: 'a', instId: id, gx: 4, gz: 4 - 1 }).error).toBeUndefined();
@@ -209,7 +209,7 @@ test('reading every news item today pays once', () => {
 
 test('decoration mode: store keeps it, place brings it back, sell refunds the same price', () => {
   let s = run(base(), { type: 'approveUser', by: 'm', userId: 'a' }, { type: 'claimSanta', userId: 'a', at: '2026-12-07T03:00:00Z' },
-    { type: 'claimSanta', userId: 'a', at: '2026-12-08T03:00:00Z' });
+    { type: 'claimSanta', userId: 'a', at: '2026-12-08T03:00:00Z' }, { type: 'claimSanta', userId: 'a', at: '2026-12-09T03:00:00Z' }, { type: 'claimSanta', userId: 'a', at: '2026-12-10T03:00:00Z' });
   const before = bricksOf(s, 'admin');
   s = run(s, { type: 'buyDecoration', userId: 'a', decoId: 'flowers', at: '2026-12-08T04:00:00Z' });
   const id = s.decorations[0].id; const cost = before - bricksOf(s, 'admin');
