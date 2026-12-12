@@ -16,7 +16,7 @@ export const REWARD = {
 
 export interface Avatar {
   body: string; hair: number; skin: string; hairColor?: number; eyes?: number; mouth?: number; facial?: number;
-  hat?: string; face?: string; back?: string; suit?: string;
+  hat?: string; face?: string; back?: string; suit?: string; hand?: string;
 }
 export interface User {
   id: string; username: string; passHash: string; firstName: string; lastName: string; gameName: string;
@@ -313,7 +313,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
     }
     case 'setAvatar': {
       const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
-      for (const slot of ['hat', 'face', 'back', 'suit'] as const) {
+      for (const slot of ['hat', 'face', 'back', 'suit', 'hand'] as const) {
         const id = a.avatar[slot]; if (!id) continue; const c = COSMETICS.find(x => x.id === id);
         if (!c || c.slot !== slot) return fail('ไอเทมไม่ถูกต้อง');
         if (u.role !== 'manager' && (playerLevel(s, u.id).level < c.minLevel || (c.price > 0 && !u.owned.includes(id)))) return fail('ยังไม่ได้ปลดล็อกไอเทมนี้');

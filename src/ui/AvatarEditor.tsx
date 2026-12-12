@@ -6,7 +6,7 @@ import { fmt, useGame, useStore } from './hooks';
 const AvatarPreview = lazy(() => import('./AvatarPreview').then(m => ({ default: m.AvatarPreview })));
 export const SKINS = ['#f5d0b5', '#e8b996', '#d39b72', '#b97a52', '#8d5a3b'];
 const BODIES: [string, string][] = [['m', 'แบบชาย'], ['f', 'แบบหญิง'], ['n', 'กลางๆ']];
-const TABS = ['ตัว', 'ผม', 'ตา', 'ปาก', 'หนวด', 'หมวก', 'หน้า', 'หลัง/ชุด'] as const;
+const TABS = ['ตัว', 'ผม', 'ตา', 'ปาก', 'หนวด', 'หมวก', 'หน้า', 'หลัง/ชุด', 'ถือ'] as const;
 
 /** Avatar editor with live auto-rotating preview, free basics and a coin shop for special costumes. */
 export function AvatarEditor({ user, value, onChange, toast }: { user: User; value: Avatar; onChange: (a: Avatar) => void; toast: (t: string, g?: boolean) => void }) {
@@ -52,6 +52,7 @@ export function AvatarEditor({ user, value, onChange, toast }: { user: User; val
       {tab === 'หมวก' && items(['hat'])}
       {tab === 'หน้า' && items(['face'])}
       {tab === 'หลัง/ชุด' && items(['back', 'suit'])}
+      {tab === 'ถือ' && items(['hand'])}
       <p className="hint">{isMgr ? '👑 Manager ใช้ชุดได้ทุกแบบ' : `ตัวละคร Lv${lvl}/15 · ชุดพิเศษปลดล็อกตามเลเวล แล้วแลกด้วยเหรียญ 🪙 จากภารกิจประจำวัน`}</p>
     </div>
   );

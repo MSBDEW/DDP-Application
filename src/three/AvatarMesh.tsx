@@ -82,6 +82,10 @@ function FaceItem({ id }: { id?: string }) {
     case 'glasses': return <group position={[0, 1.0, 0.31]}>{[-0.1, 0.1].map(x => <mesh key={x} position={[x, 0, 0]}><torusGeometry args={[0.065, 0.012, 6, 16]} /><meshStandardMaterial color="#334155" /></mesh>)}<mesh><boxGeometry args={[0.07, 0.012, 0.01]} /><meshStandardMaterial color="#334155" /></mesh></group>;
     case 'sunglasses': return <group position={[0, 1.0, 0.31]}>{[-0.1, 0.1].map(x => <mesh key={x} position={[x, 0, 0]}><boxGeometry args={[0.15, 0.08, 0.02]} /><meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.1} /></mesh>)}<mesh><boxGeometry args={[0.36, 0.02, 0.02]} /><meshStandardMaterial color="#0f172a" /></mesh></group>;
     case 'mask': return <group position={[0, 1.0, 0.3]}><mesh><boxGeometry args={[0.5, 0.12, 0.04]} /><meshStandardMaterial color="#1d4ed8" /></mesh>{[-0.1, 0.1].map(x => <mesh key={x} position={[x, 0, 0.025]}><sphereGeometry args={[0.035, 8, 6]} /><meshBasicMaterial color="#fff" /></mesh>)}</group>;
+    case 'headset': return <group position={[0, 0.98, 0]}><mesh rotation={[0, 0, 0]}><torusGeometry args={[0.34, 0.025, 6, 20, PI]} /><meshStandardMaterial color="#1f2937" /></mesh>
+      {[-1, 1].map(k => <mesh key={k} position={[k * 0.33, -0.02, 0]} rotation={[0, 0, PI / 2]}><cylinderGeometry args={[0.09, 0.09, 0.07, 14]} /><meshStandardMaterial color="#111827" /></mesh>)}
+      <mesh position={[0.22, -0.13, 0.2]} rotation={[0.4, -0.7, 0]}><cylinderGeometry args={[0.012, 0.012, 0.28, 6]} /><meshStandardMaterial color="#111827" /></mesh>
+      <mesh position={[0.1, -0.15, 0.31]}><sphereGeometry args={[0.03, 8, 6]} /><meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.6} /></mesh></group>;
     case 'clown': return <mesh position={[0, 0.95, 0.33]}><sphereGeometry args={[0.06, 12, 10]} /><meshStandardMaterial color="#ef4444" emissive="#b91c1c" emissiveIntensity={0.3} /></mesh>;
     default: return null;
   }
@@ -90,6 +94,9 @@ function FaceItem({ id }: { id?: string }) {
 function Back({ id, color }: { id?: string; color: string }) {
   const flap = useRef<any>(null);
   useFrame(({ clock }) => { if (flap.current) flap.current.rotation.x = 0.15 + Math.sin(clock.elapsedTime * 3) * 0.08; });
+  if (id === 'goldcape') return <group ref={flap} position={[0, 0.72, -0.24]}><mesh position={[0, -0.28, 0]}><boxGeometry args={[0.62, 0.72, 0.02]} /><meshStandardMaterial color="#fbbf24" metalness={0.8} roughness={0.25} emissive="#b45309" emissiveIntensity={0.35} /></mesh>
+    <mesh position={[0, -0.25, -0.015]}><circleGeometry args={[0.1, 5]} /><meshStandardMaterial color="#fff7d6" emissive="#fde68a" emissiveIntensity={1} side={2} /></mesh>
+    <mesh position={[0, 0.06, 0.02]} rotation={[0, 0, PI / 2]}><cylinderGeometry args={[0.04, 0.04, 0.6, 10]} /><meshStandardMaterial color="#b45309" metalness={0.8} roughness={0.3} /></mesh></group>;
   if (id === 'cape') return <group ref={flap} position={[0, 0.7, -0.24]}><mesh position={[0, -0.25, 0]}><boxGeometry args={[0.55, 0.65, 0.02]} /><meshStandardMaterial color="#dc2626" /></mesh></group>;
   if (id === 'wings') return <group ref={flap} position={[0, 0.6, -0.25]}>{[-1, 1].map(k => <mesh key={k} position={[k * 0.25, 0.05, 0]} rotation={[0, 0, k * 0.5]} scale={[1, 1.6, 0.25]}><sphereGeometry args={[0.18, 12, 10]} /><meshStandardMaterial color="#fff" emissive="#e0f2fe" emissiveIntensity={0.4} /></mesh>)}</group>;
   if (id === 'jetpack') return <group position={[0, 0.65, -0.3]}>{[-0.12, 0.12].map(x => <group key={x} position={[x, 0, 0]}>
@@ -97,6 +104,46 @@ function Back({ id, color }: { id?: string; color: string }) {
     <mesh position={[0, 0.25, 0]}><coneGeometry args={[0.1, 0.12, 12]} /><meshStandardMaterial color={color} /></mesh>
     <mesh ref={x < 0 ? flap : undefined} position={[0, -0.3, 0]} rotation={[PI, 0, 0]}><coneGeometry args={[0.07, 0.22, 10]} /><meshStandardMaterial color="#f97316" emissive="#f59e0b" emissiveIntensity={2} transparent opacity={0.85} /></mesh></group>)}</group>;
   return null;
+}
+
+/** Item held in the right hand (v0.19). */
+function HandItem({ id, color }: { id?: string; color: string }) {
+  const g = useRef<any>(null);
+  useFrame(({ clock }) => { if (g.current && id === 'minitrophy') g.current.rotation.y = clock.elapsedTime * 1.5; });
+  switch (id) {
+    case 'coffee': return <group><mesh position={[0, 0.06, 0]}><cylinderGeometry args={[0.055, 0.042, 0.15, 14]} /><meshStandardMaterial color="#f8fafc" /></mesh><mesh position={[0, 0.06, 0]}><cylinderGeometry args={[0.057, 0.05, 0.05, 14]} /><meshStandardMaterial color="#92400e" /></mesh><mesh position={[0, 0.145, 0]}><cylinderGeometry args={[0.06, 0.058, 0.025, 14]} /><meshStandardMaterial color={color} /></mesh></group>;
+    case 'scanner': return <group rotation={[0.3, 0, 0]}><mesh position={[0, 0.02, 0]}><boxGeometry args={[0.05, 0.13, 0.06]} /><meshStandardMaterial color="#1f2937" /></mesh><mesh position={[0, 0.1, 0.06]}><boxGeometry args={[0.07, 0.07, 0.16]} /><meshStandardMaterial color="#facc15" /></mesh><mesh position={[0, 0.1, 0.145]}><planeGeometry args={[0.05, 0.04]} /><meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={2} /></mesh></group>;
+    case 'radio': return <group><mesh position={[0, 0.06, 0]}><boxGeometry args={[0.08, 0.17, 0.04]} /><meshStandardMaterial color="#111827" /></mesh><mesh position={[0.025, 0.2, 0]}><cylinderGeometry args={[0.008, 0.012, 0.13, 6]} /><meshStandardMaterial color="#111827" /></mesh><mesh position={[0, 0.1, 0.021]}><planeGeometry args={[0.05, 0.03]} /><meshStandardMaterial color="#22c55e" emissive="#22c55e" emissiveIntensity={1} /></mesh></group>;
+    case 'tablet': return <group position={[0, 0.08, 0.06]} rotation={[-0.9, 0, 0]}><mesh><boxGeometry args={[0.2, 0.27, 0.015]} /><meshStandardMaterial color="#1f2937" /></mesh><mesh position={[0, 0, 0.009]}><planeGeometry args={[0.17, 0.23]} /><meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={0.8} /></mesh></group>;
+    case 'briefcase': return <group position={[0, -0.1, 0]}><mesh><boxGeometry args={[0.07, 0.22, 0.3]} /><meshStandardMaterial color="#5b3a1e" roughness={0.5} /></mesh><mesh position={[0, 0.13, 0]}><torusGeometry args={[0.04, 0.012, 6, 12, PI]} /><meshStandardMaterial color="#111827" /></mesh><mesh position={[0.036, 0.04, 0]}><boxGeometry args={[0.005, 0.03, 0.06]} /><meshStandardMaterial color="#fbbf24" metalness={0.9} roughness={0.2} /></mesh></group>;
+    case 'minitrophy': return <group ref={g} position={[0, 0.05, 0]}><mesh position={[0, 0.02, 0]}><boxGeometry args={[0.08, 0.04, 0.08]} /><meshStandardMaterial color="#1f2937" /></mesh><mesh position={[0, 0.08, 0]}><cylinderGeometry args={[0.015, 0.03, 0.08, 10]} /><meshStandardMaterial color="#fbbf24" metalness={0.9} roughness={0.2} /></mesh><mesh position={[0, 0.17, 0]}><cylinderGeometry args={[0.07, 0.025, 0.11, 14, 1, true]} /><meshStandardMaterial color="#fbbf24" metalness={0.9} roughness={0.15} emissive="#b45309" emissiveIntensity={0.3} side={2} /></mesh></group>;
+    default: return null;
+  }
+}
+
+/** Torso, sleeves and trousers per outfit (v0.19). Defaults to a plain team-colour shirt. */
+const SUIT_LOOK: Record<string, { top: string; sleeve: string; legs: string; shoe?: string }> = {
+  polo: { top: '', sleeve: '', legs: '#1e293b' },
+  vest: { top: '', sleeve: '', legs: '#334155', shoe: '#78350f' },
+  coldjacket: { top: '#1e3a8a', sleeve: '#1e3a8a', legs: '#1e293b' },
+  overall: { top: '#2563eb', sleeve: '#e2e8f0', legs: '#2563eb', shoe: '#78350f' },
+  bizsuit: { top: '#1f2937', sleeve: '#1f2937', legs: '#1f2937', shoe: '#0b0b0b' },
+  pilot: { top: '#4d5d3a', sleeve: '#4d5d3a', legs: '#4d5d3a', shoe: '#3f2a14' },
+  ddpjacket: { top: '#111111', sleeve: '#111111', legs: '#1e3a8a' },
+  banana: { top: '#facc15', sleeve: '#facc15', legs: '#facc15', shoe: '#a16207' },
+};
+function SuitDetail({ id, color, w }: { id?: string; color: string; w: number }) {
+  const r = w * 0.93 + 0.012; // just outside the torso
+  switch (id) {
+    case 'polo': return <group><mesh position={[0, 0.69, 0]} rotation={[PI / 2, 0, 0]}><torusGeometry args={[0.13, 0.03, 6, 16]} /><meshStandardMaterial color="#f8fafc" /></mesh><mesh position={[-0.1, 0.56, r * 0.92]}><boxGeometry args={[0.08, 0.06, 0.01]} /><meshStandardMaterial color="#f8fafc" /></mesh></group>;
+    case 'vest': return <group><mesh position={[0, 0.48, 0]}><cylinderGeometry args={[r * 0.88, r + 0.005, 0.4, 14, 1, true]} /><meshStandardMaterial color="#f97316" emissive="#f97316" emissiveIntensity={0.25} side={2} /></mesh>{[0.4, 0.55].map(y => <mesh key={y} position={[0, y, 0]}><cylinderGeometry args={[r * (0.9 + (0.6 - y) * 0.2) + 0.012, r * (0.9 + (0.6 - y) * 0.2) + 0.012, 0.035, 16, 1, true]} /><meshStandardMaterial color="#e5e7eb" metalness={0.9} roughness={0.15} emissive="#e5e7eb" emissiveIntensity={0.3} side={2} /></mesh>)}</group>;
+    case 'coldjacket': return <group>{[0.33, 0.45, 0.57].map(y => <mesh key={y} position={[0, y, 0]} rotation={[PI / 2, 0, 0]}><torusGeometry args={[r * (0.95 - (y - 0.3) * 0.25), 0.03, 6, 20]} /><meshStandardMaterial color="#1e40af" /></mesh>)}<mesh position={[0, 0.71, 0]} rotation={[PI / 2, 0, 0]}><torusGeometry args={[0.15, 0.05, 8, 16]} /><meshStandardMaterial color="#e5e7eb" roughness={1} /></mesh></group>;
+    case 'overall': return <group><mesh position={[0, 0.5, r * 0.9]}><boxGeometry args={[0.22, 0.2, 0.02]} /><meshStandardMaterial color="#1d4ed8" /></mesh>{[-0.08, 0.08].map(x => <mesh key={x} position={[x, 0.62, r * 0.85]}><boxGeometry args={[0.04, 0.16, 0.02]} /><meshStandardMaterial color="#1d4ed8" /></mesh>)}<mesh position={[0.15, 0.4, r * 0.8]}><boxGeometry args={[0.04, 0.12, 0.02]} /><meshStandardMaterial color="#94a3b8" metalness={0.8} /></mesh></group>;
+    case 'bizsuit': return <group><mesh position={[0, 0.58, r * 0.86]} rotation={[0, 0, PI]}><coneGeometry args={[0.09, 0.2, 3]} /><meshStandardMaterial color="#f8fafc" /></mesh><mesh position={[0, 0.55, r * 0.9]}><boxGeometry args={[0.035, 0.18, 0.012]} /><meshStandardMaterial color={color} /></mesh><mesh position={[0, 0.4, r * 0.9]}><sphereGeometry args={[0.015, 6, 6]} /><meshStandardMaterial color="#9ca3af" /></mesh></group>;
+    case 'pilot': return <group><mesh position={[0, 0.48, r * 0.92]}><boxGeometry args={[0.02, 0.38, 0.01]} /><meshStandardMaterial color="#cbd5e1" metalness={0.8} /></mesh><mesh position={[-0.11, 0.58, r * 0.85]}><circleGeometry args={[0.04, 12]} /><meshStandardMaterial color={color} /></mesh><mesh position={[0.11, 0.58, r * 0.85]}><boxGeometry args={[0.07, 0.04, 0.01]} /><meshStandardMaterial color="#fbbf24" /></mesh><mesh position={[0, 0.3, 0]}><cylinderGeometry args={[r + 0.01, r + 0.01, 0.05, 16, 1, true]} /><meshStandardMaterial color="#1f2937" side={2} /></mesh></group>;
+    case 'ddpjacket': return <group><mesh position={[0, 0.5, -r * 0.9]} rotation={[0, PI, 0]}><planeGeometry args={[0.22, 0.14]} /><meshStandardMaterial color="#fbbf24" metalness={0.8} roughness={0.3} emissive="#b45309" emissiveIntensity={0.3} /></mesh>{[-1, 1].map(k => <mesh key={k} position={[k * 0.07, 0.58, r * 0.88]} rotation={[0, 0, k * 0.5]}><boxGeometry args={[0.05, 0.22, 0.012]} /><meshStandardMaterial color="#262626" /></mesh>)}<mesh position={[0, 0.48, r * 0.92]}><boxGeometry args={[0.012, 0.36, 0.01]} /><meshStandardMaterial color="#d1d5db" metalness={0.9} /></mesh></group>;
+    default: return null;
+  }
 }
 
 export function AvatarMesh({ avatar, color, position, scale = 1, bob = true, rotationY = 0, spin = false }: { avatar: Avatar; color: string; position: [number, number, number]; scale?: number; bob?: boolean; rotationY?: number; spin?: boolean }) {
@@ -108,14 +155,27 @@ export function AvatarMesh({ avatar, color, position, scale = 1, bob = true, rot
   });
   const hc = HAIR_COLORS[(avatar.hairColor ?? avatar.hair) % HAIR_COLORS.length];
   const bodyW = avatar.body === 'm' ? 0.3 : avatar.body === 'f' ? 0.24 : 0.27;
-  const banana = avatar.suit === 'banana'; const outfit = banana ? '#facc15' : color;
+  const look = SUIT_LOOK[avatar.suit ?? ''];
+  const banana = avatar.suit === 'banana';
+  const top = look?.top || color, sleeve = look?.sleeve || top, legs = look?.legs ?? '#1e293b', shoe = look?.shoe ?? '#0f172a';
   const hideHair = ['helmet', 'chicken', 'beanie'].includes(avatar.hat ?? '');
+  const sx = bodyW * 0.85 + 0.06; // shoulder x
   return (
     <group ref={g} position={position} scale={scale} rotation={[0, rotationY, 0]}>
-      <mesh position={[-0.09, 0.15, 0]}><cylinderGeometry args={[0.06, 0.06, 0.3, 8]} /><meshStandardMaterial color={banana ? '#facc15' : '#1e293b'} /></mesh>
-      <mesh position={[0.09, 0.15, 0]}><cylinderGeometry args={[0.06, 0.06, 0.3, 8]} /><meshStandardMaterial color={banana ? '#facc15' : '#1e293b'} /></mesh>
-      <mesh position={[0, 0.48, 0]}><cylinderGeometry args={[bodyW * 0.85, bodyW, 0.42, 12]} /><meshStandardMaterial color={outfit} roughness={0.5} /></mesh>
-      {avatar.body === 'f' && <mesh position={[0, 0.3, 0]}><coneGeometry args={[0.3, 0.3, 12]} /><meshStandardMaterial color={outfit} /></mesh>}
+      {[-0.09, 0.09].map(x => <group key={x}>
+        <mesh position={[x, 0.17, 0]}><cylinderGeometry args={[0.06, 0.055, 0.28, 8]} /><meshStandardMaterial color={legs} /></mesh>
+        <mesh position={[x, 0.03, 0.03]}><boxGeometry args={[0.11, 0.06, 0.18]} /><meshStandardMaterial color={shoe} roughness={0.4} /></mesh>
+      </group>)}
+      <mesh position={[0, 0.48, 0]}><cylinderGeometry args={[bodyW * 0.85, bodyW, 0.42, 14]} /><meshStandardMaterial color={top} roughness={0.5} /></mesh>
+      {avatar.body === 'f' && <mesh position={[0, 0.3, 0]}><coneGeometry args={[0.3, 0.3, 12]} /><meshStandardMaterial color={top} /></mesh>}
+      <mesh position={[0, 0.7, 0]}><cylinderGeometry args={[0.08, 0.09, 0.08, 10]} /><meshStandardMaterial color={avatar.skin} roughness={0.7} /></mesh>
+      {[-1, 1].map(k => <group key={k} position={[k * sx, 0.64, 0]} rotation={[k === 1 && avatar.hand ? -0.7 : 0, 0, k * 0.12]}>
+        <mesh position={[0, 0, 0]}><sphereGeometry args={[0.065, 10, 8]} /><meshStandardMaterial color={sleeve} /></mesh>
+        <mesh position={[0, -0.16, 0]}><cylinderGeometry args={[0.055, 0.048, 0.3, 8]} /><meshStandardMaterial color={sleeve} roughness={0.5} /></mesh>
+        <mesh position={[0, -0.33, 0]}><sphereGeometry args={[0.052, 10, 8]} /><meshStandardMaterial color={avatar.skin} roughness={0.7} /></mesh>
+        {k === 1 && avatar.hand && <group position={[0, -0.36, 0.02]} rotation={[0.7, 0, -0.12]}><HandItem id={avatar.hand} color={color} /></group>}
+      </group>)}
+      <SuitDetail id={avatar.suit} color={color} w={bodyW} />
       <mesh position={[0, 0.98, 0]}><sphereGeometry args={[0.32, 20, 16]} /><meshStandardMaterial color={avatar.skin} roughness={0.7} /></mesh>
       <Eyes style={avatar.eyes ?? 0} />
       <Mouth style={avatar.mouth ?? 0} />
