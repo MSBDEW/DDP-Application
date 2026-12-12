@@ -825,9 +825,6 @@ function allNews(s: GameState, now: Date): (NewsItem & { live: boolean })[] {
     const until = n.until ?? new Date(Date.parse(n.at) + 30 * 86400000).toISOString();
     out.push({ id: `nt-${n.id}`, kind: 'notice', cat: n.cat ?? (n.id.startsWith('lm-') ? 'update' : 'dept'), title: n.title, at: n.at, by: n.by, until, live: Date.parse(until) > t });
   }
-  const mgr = s.users.find(u => u.role === 'manager');
-  const giftEnd = Date.parse(`${LAUNCH_GIFT.day}T${String(LAUNCH_GIFT.toH - 7).padStart(2, '0')}:00:00Z`);
-  if (mgr && t >= Date.parse('2026-12-12T00:00:00Z')) out.push({ id: `nt-${LAUNCH_GIFT.id}`, kind: 'notice', cat: 'award', title: '🎁 ของขวัญเปิดเกม! เข้าเกมวันจันทร์ 14/12 เวลา 08:00–18:00 รับ +5 Lv, 400🪙 และอิฐทีมละ 400🧱', at: '2026-12-12T13:30:00Z', by: mgr.id, until: new Date(giftEnd).toISOString(), live: t < giftEnd });
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 /** Live items on the plaza news board (each must be read daily for the bonus). */
@@ -835,3 +832,20 @@ export function newsItems(s: GameState, now: Date): NewsItem[] { return allNews(
 /** Expired notices and old award announcements, newest first, for the "ประกาศเก่า" tab. */
 export function oldNews(s: GameState, now: Date): NewsItem[] { return allNews(s, now).filter(i => !i.live).slice(0, 60); }
 export const unreadNews = (s: GameState, userId: string, now: Date) => { const read = dailyOf(s, userId, bkkDateKey(now)).news ?? []; return newsItems(s, now).filter(n => !read.includes(n.id)); };
+
+/** Engagement for the Manager dashboard: a staff member is "active" on a day if they opened the game (any daily record) or logged an LM. */
+export function activeOn(s: GameState, userId: string, day: string) { return !!s.daily?.[userId]?.[day] || s.logs.some(l => l.userId === userId && l.dateKey === day); }
+export function engagement(s: GameState, now: Date, days = 14) {
+  const staff = s.users.filter(u => u.role === 'player' && u.status === 'approved');
+  const today = bkkDateKey(now); const out: { day: string; active: number; total: number; pct: number; play15: number; lmAll: number }[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const day = bkkDateKey(new Date(now.getTime() - i * 86400000));
+    const total = staff.length; const act = staff.filter(u => activeOn(s, u.id, day));
+    const play15 = staff.filter(u => (s.daily?.[u.id]?.[day]?.minutes ?? 0) >= REWARD.playMinutes).length;
+    const lmAll = staff.filter(u => { const d = u.activeLmIds.map(lmById).filter(l => l && l.frequency === 'daily'); return d.length > 0 && d.every(l => s.logs.some(x => x.userId === u.id && x.lmId === l!.id && x.dateKey === day)); }).length;
+    out.push({ day, active: act.length, total, pct: total ? Math.round((act.length / total) * 100) : 0, play15, lmAll });
+  }
+  const avg = (xs: typeof out) => (xs.length ? Math.round(xs.reduce((a, x) => a + x.pct, 0) / xs.length) : 0);
+  const last7 = out.slice(-7), prev7 = out.slice(-14, -7);
+  return { days: out, today: out.find(d => d.day === today)!, avg7: avg(last7), prev7: avg(prev7), staff };
+}

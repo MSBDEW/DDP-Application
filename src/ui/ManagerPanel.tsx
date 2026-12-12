@@ -7,6 +7,7 @@ import { fmt, nowIso, uid, useGame, useNow, useStore } from './hooks';
 import { LmRequestRow, memberWeek, todayDone } from './HeadPanel';
 import { NoticeForm } from './NoticeForm';
 import { NumInput } from './NumInput';
+import { EngagementPanel } from './EngagementPanel';
 
 /** Which month's award to prepare: last month during the first week, otherwise this month (prepare before the month-end meeting). */
 export function awardMonth(now: Date) { const bkk = new Date(now.getTime() + 7 * 3600000); const d = bkk.getUTCDate(); if (d <= 7) { const p = new Date(Date.UTC(bkk.getUTCFullYear(), bkk.getUTCMonth() - 1, 15)); return p.toISOString().slice(0, 7); } return bkk.toISOString().slice(0, 7); }
@@ -37,6 +38,8 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
   return (
     <aside className="sheet">
       <div className="sheet-head"><h3>🛠️ Manager</h3><button className="x" onClick={onClose}>✕</button></div>
+      <h4>📈 ความสนใจในเกม (ดูคนเดียว)</h4>
+      <EngagementPanel s={s} now={now} />
       <h4>รออนุมัติ ({pending.length})</h4>
       <ul className="members">{pending.map(p => <li key={p.id}><span><b>{p.gameName}</b> <small>{p.firstName} {p.lastName} · {p.role === 'observer' ? '👁 ผู้สังเกตการณ์' : deptById(p.deptId).nameTh}</small></span>
         <button className="primary sm" onClick={() => d(store.dispatch({ type: 'approveUser', by: user.id, userId: p.id }), 'อนุมัติแล้ว')}>อนุมัติ</button></li>)}
