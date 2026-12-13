@@ -50,7 +50,7 @@ export function activeLms(deptId?: DeptId): LeadMeasure[] {
 }
 export const nextLmCode = (deptId: DeptId) => `LM${Math.max(0, ...[...LMS.map(l => LM_CUSTOM[l.id] ?? l), ...Object.values(LM_CUSTOM)].filter(l => l.deptId === deptId).map(codeNo)) + 1}`;
 
-export interface Decoration { id: string; nameTh: string; cost: number; emoji: string; tier: 'common' | 'rare' | 'landmark' | 'legend'; minLevel: number; added?: string }
+export interface Decoration { id: string; nameTh: string; cost: number; emoji: string; tier: 'common' | 'rare' | 'landmark' | 'legend'; minLevel: number; added?: string; tree?: boolean }
 /** Zone decorations unlock by TEAM level (1–50, v0.19); bought with team bricks by any member and placed on the zone grid. */
 export const DECORATIONS: Decoration[] = ([
   { id: 'flowers', nameTh: 'แปลงดอกไม้', cost: 60, emoji: '🌷', tier: 'common', minLevel: 1 },
@@ -118,11 +118,24 @@ export const DECORATIONS: Decoration[] = ([
   { id: 'fireworkst', nameTh: 'ฐานยิงพลุอัตโนมัติ', cost: 1000, emoji: '🎆', tier: 'legend', minLevel: 48, added: '0.20' },
   { id: 'goldtruck', nameTh: 'รถบรรทุกทองคำ', cost: 1430, emoji: '🚛', tier: 'legend', minLevel: 49, added: '0.20' },
   { id: 'skygarden', nameTh: 'สวนลอยฟ้า', cost: 1460, emoji: '🏝️', tier: 'legend', minLevel: 50, added: '0.20' },
+  { id: 't_pine', nameTh: 'ต้นสนหลายชั้น', cost: 60, emoji: '🌲', tier: 'common', minLevel: 1, added: '0.20', tree: true },
+  { id: 't_round', nameTh: 'ต้นไม้พุ่มกลม', cost: 80, emoji: '🌳', tier: 'common', minLevel: 2, added: '0.20', tree: true },
+  { id: 't_bush', nameTh: 'พุ่มไม้ตัดแต่ง', cost: 100, emoji: '🌿', tier: 'common', minLevel: 3, added: '0.20', tree: true },
+  { id: 't_palm', nameTh: 'ต้นมะพร้าว', cost: 140, emoji: '🌴', tier: 'common', minLevel: 5, added: '0.20', tree: true },
+  { id: 't_bamboo', nameTh: 'กอไผ่', cost: 180, emoji: '🎋', tier: 'common', minLevel: 7, added: '0.20', tree: true },
+  { id: 't_golden', nameTh: 'ต้นราชพฤกษ์ (ดอกเหลือง)', cost: 220, emoji: '🌼', tier: 'common', minLevel: 9, added: '0.20', tree: true },
+  { id: 't_pink', nameTh: 'ต้นชมพูพันธุ์ทิพย์', cost: 280, emoji: '🌸', tier: 'common', minLevel: 12, added: '0.20', tree: true },
+  { id: 't_cactus', nameTh: 'กระบองเพชรยักษ์', cost: 340, emoji: '🌵', tier: 'rare', minLevel: 15, added: '0.20', tree: true },
+  { id: 't_bonsai', nameTh: 'บอนไซกระถางใหญ่', cost: 440, emoji: '🪴', tier: 'rare', minLevel: 20, added: '0.20', tree: true },
+  { id: 't_topiary', nameTh: 'ต้นไม้ดัดทรงเกลียว', cost: 560, emoji: '🌀', tier: 'rare', minLevel: 26, added: '0.20', tree: true },
+  { id: 't_willow', nameTh: 'ต้นหลิวลู่ลม', cost: 680, emoji: '🍃', tier: 'landmark', minLevel: 32, added: '0.20', tree: true },
+  { id: 't_bodhi', nameTh: 'ต้นโพธิ์ใหญ่', cost: 1180, emoji: '🌳', tier: 'landmark', minLevel: 40, added: '0.20', tree: true },
+  { id: 't_crystal', nameTh: 'ต้นไม้คริสตัลเรืองแสง', cost: 980, emoji: '💎', tier: 'legend', minLevel: 47, added: '0.20', tree: true },
 ] as Decoration[]).sort((x, y) => x.minLevel - y.minLevel)
 /** Before v0.19: [cost, team level 1–10]. */
 export const DECORATIONS_V18: Record<string, [number, number]> = { flowers: [25, 1], tree: [30, 1], bench: [35, 1], lamp: [40, 2], flag: [60, 2], pallets: [80, 3], kiosk: [110, 3], forklift: [120, 4], arch: [160, 4], neon: [180, 5], fountain: [200, 5], solar: [220, 6], gazebo: [260, 6], drone: [300, 7], truck: [350, 7], statue: [400, 8], windmill: [450, 8], balloon: [500, 9], trophy: [600, 9], ferris: [700, 10], rocket: [800, 10] };
 /** Decorations that take a 2×2 block of grid cells. */
-export const BIG_DECOS = new Set(['balloon', 'billboard', 'busstop', 'container', 'conveyor', 'dock', 'drone', 'ferris', 'fountain', 'gazebo', 'greenhouse', 'helipad', 'racking', 'rocket', 'statue', 'trophy', 'truck', 'watertower', 'wigmonument', 'windmill', 'airship', 'aquarium', 'crane', 'foodtruck', 'goldtruck', 'pavilion', 'playground', 'pond', 'skygarden', 'stage', 'tent', 'tram']);
+export const BIG_DECOS = new Set(['balloon', 'billboard', 'busstop', 'container', 'conveyor', 'dock', 'drone', 'ferris', 'fountain', 'gazebo', 'greenhouse', 'helipad', 'racking', 'rocket', 'statue', 'trophy', 'truck', 'watertower', 'wigmonument', 'windmill', 'airship', 'aquarium', 'crane', 'foodtruck', 'goldtruck', 'pavilion', 'playground', 'pond', 'skygarden', 'stage', 'tent', 'tram', 't_bodhi']);
 /** Team level (1–50, v0.19) multiplies every LM coin reward earned by that team: +1% per level, ×1.49 at Lv50. index = level */
 export const LEVEL_MULT = Array.from({ length: 51 }, (_, i) => (i <= 1 ? 1 : Math.round((1 + 0.01 * (i - 1)) * 100) / 100));
 export const TEAM_MAX_LEVEL = 50;

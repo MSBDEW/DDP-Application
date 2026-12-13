@@ -103,8 +103,8 @@ type Inst = { id: string; decoId: string; paid: number };
 function Decor() {
   const [view, setView] = useState<'sim' | 'all'>('sim');
   return <section>
-    <div className="intro"><h2>ของแต่งโซนทีมทั้งหมด 65 ชิ้น เรียงตามเลเวลทีม 1–50</h2>
-      <p>ของเดิม 35 ชิ้น และของใหม่ 30 ชิ้นกระจายทุกระดับ: ทั่วไป 9 · หายาก 11 · แลนด์มาร์ก 6 · ตำนาน 4 มีทั้งของในเมือง (ตู้ไปรษณีย์ ถังขยะ ม้านั่งชิงช้า) งานโลจิสติกส์ (รถเข็น รถเครน แขนหุ่นยนต์ เรดาร์) และของใหญ่ 2×2 ช่อง (บ่อปลา ศาลาไทย รถราง เวทีคอนเสิร์ต เรือเหาะ สวนลอยฟ้า) ราคาใช้สูตรเดิม 40 + 20 × เลเวล ทุกคนในทีมซื้อได้และขายคืนเต็มราคา</p></div>
+    <div className="intro"><h2>ของแต่งโซนทีมทั้งหมด 78 ชิ้น เรียงตามเลเวลทีม 1–50</h2>
+      <p>ของเดิม 35 ชิ้น ต้นไม้ใหม่ 13 แบบ (ดูแท็บต้นไม้) และของใหม่อีก 30 ชิ้นกระจายทุกระดับ: ทั่วไป 9 · หายาก 11 · แลนด์มาร์ก 6 · ตำนาน 4 มีทั้งของในเมือง (ตู้ไปรษณีย์ ถังขยะ ม้านั่งชิงช้า) งานโลจิสติกส์ (รถเข็น รถเครน แขนหุ่นยนต์ เรดาร์) และของใหญ่ 2×2 ช่อง (บ่อปลา ศาลาไทย รถราง เวทีคอนเสิร์ต เรือเหาะ สวนลอยฟ้า) ราคาใช้สูตรเดิม 40 + 20 × เลเวล ทุกคนในทีมซื้อได้และขายคืนเต็มราคา</p></div>
     <div className="seg"><button className={view === 'sim' ? 'on' : ''} onClick={() => setView('sim')}>ลองแต่งโซนทีม</button><button className={view === 'all' ? 'on' : ''} onClick={() => setView('all')}>ดูทุกชิ้นพร้อมกัน</button></div>
     {view === 'sim' ? <ZoneSim /> : <AllDecor />}
   </section>;
@@ -162,13 +162,13 @@ function ZoneSim() {
 function AllDecor() {
   const cols = 9, gx = 3.3, gz = 3.6;
   return <div className="stage wide">
-    <Canvas camera={{ position: [0, 20, 26], fov: 45 }} dpr={[1, 1.5]}>
+    <Canvas camera={{ position: [0, 22, 28], fov: 45 }} dpr={[1, 1.5]}>
       <color attach="background" args={['#9cc8f0']} /><Lights />
-      <mesh position={[0, -0.05, -6.6 + 12.6]}><boxGeometry args={[cols * gx + 1, 0.1, 8 * gz + 1]} /><meshStandardMaterial color="#1b2a4a" /></mesh>
+      <mesh position={[0, -0.05, 18.6 - (Math.ceil(DECORATIONS.length / cols) - 1) * gz / 2]}><boxGeometry args={[cols * gx + 1, 0.1, Math.ceil(DECORATIONS.length / cols) * gz + 1]} /><meshStandardMaterial color="#1b2a4a" /></mesh>
       {DECORATIONS.map((x, i) => { const px = (i % cols - (cols - 1) / 2) * gx, pz = -Math.floor(i / cols) * gz + 12.6 + 6;
         return <group key={x.id}><Decoration id={x.id} color="#22d3ee" position={[px, 0, pz]} />
           <Html position={[px, -0.1, pz + 1.15]} center distanceFactor={11}><div className={'tag3' + (isNew(x) ? ' nw' : '')}>Lv{x.minLevel} {x.nameTh}</div></Html></group>; })}
-      <OrbitControls enablePan target={[0, 0.5, 6]} maxPolarAngle={1.4} />
+      <OrbitControls enablePan target={[0, 0.5, 4]} maxPolarAngle={1.4} />
     </Canvas>
     <p className="small pad">เรียงจาก Lv1 (แถวหน้าซ้าย) ไป Lv50 (แถวหลังขวา) ป้ายสีส้มคือของใหม่ v0.20 ของหลายชิ้นขยับได้ เช่น ปลาในบ่อและตู้ปลา ชิงช้า รถราง เครน แขนหุ่นยนต์ เรดาร์ เรือเหาะ และพลุ</p>
   </div>;
@@ -181,8 +181,21 @@ function TreesView() {
   const spots = useTreeSpots();
   const SEA: [Season, string][] = [['cold', 'หนาว (หิมะ) พ.ย.–ก.พ.'], ['hot', 'ร้อน มี.ค.–มิ.ย.'], ['rainy', 'ฝน ก.ค.–ต.ค.']];
   return <section>
-    <div className="intro"><h2>ต้นไม้ในเมืองแบบใหม่ 5 แบบ แทนกรวยเขียวแบบเดิม</h2>
+    <div className="intro"><h2>ต้นไม้ใหม่: ของแต่งโซนทีม 13 แบบ และต้นไม้รอบเมือง 5 แบบ</h2>
       <p>สนหลายชั้น (มีหิมะเกาะช่วงหนาว) · ไม้ร่มเงาพุ่มกลม · ต้นไม้ดอก 2 สีแบบราชพฤกษ์สีเหลืองและชมพูพันธุ์ทิพย์ (ดอกเรืองแสงตอนกลางคืน) · มะพร้าว/ปาล์ม · พุ่มไม้เตี้ย ทุกต้นโยกตามลมเบาๆ สีใบเปลี่ยนตามฤดู ตำแหน่งต้นไม้เท่าเดิม จึงไม่บังโซนทีมหรือ HQ</p></div>
+    <h3>🌳 ต้นไม้ของแต่งโซนทีม 13 แบบ (ซื้อด้วยอิฐทีม วางได้หลายต้น)</h3>
+    <p className="small">ฟอร์มต่างกันชัดเจน: สนหลายชั้น · พุ่มกลม · พุ่มตัดแต่ง · มะพร้าว · กอไผ่ · ราชพฤกษ์ · ชมพูพันธุ์ทิพย์ · กระบองเพชร · บอนไซ · ทรงเกลียว · หลิวลู่ลม · โพธิ์ใหญ่ (2×2) · คริสตัลเรืองแสง ทุกต้นโยกตามลม ต้นไม้ 1 ช่องเดิม ("ต้นไม้" Lv1) ยังมีเหมือนเดิม</p>
+    <div className="stage wide">
+      <Canvas camera={{ position: [0, 6.5, 14.5], fov: 45 }} dpr={[1, 1.5]}>
+        <color attach="background" args={['#9cc8f0']} /><Lights />
+        <mesh position={[0, -0.05, 0]}><boxGeometry args={[18, 0.1, 6]} /><meshStandardMaterial color="#3f7d3a" /></mesh>
+        {DECORATIONS.filter(x => x.tree).map((x, i) => { const px = (i % 7 - 3) * 2.4 + (i >= 7 ? 1.2 : 0), pz = i >= 7 ? -1.4 : 1.4;
+          return <group key={x.id}><Decoration id={x.id} color="#22d3ee" position={[px, 0, pz]} />
+            <Html position={[px, -0.1, pz + 0.75]} center distanceFactor={9}><div className="tag3 nw">Lv{x.minLevel} {x.nameTh} · {fmt(x.cost)}🧱</div></Html></group>; })}
+        <OrbitControls target={[0, 0.8, 0]} maxPolarAngle={1.45} />
+      </Canvas>
+    </div>
+    <h3>🏙️ ต้นไม้รอบเมือง 5 แบบ</h3>
     <div className="chips">{SEA.map(([k, t]) => <button key={k} className={season === k ? 'on' : ''} onClick={() => setSeason(k)}>{t}</button>)}
       <button className={day ? 'on' : ''} onClick={() => setDay(true)}>☀️ กลางวัน</button><button className={!day ? 'on' : ''} onClick={() => setDay(false)}>🌙 กลางคืน</button></div>
     <div className="stage wide">

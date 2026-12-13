@@ -10,18 +10,24 @@ const chat = (userId: string, text: string, sec: number, id = userId + sec): Act
 
 describe('v0.20 catalog', () => {
   test('30 new personal items and 30 new team decorations, spread over every category', () => {
-    const c = COSMETICS.filter(x => x.added === '0.20'), d = DECORATIONS.filter(x => x.added === '0.20');
+    const c = COSMETICS.filter(x => x.added === '0.20'), d = DECORATIONS.filter(x => x.added === '0.20' && !x.tree);
     expect(c).toHaveLength(30); expect(d).toHaveLength(30);
     expect(new Set(c.map(x => x.slot))).toEqual(new Set(['hat', 'face', 'back', 'suit', 'hand']));
     for (const slot of ['hat', 'face', 'back', 'suit', 'hand']) expect(c.filter(x => x.slot === slot).length).toBeGreaterThanOrEqual(5);
     expect(new Set(d.map(x => x.tier)).size).toBe(4);
-    expect(COSMETICS).toHaveLength(65); expect(DECORATIONS).toHaveLength(65);
+    expect(COSMETICS).toHaveLength(65); expect(DECORATIONS).toHaveLength(78);
   });
   test('ids are unique, lists are sorted by unlock level, big decorations are known', () => {
     expect(new Set(COSMETICS.map(x => x.id)).size).toBe(COSMETICS.length);
     expect(new Set(DECORATIONS.map(x => x.id)).size).toBe(DECORATIONS.length);
     for (const l of [COSMETICS, DECORATIONS]) l.forEach((x, i) => i && expect(x.minLevel).toBeGreaterThanOrEqual(l[i - 1].minLevel));
     for (const id of ['pond', 'tent', 'foodtruck', 'playground', 'pavilion', 'tram', 'stage', 'aquarium', 'crane', 'airship', 'goldtruck', 'skygarden']) expect(BIG_DECOS.has(id)).toBe(true);
+  });
+  test('13 tree decorations with different shapes, spread from Lv1 to Lv47', () => {
+    const t = DECORATIONS.filter(x => x.tree);
+    expect(t).toHaveLength(13); expect(t.every(x => x.id.startsWith('t_') && x.added === '0.20')).toBe(true);
+    expect(Math.min(...t.map(x => x.minLevel))).toBe(1); expect(Math.max(...t.map(x => x.minLevel))).toBe(47);
+    expect(new Set(t.map(x => x.tier)).size).toBe(4);
   });
   test('new team decorations follow the v0.19 price rule', () => {
     for (const d of DECORATIONS.filter(x => x.added === '0.20')) expect(d.cost).toBe(Math.round(((40 + 20 * d.minLevel) * (BIG_DECOS.has(d.id) ? 1.4 : 1)) / 10) * 10);
