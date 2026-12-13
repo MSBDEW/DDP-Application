@@ -14,11 +14,13 @@ export function useChatUnread(me: string, open: boolean) {
   return open ? 0 : (s.chats ?? []).filter(c => c.userId !== me && c.at > seen).length;
 }
 
+export const CHAT_EMOJI = ['😀', '😂', '🥰', '😎', '🤩', '😅', '🤔', '😴', '😮', '😢', '😡', '🙏', '👍', '👏', '💪', '🙌', '👋', '✌️', '🤝', '❤️', '🔥', '⭐', '🎉', '🏆', '✅', '❌', '⏰', '📦', '🚚', '🏭', '📊', '🎯', '💡', '☕', '🍜', '🎄', '🎅', '❄️', '☀️', '🌧️'];
 const timeTh = (iso: string) => new Date(Date.parse(iso) + 7 * 3600000).toISOString().slice(11, 16);
 
 export function ChatPanel({ user, onClose, toast }: { user: User; onClose: () => void; toast: (t: string, good?: boolean) => void }) {
   const s = useGame(); const store = useStore();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(''); const [emo, setEmo] = useState(false);
+  const add = (e: string) => setText(t => [...(t + e)].length > CHAT_MAX ? t : t + e);
   const list = useRef<HTMLDivElement>(null);
   const chats = s.chats ?? [];
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [chats.length]);
@@ -41,7 +43,9 @@ export function ChatPanel({ user, onClose, toast }: { user: User; onClose: () =>
           </div>; })}
       </div>
       <div className="chat-quick">{CHAT_QUICK.map(q => <button key={q} className="sm" onClick={() => send(q)}>{q}</button>)}</div>
-      <form className="chat-input" onSubmit={e => { e.preventDefault(); send(text); }}>
+      {emo && <div className="chat-emoji">{CHAT_EMOJI.map(e => <button key={e} type="button" onClick={() => add(e)}>{e}</button>)}</div>}
+      <form className="chat-input" onSubmit={e => { e.preventDefault(); send(text); setEmo(false); }}>
+        <button type="button" className={'emo-btn' + (emo ? ' on' : '')} title="เลือกอีโมจิ" onClick={() => setEmo(v => !v)}>😊</button>
         <input value={text} maxLength={CHAT_MAX} placeholder="พิมพ์ข้อความ…" onChange={e => setText([...e.target.value].slice(0, CHAT_MAX).join(''))} />
         <span className="count">{[...text].length}/{CHAT_MAX}</span>
         <button className="primary" disabled={!text.trim()}>ส่ง</button>

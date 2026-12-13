@@ -298,3 +298,6 @@ textarea { font:inherit; color:var(--txt); background:rgba(255,255,255,.07); bor
 .dock .badge { position:absolute; margin-left:22px; margin-top:-4px; background:#ef4444; color:#fff; font-size:10px; font-weight:800; border-radius:9px; padding:1px 5px; }
 .dock button { position:relative; }
 @media (max-width:420px) { .dock { gap:0; padding-left:2px; padding-right:2px; } .dock button { min-width:0; flex:1 1 0; padding:6px 2px; } }
+.chat-emoji { display:grid; grid-template-columns:repeat(auto-fill,minmax(38px,1fr)); gap:4px; max-height:132px; overflow:auto; padding:6px; margin-bottom:6px; background:rgba(2,6,23,.45); border-radius:12px; }
+.chat-emoji button { font-size:22px; padding:4px 0; border:0; background:transparent; }
+.chat-input .emo-btn { font-size:20px; padding:6px 8px; } .chat-input .emo-btn.on { background:#155e75; }
