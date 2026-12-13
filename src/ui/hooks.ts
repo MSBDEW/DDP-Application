@@ -1,3 +1,4 @@
+import { whole } from '../game/economy';
 import { setLmRegistry } from '../game/catalog';
 import { local, session } from '../data/safeStorage';
 // Previews (sky, team level, Friday rehearsal) last only for this visit, so a device never stays stuck on a preview.
@@ -38,6 +39,8 @@ export async function sha256(s: string) {
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 export const fmt = (n: number) => n.toLocaleString('th-TH');
+/** Whole-number display for team bricks / fund (exact value kept in the ledger). */
+export const fmtInt = (n: number) => fmt(whole(n));
 
 /** Sky follows Bangkok time and month; a preview override lets the team see other seasons. */
 export type SkyOverride = { season: Season | 'auto'; time: 'auto' | 'day' | 'night' };

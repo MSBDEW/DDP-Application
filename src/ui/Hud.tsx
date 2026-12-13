@@ -3,14 +3,14 @@ import { bkkDateKey } from '../game/time';
 import { session } from '../data/safeStorage';
 import { lazy, Suspense, useEffect, useState , useRef} from 'react';
 import { deptById, DEPARTMENTS, lmById, minLmsFor, PROFIT_TARGET, SEASON_START } from '../game/catalog';
-import { canHost } from '../game/economy';
+import { canHost, whole } from '../game/economy';
 import { Avatar, bricksOf, coinsOf, lmDoneNow, streakOf, User, playerLevel, nudgesFor, pendingDailyLms, specialOf, unreadNews, REWARD, LAUNCH_GIFT, giftOpen, giftEligible, giftClaimed } from '../game/economy';
 import { DECORATIONS } from '../game/catalog';
 import { DailyChips, dailyItems, GuideSheet, QuizSheet, SpecialSheet } from './DailyUI';
 import { awardMonth, monthTh } from './ManagerPanel';
 import { bkkWeekday } from '../game/time';
 import { local } from '../data/safeStorage';
-import { fmt, nowIso, selectDeco, stopPlacing, useGame, useNow, usePlacing, useSky, useStore } from './hooks';
+import { fmt, fmtInt, nowIso, selectDeco, stopPlacing, useGame, useNow, usePlacing, useSky, useStore } from './hooks';
 import { SEASON_TH } from '../game/sky';
 import type { View } from './App';
 import { ZonePanel } from './ZonePanel';
@@ -114,7 +114,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
     if (lm.kind === 'quantity' && q === '') return show('กรอกจำนวน' + (lm.unit ?? ''));
     const err = store.dispatch({ type: 'logLm', userId: user.id, lmId, value, at: nowIso() });
     if (err) return show(err);
-    setQty({ ...qty, [lmId]: '' }); { const last = store.getState().ledger.filter(e => e.userId === user.id).slice(-2); const got = last.filter(e => e.at === last[last.length - 1].at); show(`+${got.reduce((a, e) => a + e.coins, 0)} คะแนน  +${got.reduce((a, e) => a + e.bricks, 0)} 🧱 ให้ทีม` + (got.length > 1 ? ' 🔥 โบนัสต่อเนื่อง!' : ''), true); }
+    setQty({ ...qty, [lmId]: '' }); { const last = store.getState().ledger.filter(e => e.userId === user.id).slice(-2); const got = last.filter(e => e.at === last[last.length - 1].at); show(`+${got.reduce((a, e) => a + e.coins, 0)} คะแนน  +${whole(got.reduce((a, e) => a + e.bricks, 0))} 🧱 ให้ทีม` + (got.length > 1 ? ' 🔥 โบนัสต่อเนื่อง!' : ''), true); }
   }
   const openAvatar = () => { setDraftAv(user.avatar); setSheet('avatar'); };
   const openLms = () => { if (user.lmSetBy) return show('🔒 หัวหน้าแผนกกำหนด LM ให้คุณแล้ว ถ้าอยากเปลี่ยนให้คุยกับหัวหน้า'); setDraftLms(user.activeLmIds); setSheet('lms'); };
@@ -153,7 +153,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         <div className="stats">
           {!isMgr && !isObs && <span title="Streak">🔥 {streak}</span>}
           {!isMgr && !isObs && <span title="เหรียญส่วนตัว">🪙 {fmt(coinsOf(s, user.id))}</span>}
-          {!isObs && <span title="อิฐทีม">🧱 {fmt(bricksOf(s, user.deptId))}</span>}
+          {!isObs && <span title="อิฐทีม">🧱 {fmtInt(bricksOf(s, user.deptId))}</span>}
         </div>
       </header>
 

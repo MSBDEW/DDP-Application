@@ -172,6 +172,8 @@ export function headcountFactor(s: GameState, deptId: DeptId) {
   if (!mine || !sizes.length) return 1;
   return sizes.reduce((a, b) => a + b, 0) / sizes.length / mine;
 }
+/** v0.20.1: team bricks/fund stay exact (1 decimal) for fairness; screens show whole numbers rounded DOWN, so a shown amount is always affordable. */
+export const whole = (n: number) => Math.floor(Math.round(n * 1000) / 1000);
 export const fundOf = (s: GameState, deptId: DeptId) => s.ledger.filter(e => e.deptId === deptId && e.fund).reduce((a, e) => a + (e.fund ?? 0), 0) - (s.fundSpent?.[deptId] ?? 0);
 const isManager = (s: GameState, id: string) => userById(s, id)?.role === 'manager';
 const round1 = (x: number) => Math.round(x * 10) / 10;
