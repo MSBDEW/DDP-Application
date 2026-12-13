@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group } from 'three';
+import { DecorationV20 } from './DecorV20';
 
 const M = ({ c, e = 0, m = 0, r = 0.7 }: { c: string; e?: number; m?: number; r?: number }) =>
   <meshStandardMaterial color={c} emissive={e ? c : '#000'} emissiveIntensity={e} metalness={m} roughness={r} />;
@@ -169,6 +170,6 @@ export function Decoration({ id, color, position }: { id: string; color: string;
       <Spin speed={0.8} position={[0, 2.0, 0]}><mesh rotation={[Math.PI / 2.4, 0, 0]}><torusGeometry args={[0.75, 0.04, 8, 40]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh></Spin>
       <Bob amp={0.15} position={[0, 3.55, 0]}><mesh><octahedronGeometry args={[0.22]} /><M c="#fde68a" e={2} /></mesh></Bob>
       <mesh position={[0, 0.45, 0.76]}><planeGeometry args={[0.8, 0.22]} /><meshBasicMaterial color={color} /></mesh></group>;
-    default: return null;
+    default: return <DecorationV20 id={id} color={color} position={position} />;
   }
 }

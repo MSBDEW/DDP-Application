@@ -2,7 +2,13 @@ import { createRoot } from 'react-dom/client';
 import { Suspense, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
-import { COSMETICS, COSMETICS_V18, CosmeticSlot, DECORATIONS, DECORATIONS_V18, BIG_DECOS, DEPARTMENTS } from '../game/catalog';
+import { COSMETICS, CosmeticSlot, DECORATIONS, BIG_DECOS, DEPARTMENTS } from '../game/catalog';
+import { CityTrees, useTreeSpots } from '../three/Trees';
+import { ChatBubble } from '../three/ChatBubble';
+import { CHAT_MAX, CHAT_QUICK, CHAT_BUBBLE_MS } from '../game/economy';
+import { useEffect, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type { Season } from '../game/sky';
 import type { Avatar } from '../game/economy';
 import { AvatarMesh } from '../three/AvatarMesh';
 import { Decoration } from '../three/Decorations';
@@ -16,6 +22,7 @@ const SKINS = ['#f5d0b5', '#e8b996', '#d39b72', '#b97a52', '#8d5a3b'];
 /** Team level 1–50 drives the house/zone growth stage 1–10 (every 5 levels). */
 const stageOf = (lv: number) => Math.min(10, Math.max(1, Math.ceil(lv / 5)));
 const fmt = (n: number) => n.toLocaleString('th-TH');
+const isNew = (x: { added?: string }) => x.added === '0.20';
 
 function Lights() {
   return <><ambientLight intensity={0.75} /><hemisphereLight args={['#dbeafe', '#334155', 0.6]} /><directionalLight position={[4, 8, 5]} intensity={1.5} color="#fff1dd" /><pointLight position={[-4, 3, -3]} intensity={10} color="#8b5cf6" /></>;
@@ -36,13 +43,13 @@ function Wardrobe() {
   const [dept, setDept] = useState(0); const color = DEPARTMENTS[dept].color;
   const [filter, setFilter] = useState<'all' | 'new' | 'old'>('all');
   const [view, setView] = useState<'try' | 'all'>('try');
-  const list = COSMETICS.filter(c => filter === 'all' || (filter === 'new') === !!c.added);
+  const list = COSMETICS.filter(c => filter === 'all' || (filter === 'new') === isNew(c));
   const toggle = (id: string, slot: CosmeticSlot) => setAv(a => ({ ...a, [slot]: a[slot] === id ? undefined : id }));
   const worn = COSMETICS.filter(c => av[c.slot] === c.id);
   const total = COSMETICS.reduce((a, c) => a + c.price, 0);
   return <section>
-    <div className="intro"><h2>ชุดตัวละครทั้งหมด 35 ชิ้น: ของเดิม 20 ชิ้น และของใหม่ 15 ชิ้น</h2>
-      <p>โมเดลตัวละครชุดเดียวกับที่ใช้ในเกมจริง ตัวละครได้แขน มือ คอ และรองเท้าเพิ่ม ชุดใหม่ (เสื้อ) เปลี่ยนสีเสื้อ แขน และกางเกงทั้งตัว ส่วนของถือ (หมวดใหม่) อยู่ในมือขวา ราคารวมทั้งตู้ {fmt(total)} เหรียญ เท่ากับเหรียญที่คนทำครบเก็บได้ตอนถึง Lv15 รวมของขวัญเปิดเกม 400 เหรียญ</p></div>
+    <div className="intro"><h2>ของแต่งตัวทั้งหมด 65 ชิ้น: ของเดิม 35 ชิ้น และของใหม่ 30 ชิ้น</h2>
+      <p>โมเดลตัวละครชุดเดียวกับเกมจริง ของใหม่ 30 ชิ้นกระจายครบทุกหมวด: หมวก 7 · หน้า 5 · หลัง 5 · ชุด 6 · ของถือ 7 ไล่ตั้งแต่ Lv1 ถึง Lv15 ราคา 0–250 เหรียญ ราคารวมทั้งตู้ {fmt(total)} เหรียญ ป้ายสีส้ม "ใหม่" คือของ v0.20</p></div>
     <div className="seg"><button className={view === 'try' ? 'on' : ''} onClick={() => setView('try')}>ลองใส่ทีละชิ้น</button><button className={view === 'all' ? 'on' : ''} onClick={() => setView('all')}>ดูทุกชิ้นพร้อมกัน</button></div>
     {view === 'all' ? <AllCostumes color={color} /> : <div className="split">
       <div className="stage">
@@ -61,33 +68,33 @@ function Wardrobe() {
         </div>
       </div>
       <div className="list">
-        <div className="chips">{([['all', 'ทั้งหมด 35'], ['new', 'ของใหม่ 15'], ['old', 'ของเดิม 20']] as const).map(([k, t]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{t}</button>)}</div>
+        <div className="chips">{([['all', 'ทั้งหมด 65'], ['new', 'ของใหม่ 30'], ['old', 'ของเดิม 35']] as const).map(([k, t]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{t}</button>)}</div>
         <table><thead><tr><th>ชิ้น</th><th>หมวด</th><th className="n">Lv</th><th className="n">ราคา</th></tr></thead><tbody>
-          {list.map(c => { const was = COSMETICS_V18[c.id]; const on = av[c.slot] === c.id;
+          {list.map(c => { const on = av[c.slot] === c.id;
             return <tr key={c.id} className={on ? 'on' : ''} onClick={() => toggle(c.id, c.slot)}>
-              <td><span className="emo">{c.emoji}</span>{c.nameTh} {c.added ? <b className="new">ใหม่</b> : null}</td><td>{SLOT[c.slot]}</td>
-              <td className="n">{c.minLevel}{was && was[1] !== c.minLevel ? <s> {was[1]}</s> : null}</td>
-              <td className="n">{c.price ? fmt(c.price) : 'ฟรี'}{was && was[0] !== c.price ? <s> {was[0]}</s> : null}</td></tr>; })}
+              <td><span className="emo">{c.emoji}</span>{c.nameTh} {isNew(c) ? <b className="new">ใหม่</b> : null}</td><td>{SLOT[c.slot]}</td>
+              <td className="n">{c.minLevel}</td>
+              <td className="n">{c.price ? fmt(c.price) : 'ฟรี'}</td></tr>; })}
         </tbody></table>
-        <p className="small">กดแถวเพื่อใส่หรือถอด ตัวเลขขีดฆ่าคือค่าเดิมก่อน v0.19 ชิ้นเดิมที่ซื้อไปแล้วยังเป็นของคนนั้นเหมือนเดิม</p>
+        <p className="small">กดแถวเพื่อใส่หรือถอด ของที่ซื้อไปแล้วยังเป็นของคนนั้นเหมือนเดิม</p>
       </div>
     </div>}
   </section>;
 }
 
 function AllCostumes({ color }: { color: string }) {
-  const cols = 7; const gap = 1.7;
+  const cols = 11; const gap = 1.7;
   return <div className="stage wide">
-    <Canvas camera={{ position: [0, 6.5, 10.5], fov: 45 }} dpr={[1, 1.5]}>
+    <Canvas camera={{ position: [0, 11, 15], fov: 45 }} dpr={[1, 1.5]}>
       <color attach="background" args={['#0f1d3a']} /><Lights />
-      {COSMETICS.map((c, i) => { const x = (i % cols - (cols - 1) / 2) * gap, z = -Math.floor(i / cols) * 2.3 + 4;
+      {COSMETICS.map((c, i) => { const x = (i % cols - (cols - 1) / 2) * gap, z = -Math.floor(i / cols) * 2.3 + 6;
         const av: Avatar = { ...BASE, body: i % 3 === 1 ? 'f' : 'm', skin: SKINS[i % SKINS.length], hairColor: i % 6, [c.slot]: c.id };
         return <group key={c.id}><AvatarMesh avatar={av} color={color} position={[x, 0, z]} scale={0.85} bob={false} />
-          <Html position={[x, -0.05, z + 0.55]} center distanceFactor={7}><div className={'tag3' + (c.added ? ' nw' : '')}>Lv{c.minLevel} {c.nameTh}</div></Html></group>; })}
-      <mesh position={[0, -0.02, -1.2]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[13, 13]} /><meshStandardMaterial color="#1b2a4a" /></mesh>
-      <OrbitControls enablePan target={[0, 0.3, -0.6]} maxPolarAngle={1.45} />
+          <Html position={[x, -0.05, z + 0.55]} center distanceFactor={7}><div className={'tag3' + (isNew(c) ? ' nw' : '')}>Lv{c.minLevel} {c.nameTh}</div></Html></group>; })}
+      <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[20, 16]} /><meshStandardMaterial color="#1b2a4a" /></mesh>
+      <OrbitControls enablePan target={[0, 0.3, 0]} maxPolarAngle={1.45} />
     </Canvas>
-    <p className="small pad">ป้ายสีส้มคือของใหม่ ป้ายสีขาวคือของเดิม เรียงจาก Lv1 ไป Lv15 ลากเพื่อหมุน เลื่อนเพื่อซูม</p>
+    <p className="small pad">ป้ายสีส้มคือของใหม่ v0.20 ป้ายสีขาวคือของเดิม เรียงจาก Lv1 (แถวหน้า) ไป Lv15 (แถวหลัง) ลากเพื่อหมุน เลื่อนเพื่อซูม</p>
   </div>;
 }
 
@@ -96,8 +103,8 @@ type Inst = { id: string; decoId: string; paid: number };
 function Decor() {
   const [view, setView] = useState<'sim' | 'all'>('sim');
   return <section>
-    <div className="intro"><h2>ของแต่งเมืองทั้งหมด 35 ชิ้น เรียงตามเลเวลทีม 1–50</h2>
-      <p>ของเดิม 21 ชิ้นย้ายเลเวลปลดล็อกเป็นสเกล 50 ขั้น และมีของใหม่ 14 ชิ้นที่เป็นงานโลจิสติกส์จริง บ้านทีมและพื้นที่โซนขยายทุก 5 เลเวล ทุกคนในทีมซื้อของแต่งด้วยอิฐทีมได้ และขายคืนได้เต็มราคาเหมือนเดิม</p></div>
+    <div className="intro"><h2>ของแต่งโซนทีมทั้งหมด 65 ชิ้น เรียงตามเลเวลทีม 1–50</h2>
+      <p>ของเดิม 35 ชิ้น และของใหม่ 30 ชิ้นกระจายทุกระดับ: ทั่วไป 9 · หายาก 11 · แลนด์มาร์ก 6 · ตำนาน 4 มีทั้งของในเมือง (ตู้ไปรษณีย์ ถังขยะ ม้านั่งชิงช้า) งานโลจิสติกส์ (รถเข็น รถเครน แขนหุ่นยนต์ เรดาร์) และของใหญ่ 2×2 ช่อง (บ่อปลา ศาลาไทย รถราง เวทีคอนเสิร์ต เรือเหาะ สวนลอยฟ้า) ราคาใช้สูตรเดิม 40 + 20 × เลเวล ทุกคนในทีมซื้อได้และขายคืนเต็มราคา</p></div>
     <div className="seg"><button className={view === 'sim' ? 'on' : ''} onClick={() => setView('sim')}>ลองแต่งโซนทีม</button><button className={view === 'all' ? 'on' : ''} onClick={() => setView('all')}>ดูทุกชิ้นพร้อมกัน</button></div>
     {view === 'sim' ? <ZoneSim /> : <AllDecor />}
   </section>;
@@ -140,62 +147,109 @@ function ZoneSim() {
     </div>
     <div className="list">
       <table><thead><tr><th>ของแต่ง</th><th className="n">Lv</th><th className="n">อิฐ</th><th></th></tr></thead><tbody>
-        {DECORATIONS.map(x => { const was = DECORATIONS_V18[x.id]; const open = x.minLevel <= lv;
+        {DECORATIONS.map(x => { const open = x.minLevel <= lv;
           return <tr key={x.id} className={open ? '' : 'lock'}>
-            <td><span className="emo">{x.emoji}</span>{x.nameTh} {x.added ? <b className="new">ใหม่</b> : null}{BIG_DECOS.has(x.id) ? <span className="small"> 2×2</span> : null}</td>
-            <td className="n">{x.minLevel}{was ? <s> {was[1]}</s> : null}</td>
-            <td className="n">{fmt(x.cost)}{was ? <s> {was[0]}</s> : null}</td>
+            <td><span className="emo">{x.emoji}</span>{x.nameTh} {isNew(x) ? <b className="new">ใหม่</b> : null}{BIG_DECOS.has(x.id) ? <span className="small"> 2×2</span> : null}</td>
+            <td className="n">{x.minLevel}</td>
+            <td className="n">{fmt(x.cost)}</td>
             <td>{open ? <button className="buy" onClick={() => buy(x.id, x.cost)}>ซื้อ</button> : <span className="small">ล็อก</span>}</td></tr>; })}
       </tbody></table>
-      <p className="small">ตัวเลขขีดฆ่าคือค่าเดิม (เลเวลทีม 1–10 และราคาเดิม) ราคาใหม่ = 40 + 20 × เลเวลที่ปลดล็อก และของ 2×2 ช่องแพงขึ้น 40% ทีมที่ทำครบได้อิฐประมาณ 650 ก้อนต่อสัปดาห์</p>
+      <p className="small">ราคา = 40 + 20 × เลเวลที่ปลดล็อก และของ 2×2 ช่องแพงขึ้น 40% (สูตรเดียวกับ v0.19)</p>
     </div>
   </div>;
 }
 
 function AllDecor() {
-  const cols = 7, gx = 3.3, gz = 3.6;
+  const cols = 9, gx = 3.3, gz = 3.6;
   return <div className="stage wide">
-    <Canvas camera={{ position: [0, 11, 15], fov: 45 }} dpr={[1, 1.5]}>
+    <Canvas camera={{ position: [0, 20, 26], fov: 45 }} dpr={[1, 1.5]}>
       <color attach="background" args={['#9cc8f0']} /><Lights />
-      <mesh position={[0, -0.05, -1.2]}><boxGeometry args={[cols * gx + 1, 0.1, 5 * gz + 1]} /><meshStandardMaterial color="#1b2a4a" /></mesh>
-      {DECORATIONS.map((x, i) => { const px = (i % cols - (cols - 1) / 2) * gx, pz = -Math.floor(i / cols) * gz + 6;
+      <mesh position={[0, -0.05, -6.6 + 12.6]}><boxGeometry args={[cols * gx + 1, 0.1, 8 * gz + 1]} /><meshStandardMaterial color="#1b2a4a" /></mesh>
+      {DECORATIONS.map((x, i) => { const px = (i % cols - (cols - 1) / 2) * gx, pz = -Math.floor(i / cols) * gz + 12.6 + 6;
         return <group key={x.id}><Decoration id={x.id} color="#22d3ee" position={[px, 0, pz]} />
-          <Html position={[px, -0.1, pz + 1.15]} center distanceFactor={11}><div className={'tag3' + (x.added ? ' nw' : '')}>Lv{x.minLevel} {x.nameTh}</div></Html></group>; })}
-      <OrbitControls enablePan target={[0, 0.5, -1.2]} maxPolarAngle={1.4} />
+          <Html position={[px, -0.1, pz + 1.15]} center distanceFactor={11}><div className={'tag3' + (isNew(x) ? ' nw' : '')}>Lv{x.minLevel} {x.nameTh}</div></Html></group>; })}
+      <OrbitControls enablePan target={[0, 0.5, 6]} maxPolarAngle={1.4} />
     </Canvas>
-    <p className="small pad">เรียงจาก Lv1 (แถวหน้าซ้าย) ไป Lv50 (แถวหลังขวา) ป้ายสีส้มคือของใหม่ ของที่ขยับได้ เช่น สายพาน หุ่นยนต์ AGV เฮลิคอปเตอร์ และป้าย LED จะเคลื่อนไหวในเกมด้วย</p>
+    <p className="small pad">เรียงจาก Lv1 (แถวหน้าซ้าย) ไป Lv50 (แถวหลังขวา) ป้ายสีส้มคือของใหม่ v0.20 ของหลายชิ้นขยับได้ เช่น ปลาในบ่อและตู้ปลา ชิงช้า รถราง เครน แขนหุ่นยนต์ เรดาร์ เรือเหาะ และพลุ</p>
   </div>;
 }
 
-/* ───────────── Mechanics after Dew's 4 answers ───────────── */
-function Mechanics() {
-  const T: [string, number][] = [['Assets Control', 6], ['Inventory & System', 6], ['System Admin', 12], ['Solution', 5]]; const avg = 29 / 4;
-  let c = 0; const cum: Record<number, number> = {}; for (let l = 1; l < 50; l++) { c += 80 + 5 * (l - 1); cum[l + 1] = c; }
-  return <section className="mech">
-    <div className="intro"><h2>กลไกที่ปรับตามคำตอบ 4 ข้อของพี่ดิว</h2></div>
-    <div className="cards">
-      <div className="card"><h3>1. ความขยันเป็นตัวแปรหลัก ไม่ใช่จำนวนคน</h3>
-        <p>อิฐและเหรียญบริจาคของทีมคิดจาก "ความขยันเฉลี่ยของสมาชิก" ทุกครั้งที่สมาชิกได้อิฐหรือบริจาคเหรียญ ระบบปรับด้วยตัวคูณ = ขนาดทีมเฉลี่ย ({avg}) ÷ จำนวนพนักงานในทีม ผลคือทีมที่ทุกคนขยัน 80% ได้เท่ากันทุกทีม ไม่ว่าจะมี 5 หรือ 12 คน และทีมที่ขยันกว่าได้มากกว่าตามสัดส่วน</p>
-        <table><thead><tr><th>ทีม</th><th className="n">คน</th><th className="n">ตัวคูณ</th><th className="n">1 คนบริจาค 100 เหรียญ ทีมได้</th><th className="n">ทุกคนบริจาค 100 ทีมได้</th></tr></thead>
-          <tbody>{T.map(([n, k]) => <tr key={n}><td>{n}</td><td className="n">{k}</td><td className="n">×{(avg / k).toFixed(2)}</td><td className="n">{Math.round(100 * avg / k)}</td><td className="n">{fmt(Math.round(100 * avg))}</td></tr>)}</tbody></table></div>
-      <div className="card"><h3>2. เลเวลทีมมาจากการบริจาคเหรียญ หัวหน้าเป็นคนกดอัป</h3>
-        <p>สมาชิกกด "บริจาคเหรียญให้ทีม" ได้ทุกเมื่อ เหรียญเข้ากองทุนทีม (ปรับด้วยตัวคูณข้อ 1) หัวหน้าแผนกเป็นคนเดียวที่กดใช้กองทุนอัปเลเวล ส่วนอิฐจากกิจกรรมประจำวันยังเป็นของทั้งทีม ทุกคนซื้อของแต่งโซนตัวเองได้เหมือนเดิม</p>
-        <p>ค่าอัปแต่ละขั้น = 80 + 5 × (Lv ปัจจุบัน − 1) เหรียญกองทุน รวม Lv1→50 = {fmt(cum[50])} (Lv10 = {fmt(cum[10])}, Lv25 = {fmt(cum[25])})</p></div>
-      <div className="card"><h3>3. ทีมถึง Lv50 ใน 5 เดือนเต็ม (ประมาณกลาง พ.ค. 2570)</h3>
-        <p>ถ้าทุกคนในทีมทำครบ (ได้ประมาณ 210 เหรียญต่อสัปดาห์) และบริจาคประมาณ 30% หรือ 65 เหรียญต่อสัปดาห์ ทีมจะได้กองทุนประมาณ 470 ต่อสัปดาห์ และถึง Lv50 ในราว 21 สัปดาห์ ที่เหลือ 70% ยังพอซื้อชุดครบตู้ภายในประมาณ 5 เดือนเช่นกัน ถ้าบริจาคมากขึ้นก็ถึงเร็วขึ้น</p></div>
-      <div className="card"><h3>4. เปลี่ยนสัตว์เลี้ยงได้ โดยจ่ายเหรียญ</h3>
-        <p>ตัวแรกเลือกฟรีตอนถึง Lv15 เปลี่ยนตัวครั้งต่อไปครั้งละ 150 เหรียญ (ประมาณรายได้ 5 วันของคนทำครบ) เรย์เสนอตัวเลขนี้เอง ปรับได้</p></div>
+/* ───────────── Trees ───────────── */
+function TreesView() {
+  const [season, setSeason] = useState<Season>('cold'); const [day, setDay] = useState(true);
+  const sky = { isDay: day, season, hour: day ? 10 : 21 };
+  const spots = useTreeSpots();
+  const SEA: [Season, string][] = [['cold', 'หนาว (หิมะ) พ.ย.–ก.พ.'], ['hot', 'ร้อน มี.ค.–มิ.ย.'], ['rainy', 'ฝน ก.ค.–ต.ค.']];
+  return <section>
+    <div className="intro"><h2>ต้นไม้ในเมืองแบบใหม่ 5 แบบ แทนกรวยเขียวแบบเดิม</h2>
+      <p>สนหลายชั้น (มีหิมะเกาะช่วงหนาว) · ไม้ร่มเงาพุ่มกลม · ต้นไม้ดอก 2 สีแบบราชพฤกษ์สีเหลืองและชมพูพันธุ์ทิพย์ (ดอกเรืองแสงตอนกลางคืน) · มะพร้าว/ปาล์ม · พุ่มไม้เตี้ย ทุกต้นโยกตามลมเบาๆ สีใบเปลี่ยนตามฤดู ตำแหน่งต้นไม้เท่าเดิม จึงไม่บังโซนทีมหรือ HQ</p></div>
+    <div className="chips">{SEA.map(([k, t]) => <button key={k} className={season === k ? 'on' : ''} onClick={() => setSeason(k)}>{t}</button>)}
+      <button className={day ? 'on' : ''} onClick={() => setDay(true)}>☀️ กลางวัน</button><button className={!day ? 'on' : ''} onClick={() => setDay(false)}>🌙 กลางคืน</button></div>
+    <div className="stage wide">
+      <Canvas camera={{ position: [0, 26, 16], fov: 50 }} dpr={[1, 1.5]}>
+        <color attach="background" args={[day ? '#9cc8f0' : '#0b1230']} />
+        <ambientLight intensity={day ? 0.7 : 0.25} /><directionalLight position={[10, 20, 10]} intensity={day ? 1.6 : 0.3} color={day ? '#fff' : '#a5b4fc'} />
+        <mesh position={[0, 0, -10]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[110, 80]} /><meshStandardMaterial color={season === 'cold' ? '#dbe7f0' : season === 'hot' ? '#a3b85a' : '#4f9a4a'} /></mesh>
+        <CityTrees sky={sky} spots={spots} />
+        <OrbitControls target={[0, 0, -18]} maxPolarAngle={1.45} />
+      </Canvas>
+      <p className="small pad">ลากเพื่อหมุนรอบเมือง เลื่อนเพื่อซูม ภาพนี้ใช้ตำแหน่งต้นไม้ชุดเดียวกับเกมจริง (บ้านทีมและพลาซ่าซ่อนไว้เพื่อให้เห็นต้นไม้ชัด)</p>
     </div>
   </section>;
 }
 
+/* ───────────── Chat ───────────── */
+type Msg = { id: string; who: number; text: string; at: string };
+const CREW: { name: string; dept: number; av: Avatar }[] = [
+  { name: 'คุณ (ตัวอย่าง)', dept: 0, av: { ...BASE, suit: 'polo', hat: 'cap', hand: 'coffee' } },
+  { name: 'นก', dept: 1, av: { ...BASE, body: 'f', hair: 2, skin: SKINS[0], suit: 'raincoat', hand: 'umbrella' } },
+  { name: 'เอก', dept: 2, av: { ...BASE, skin: SKINS[3], suit: 'hoodie', hat: 'bucket', back: 'backpack' } },
+  { name: 'ฝน', dept: 3, av: { ...BASE, body: 'f', hair: 7, hairColor: 2, suit: 'thaisilk', face: 'starglasses' } },
+  { name: 'บอส', dept: 0, av: { ...BASE, suit: 'chefsuit', hat: 'chef', hand: 'megaphone' } },
+];
+const SCRIPT = ['สวัสดีครับ/ค่ะ 👋', 'ทำ LM แล้ว ✅', 'วันนี้พาเลทเหลือ 1,320 ใบ 👍', 'เจอกันที่ประชุม 🎤', 'สู้ๆ! 💪', 'เก่งมาก 👏', 'ใครยังไม่ทำ LM บ้าง? 👀', 'ทีมเราไปต่อ! 🚀'];
+function Clock({ onTick }: { onTick: () => void }) { useFrame(onTick); return null; }
+function ChatDemo() {
+  const [msgs, setMsgs] = useState<Msg[]>([]); const [text, setText] = useState(''); const [, force] = useState(0);
+  const n = useRef(0); const lastFrame = useRef(0);
+  useEffect(() => { const h = setInterval(() => { const who = 1 + (n.current % 4); setMsgs(m => [...m, { id: 'd' + n.current, who, text: SCRIPT[n.current++ % SCRIPT.length], at: new Date().toISOString() }].slice(-50)); }, 3200); return () => clearInterval(h); }, []);
+  const send = (t: string) => { const x = t.replace(/\s+/g, ' ').trim(); if (!x) return; setMsgs(m => [...m, { id: 'u' + Date.now(), who: 0, text: [...x].slice(0, CHAT_MAX).join(''), at: new Date().toISOString() }].slice(-50)); setText(''); };
+  const latest = (who: number) => { for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].who === who) return Date.now() - Date.parse(msgs[i].at) < CHAT_BUBBLE_MS ? msgs[i] : undefined; };
+  const list = useRef<HTMLDivElement>(null); useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [msgs.length]);
+  return <section>
+    <div className="intro"><h2>แชทในเมือง: ข้อความขึ้นเป็นบอลลูนเหนือหัว</h2>
+      <p>ตามที่พี่ดิวเลือก: ทุกคนในเกมเห็น · พิมพ์อิสระได้ไม่เกิน {CHAT_MAX} ตัวอักษร · บอลลูนอยู่เหนือหัว 8 วินาทีแล้วจางหาย · กล่องประวัติแชทล่าสุด 50 ข้อความ · ปุ่มข้อความสำเร็จรูป 8 แบบ · Manager ลบข้อความที่ไม่เหมาะสมได้ · ส่งได้ทุก 3 วินาทีต่อคน (กันสแปม) · ผู้สังเกตการณ์แชทได้ · ปุ่ม 💬 แชท อยู่ที่แถบล่างพร้อมตัวเลขข้อความใหม่</p></div>
+    <div className="split">
+      <div className="stage">
+        <Canvas camera={{ position: [0, 3.6, 9.5], fov: 42 }} dpr={[1, 2]}>
+          <color attach="background" args={['#1e1b4b']} /><Lights />
+          <Clock onTick={() => { const t = performance.now(); if (t - lastFrame.current > 250) { lastFrame.current = t; force(x => x + 1); } }} />
+          <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[5, 48]} /><meshStandardMaterial color="#312e81" emissive="#7c3aed" emissiveIntensity={0.15} /></mesh>
+          {CREW.map((c, i) => { const a = ([2, 0, 1, 3, 4][i] - 2) * 0.42; const x = Math.sin(a) * 3.6, z = -Math.cos(a) * 3.6 + 2.6; const m = latest(i); const col = DEPARTMENTS[c.dept].color;
+            return <group key={i} position={[x, 0, z + (i === 0 ? 0.8 : 0)]}>
+              <AvatarMesh avatar={c.av} color={col} position={[0, 0, 0]} scale={0.8} rotationY={-a * 0.6} />
+              <Html position={[0, 1.6, 0]} center distanceFactor={7}><div className="tag3 nm" style={{ background: col }}>{c.name}</div></Html>
+              {m && <ChatBubble key={m.id} text={m.text} at={m.at} y={2.15} accent={col} />}
+            </group>; })}
+          <OrbitControls target={[0, 1.2, 0]} maxPolarAngle={1.45} />
+        </Canvas>
+      </div>
+      <div className="list chatbox">
+        <div className="hist" ref={list}>{msgs.map(m => <div key={m.id} className={'row' + (m.who === 0 ? ' me' : '')}><b style={{ color: DEPARTMENTS[CREW[m.who].dept].color }}>{CREW[m.who].name}</b><span>{m.text}</span><i>{new Date(Date.parse(m.at) + 7 * 3600000).toISOString().slice(11, 16)}</i></div>)}</div>
+        <div className="chips">{CHAT_QUICK.map(q => <button key={q} onClick={() => send(q)}>{q}</button>)}</div>
+        <form className="send" onSubmit={e => { e.preventDefault(); send(text); }}><input value={text} maxLength={CHAT_MAX} placeholder="ลองพิมพ์ แล้วดูบอลลูนบนหัว 'คุณ'" onChange={e => setText(e.target.value)} /><span className="small">{[...text].length}/{CHAT_MAX}</span><button>ส่ง</button></form>
+        <p className="small">หน้านี้เป็นตัวอย่าง เพื่อนๆ ในภาพพิมพ์อัตโนมัติ ข้อความที่พี่ดิวพิมพ์จะไม่ถูกส่งไปที่ไหน</p>
+      </div>
+    </div>
+  </section>;
+}
 function App() {
   const [tab, setTab] = useState(0);
-  const TABS = ['ชุดตัวละคร', 'ของแต่งเมือง', 'กลไกหลังตอบ 4 ข้อ'];
+  const TABS = ['ของแต่งตัว', 'ของแต่งโซนทีม', 'ต้นไม้ในเมือง', 'แชทบนหัว'];
   return <>
-    <header><div className="w"><h1>DDP City v0.19 ตัวอย่าง 3 มิติจากโมเดลในเกมจริง</h1><p>ทุกภาพในหน้านี้วาดด้วยโค้ดตัวละครและของแต่งชุดเดียวกับเกม ยังไม่ได้ขึ้นระบบจริง รอพี่ดิวตกลงก่อน</p>
+    <header><div className="w"><h1>DDP City v0.20 ตัวอย่าง: ของใหม่ 60 ชิ้น · ต้นไม้ใหม่ · แชท</h1><p>ทุกภาพวาดด้วยโค้ดชุดเดียวกับเกมจริง ยังไม่ขึ้นระบบจริง รอพี่ดิวตกลงก่อน</p>
       <nav>{TABS.map((t, i) => <button key={t} className={tab === i ? 'on' : ''} onClick={() => setTab(i)}>{t}</button>)}</nav></div></header>
-    <main className="w"><Suspense fallback={<p>กำลังโหลด…</p>}>{tab === 0 ? <Wardrobe /> : tab === 1 ? <Decor /> : <Mechanics />}</Suspense></main>
+    <main className="w"><Suspense fallback={<p>กำลังโหลด…</p>}>{tab === 0 ? <Wardrobe /> : tab === 1 ? <Decor /> : tab === 2 ? <TreesView /> : <ChatDemo />}</Suspense></main>
   </>;
 }
 createRoot(document.getElementById('root')!).render(<App />);

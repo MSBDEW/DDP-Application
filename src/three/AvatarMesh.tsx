@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import type { Group } from 'three';
 import type { Avatar } from '../game/economy';
 import { HAIR_COLORS } from '../game/catalog';
+import { HatV20, FaceV20, BackV20, HandV20, SuitDetailV20, SUIT_LOOK_V20, HIDE_HAIR_V20 } from './ItemsV20';
 
 const black = <meshBasicMaterial color="#111" />;
 const PI = Math.PI;
@@ -92,7 +93,7 @@ function Hat({ id, color }: { id?: string; color: string }) {
     case 'santa': return <group position={[0, 1.2, 0]}><mesh position={[0, 0.02, 0]}><torusGeometry args={[0.33, 0.07, 8, 20]} /><meshStandardMaterial color="#f8fafc" /></mesh><mesh position={[0.05, 0.3, -0.03]} rotation={[0, 0, -0.35]}><coneGeometry args={[0.32, 0.65, 16]} /><meshStandardMaterial color="#dc2626" /></mesh><mesh position={[0.2, 0.58, -0.03]}><sphereGeometry args={[0.08, 10, 8]} /><meshStandardMaterial color="#f8fafc" /></mesh></group>;
     case 'party': return <group position={[0, 1.3, 0]} rotation={[0, 0, 0.15]}><mesh position={[0, 0.25, 0]}><coneGeometry args={[0.2, 0.55, 16]} /><meshStandardMaterial color="#a855f7" emissive="#7c3aed" emissiveIntensity={0.2} /></mesh>{[0.1, 0.25, 0.4].map(y => <mesh key={y} position={[0, y, 0]}><torusGeometry args={[0.2 * (1 - (y + 0.02) / 0.55) + 0.01, 0.015, 6, 16]} /><meshStandardMaterial color="#fde047" /></mesh>)}<mesh position={[0, 0.55, 0]}><sphereGeometry args={[0.06, 8, 6]} /><meshStandardMaterial color="#f472b6" /></mesh></group>;
     case 'halo': return <mesh ref={halo} position={[0, 1.55, 0]} rotation={[PI / 2, 0, 0]}><torusGeometry args={[0.22, 0.03, 8, 24]} /><meshStandardMaterial color="#fde68a" emissive="#fbbf24" emissiveIntensity={1.5} /></mesh>;
-    default: return null;
+    default: return <HatV20 id={id} color={color} />;
   }
 }
 
@@ -106,7 +107,7 @@ function FaceItem({ id }: { id?: string }) {
       <mesh position={[0.22, -0.13, 0.2]} rotation={[0.4, -0.7, 0]}><cylinderGeometry args={[0.012, 0.012, 0.28, 6]} /><meshStandardMaterial color="#111827" /></mesh>
       <mesh position={[0.1, -0.15, 0.31]}><sphereGeometry args={[0.03, 8, 6]} /><meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.6} /></mesh></group>;
     case 'clown': return <mesh position={[0, 0.95, 0.33]}><sphereGeometry args={[0.06, 12, 10]} /><meshStandardMaterial color="#ef4444" emissive="#b91c1c" emissiveIntensity={0.3} /></mesh>;
-    default: return null;
+    default: return <FaceV20 id={id} />;
   }
 }
 
@@ -122,7 +123,7 @@ function Back({ id, color }: { id?: string; color: string }) {
     <mesh><cylinderGeometry args={[0.1, 0.1, 0.42, 12]} /><meshStandardMaterial color="#94a3b8" metalness={0.7} roughness={0.3} /></mesh>
     <mesh position={[0, 0.25, 0]}><coneGeometry args={[0.1, 0.12, 12]} /><meshStandardMaterial color={color} /></mesh>
     <mesh ref={x < 0 ? flap : undefined} position={[0, -0.3, 0]} rotation={[PI, 0, 0]}><coneGeometry args={[0.07, 0.22, 10]} /><meshStandardMaterial color="#f97316" emissive="#f59e0b" emissiveIntensity={2} transparent opacity={0.85} /></mesh></group>)}</group>;
-  return null;
+  return <BackV20 id={id} color={color} />;
 }
 
 /** Item held in the right hand (v0.19). */
@@ -136,7 +137,7 @@ function HandItem({ id, color }: { id?: string; color: string }) {
     case 'tablet': return <group position={[0, 0.08, 0.06]} rotation={[-0.9, 0, 0]}><mesh><boxGeometry args={[0.2, 0.27, 0.015]} /><meshStandardMaterial color="#1f2937" /></mesh><mesh position={[0, 0, 0.009]}><planeGeometry args={[0.17, 0.23]} /><meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={0.8} /></mesh></group>;
     case 'briefcase': return <group position={[0, -0.1, 0]}><mesh><boxGeometry args={[0.07, 0.22, 0.3]} /><meshStandardMaterial color="#5b3a1e" roughness={0.5} /></mesh><mesh position={[0, 0.13, 0]}><torusGeometry args={[0.04, 0.012, 6, 12, PI]} /><meshStandardMaterial color="#111827" /></mesh><mesh position={[0.036, 0.04, 0]}><boxGeometry args={[0.005, 0.03, 0.06]} /><meshStandardMaterial color="#fbbf24" metalness={0.9} roughness={0.2} /></mesh></group>;
     case 'minitrophy': return <group ref={g} position={[0, 0.05, 0]}><mesh position={[0, 0.02, 0]}><boxGeometry args={[0.08, 0.04, 0.08]} /><meshStandardMaterial color="#1f2937" /></mesh><mesh position={[0, 0.08, 0]}><cylinderGeometry args={[0.015, 0.03, 0.08, 10]} /><meshStandardMaterial color="#fbbf24" metalness={0.9} roughness={0.2} /></mesh><mesh position={[0, 0.17, 0]}><cylinderGeometry args={[0.07, 0.025, 0.11, 14, 1, true]} /><meshStandardMaterial color="#fbbf24" metalness={0.9} roughness={0.15} emissive="#b45309" emissiveIntensity={0.3} side={2} /></mesh></group>;
-    default: return null;
+    default: return <HandV20 id={id} color={color} />;
   }
 }
 
@@ -161,7 +162,7 @@ function SuitDetail({ id, color, w }: { id?: string; color: string; w: number })
     case 'bizsuit': return <group><mesh position={[0, 0.58, r * 0.86]} rotation={[0, 0, PI]}><coneGeometry args={[0.09, 0.2, 3]} /><meshStandardMaterial color="#f8fafc" /></mesh><mesh position={[0, 0.55, r * 0.9]}><boxGeometry args={[0.035, 0.18, 0.012]} /><meshStandardMaterial color={color} /></mesh><mesh position={[0, 0.4, r * 0.9]}><sphereGeometry args={[0.015, 6, 6]} /><meshStandardMaterial color="#9ca3af" /></mesh></group>;
     case 'pilot': return <group><mesh position={[0, 0.48, r * 0.92]}><boxGeometry args={[0.02, 0.38, 0.01]} /><meshStandardMaterial color="#cbd5e1" metalness={0.8} /></mesh><mesh position={[-0.11, 0.58, r * 0.85]}><circleGeometry args={[0.04, 12]} /><meshStandardMaterial color={color} /></mesh><mesh position={[0.11, 0.58, r * 0.85]}><boxGeometry args={[0.07, 0.04, 0.01]} /><meshStandardMaterial color="#fbbf24" /></mesh><mesh position={[0, 0.3, 0]}><cylinderGeometry args={[r + 0.01, r + 0.01, 0.05, 16, 1, true]} /><meshStandardMaterial color="#1f2937" side={2} /></mesh></group>;
     case 'ddpjacket': return <group><mesh position={[0, 0.5, -r * 0.9]} rotation={[0, PI, 0]}><planeGeometry args={[0.22, 0.14]} /><meshStandardMaterial color="#fbbf24" metalness={0.8} roughness={0.3} emissive="#b45309" emissiveIntensity={0.3} /></mesh>{[-1, 1].map(k => <mesh key={k} position={[k * 0.07, 0.58, r * 0.88]} rotation={[0, 0, k * 0.5]}><boxGeometry args={[0.05, 0.22, 0.012]} /><meshStandardMaterial color="#262626" /></mesh>)}<mesh position={[0, 0.48, r * 0.92]}><boxGeometry args={[0.012, 0.36, 0.01]} /><meshStandardMaterial color="#d1d5db" metalness={0.9} /></mesh></group>;
-    default: return null;
+    default: return <SuitDetailV20 id={id} color={color} w={w} />;
   }
 }
 
@@ -174,10 +175,10 @@ export function AvatarMesh({ avatar, color, position, scale = 1, bob = true, rot
   });
   const hc = HAIR_COLORS[(avatar.hairColor ?? avatar.hair) % HAIR_COLORS.length];
   const bodyW = avatar.body === 'm' ? 0.3 : avatar.body === 'f' ? 0.24 : 0.27;
-  const look = SUIT_LOOK[avatar.suit ?? ''];
+  const look = SUIT_LOOK[avatar.suit ?? ''] ?? SUIT_LOOK_V20[avatar.suit ?? ''];
   const banana = avatar.suit === 'banana';
   const top = look?.top || color, sleeve = look?.sleeve || top, legs = look?.legs ?? '#1e293b', shoe = look?.shoe ?? '#0f172a';
-  const hideHair = ['helmet', 'chicken', 'beanie'].includes(avatar.hat ?? '');
+  const hideHair = ['helmet', 'chicken', 'beanie', ...HIDE_HAIR_V20].includes(avatar.hat ?? '');
   const sx = bodyW * 0.85 + 0.06; // shoulder x
   return (
     <group ref={g} position={position} scale={scale} rotation={[0, rotationY, 0]}>

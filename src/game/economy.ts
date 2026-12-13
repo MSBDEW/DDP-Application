@@ -73,7 +73,18 @@ export interface GameState {
   teamLv?: Partial<Record<DeptId, number>>; fundSpent?: Partial<Record<DeptId, number>>;
   userLog?: { by: string; userId: string; at: string; what: string }[];
   lmCustom?: Record<string, LeadMeasure>; lmRequests?: LmRequest[]; lmAssigns?: { by: string; userId: string; lmIds: string[]; at: string }[];
+  /** v0.20 city chat: last CHAT_KEEP messages, seen by everyone; bubble shows over the sender's head for CHAT_BUBBLE_MS. */
+  chats?: ChatMsg[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
+}
+export interface ChatMsg { id: string; userId: string; text: string; at: string }
+export const CHAT_MAX = 60, CHAT_KEEP = 50, CHAT_BUBBLE_MS = 8000, CHAT_GAP_MS = 3000;
+export const CHAT_QUICK = ['สู้ๆ! 💪', 'ทำ LM แล้ว ✅', 'ขอบคุณครับ/ค่ะ 🙏', 'เจอกันที่ประชุม 🎤', 'ใครยังไม่ทำ LM บ้าง? 👀', 'เก่งมาก 👏', 'สวัสดีครับ/ค่ะ 👋', 'ทีมเราไปต่อ! 🚀'];
+/** Latest message of a user still inside the bubble window, if any. */
+export function chatBubbleOf(s: GameState, userId: string, nowMs: number): ChatMsg | undefined {
+  const c = s.chats ?? [];
+  for (let i = c.length - 1; i >= 0; i--) { if (c[i].userId === userId) return nowMs - Date.parse(c[i].at) < CHAT_BUBBLE_MS ? c[i] : undefined; }
+  return undefined;
 }
 
 export type Action =
@@ -128,6 +139,8 @@ export type Action =
   | { type: 'donate'; userId: string; coins: number; at: string }
   | { type: 'teamLevelUp'; by: string; deptId: DeptId; at: string }
   | { type: 'setPet'; userId: string; pet: string; at: string }
+  | { type: 'chat'; userId: string; text: string; at: string; id: string }
+  | { type: 'deleteChat'; by: string; chatId: string }
   | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
 
 const zeroDept = <T,>(v: T) => Object.fromEntries(DEPARTMENTS.map(d => [d.id, v])) as Record<DeptId, T>;
@@ -460,6 +473,19 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
     }
     case 'leaveMeeting':
       return ok({ inMeeting: s.inMeeting.filter(id => id !== a.userId) });
+    case 'chat': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return fail('ไม่ได้รับอนุญาต');
+      const text = a.text.replace(/\s+/g, ' ').trim();
+      if (!text) return fail('พิมพ์ข้อความก่อนส่ง');
+      if ([...text].length > CHAT_MAX) return fail(`ข้อความยาวได้ไม่เกิน ${CHAT_MAX} ตัวอักษร`);
+      const last = [...(s.chats ?? [])].reverse().find(c => c.userId === u.id);
+      if (last && Date.parse(a.at) - Date.parse(last.at) < CHAT_GAP_MS) return fail('ส่งถี่ไป รอสักครู่นะ');
+      return ok({ chats: [...(s.chats ?? []), { id: a.id, userId: u.id, text, at: a.at }].slice(-CHAT_KEEP) });
+    }
+    case 'deleteChat': {
+      if (userById(s, a.by)?.role !== 'manager') return fail('เฉพาะ Manager ลบข้อความได้');
+      return ok({ chats: (s.chats ?? []).filter(c => c.id !== a.chatId) });
+    }
     case 'commit':
       if (!a.text.trim()) return fail('พิมพ์สิ่งที่จะทำ');
       return ok({ commitments: [...s.commitments, { id: a.id, userId: a.userId, weekKey: isoWeekKey(new Date(a.at)), text: a.text.trim() }] });

@@ -22,15 +22,17 @@ import { BoardPage } from './BoardPage';
 import { NewsCenter } from './NewsCenter';
 import { DecorMode } from './DecorMode';
 import { HeadPanel } from './HeadPanel';
+import { ChatPanel, useChatUnread } from './ChatPanel';
 import type { DeptId } from '../game/catalog';
 
 const AvatarPreview = lazy(() => import('./AvatarPreview').then(m => ({ default: m.AvatarPreview })));
-type Sheet = null | 'zone' | 'head' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news';
+type Sheet = null | 'zone' | 'head' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news' | 'chat';
 export const EMPTY_CLICK = 'ddp:empty-click';
 
 export function Hud({ user, view, onView, onLogout }: { user: User; view: View; onView: (v: View) => void; onLogout: () => void }) {
   const s = useGame(); const store = useStore(); const now = useNow(5000);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const chatUnread = useChatUnread(user.id, sheet === 'chat');
   const [toast, setToast] = useState<{ text: string; good?: boolean } | null>(null);
   // launch gift: claim automatically on entering the game during the window and celebrate with a popup
   const [gift, setGift] = useState<{ from: number; to: number; team: boolean } | null>(null);
@@ -207,6 +209,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
             {isObs ? <button onClick={() => { setBoard(true); setSheet(null); }}>📊<span>บอร์ด</span></button>
               : <button className={view.kind === 'zone' ? 'on' : ''} onClick={() => { onView({ kind: 'zone', dept: user.deptId }); setSheet('zone'); }}>🏗️<span>โซนทีม</span></button>}
             <button onClick={() => { sfx('join'); store.dispatch({ type: 'joinMeeting', userId: user.id, at: nowIso() }); onView({ kind: 'meeting' }); setSheet(null); }}>🎤<span>ประชุม</span></button>
+            <button className={sheet === 'chat' ? 'on' : ''} onClick={() => setSheet(sheet === 'chat' ? null : 'chat')}>💬<span>แชท</span>{chatUnread > 0 && <b className="badge">{chatUnread > 9 ? '9+' : chatUnread}</b>}</button>
             <button className={sheet === 'avatar' ? 'on' : ''} onClick={openAvatar}>🧑‍🎤<span>แต่งตัว</span></button>
             {isMgr && <button onClick={() => setSheet('manager')}>🛠️<span>Manager</span></button>}
             <button onClick={() => setSheet('menu')}>☰<span>เมนู</span></button>
@@ -233,6 +236,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </aside>
       )}
       {sheet === 'quiz' && <QuizSheet s={s} user={user} now={now} onClose={() => setSheet(null)} onAnswer={c => { const e = store.dispatch({ type: 'answerQuiz', userId: user.id, at: nowIso(), choice: c }); if (e) show(e); return e; }} />}
+      {sheet === 'chat' && <ChatPanel user={user} onClose={() => setSheet(null)} toast={show} />}
       {sheet === 'news' && <NewsCenter user={user} onClose={() => setSheet(null)} onSpecial={() => setSheet('special')} toast={show} />}
       {sheet === 'guide' && <GuideSheet s={s} user={user} onClose={() => setSheet(null)} />}
       {sheet === 'special' && <SpecialSheet s={s} user={user} now={now} onClose={() => setSheet(null)} onDone={a => { const e = store.dispatch({ type: 'completeSpecial', userId: user.id, at: nowIso(), answers: a }); e ? show(e) : show('ส่งแล้ว ได้รางวัลกิจกรรมพิเศษ 🎉', true); return e; }} />}

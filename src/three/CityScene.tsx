@@ -24,6 +24,8 @@ import { nextMeetingDay } from '../game/time';
 import { hidingSpot } from '../game/quiz';
 import { isOnline, specialOf } from '../game/economy';
 import { FONT, makeTexture, textTexture } from './labels';
+import { ChatBubble } from './ChatBubble';
+import { chatBubbleOf } from '../game/economy';
 
 const DOT = makeTexture(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
 export const DISTRICT_POS: Record<DeptId, [number, number, number]> = {
@@ -84,11 +86,13 @@ const DOT_TEX = makeTexture(64, 64, c => { c.fillStyle = '#22c55e55'; c.beginPat
 /** Avatar with its in-game name floating above the head. */
 function Person({ s, u, color, position, scale = 0.8, rotationY, me, tag = true }: { s: GameState; u: User; color: string; position: [number, number, number]; scale?: number; rotationY?: number; me?: string; tag?: boolean }) {
   const level = u.role === 'manager' ? 0 : u.role === 'observer' ? -1 : playerLevel(s, u.id).level;
+  const chat = chatBubbleOf(s, u.id, Date.now() + getOffset());
   return (
     <group position={position}>
       <AvatarMesh avatar={u.avatar} color={color} position={[0, 0, 0]} scale={scale} rotationY={rotationY} />
       {u.pet && <PetMesh id={u.pet} position={[0.42 * scale, 0, 0.18 * scale]} scale={scale * 1.1} />}
       {(tag || u.id === me) && <NameTag name={u.gameName} level={level} color={color} y={1.85 * scale} mine={u.id === me} online={isOnline(s, u.id, new Date())} />}
+      {chat && <ChatBubble key={chat.id} text={chat.text} at={chat.at} y={1.85 * scale + 0.55} accent={color} now={() => Date.now() + getOffset()} />}
     </group>
   );
 }

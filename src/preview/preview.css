@@ -55,3 +55,9 @@ s{color:#9aa6bb;font-size:13px}
 .card p{color:var(--mute)}
 button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 @media(max-width:600px){table{font-size:13.5px}th,td{padding:6px 5px}}
+.tag3.nm { color:#fff; font-weight:800; }
+.chatbox .hist { height:300px; overflow:auto; display:flex; flex-direction:column; gap:6px; padding:8px; background:#0b1230; border-radius:12px; margin-bottom:8px; }
+.chatbox .row { align-self:flex-start; max-width:85%; background:#1e293b; color:#fff; border-radius:12px 12px 12px 4px; padding:5px 10px; display:flex; flex-direction:column; }
+.chatbox .row.me { align-self:flex-end; background:#155e75; border-radius:12px 12px 4px 12px; }
+.chatbox .row b { font-size:11px; } .chatbox .row i { font-size:10px; opacity:.6; align-self:flex-end; font-style:normal; }
+.chatbox .send { display:flex; gap:6px; align-items:center; margin-top:6px; } .chatbox .send input { flex:1; padding:8px; border-radius:10px; }
