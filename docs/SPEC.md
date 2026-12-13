@@ -337,3 +337,7 @@ Target running time: ≤15 minutes, with a timer on screen.
 ## §27 v0.20.2 — Exact LM pay for every department (Dew, 2026-12-13)
 - Dew: make LM pay equal across all departments. Before, each LM tick was rounded on its own, so the total drifted by LM count and team-level multiplier (e.g. Solution 1 daily + 1 weekly = 17 × 6 = 102/week; with a ×1.13 team multiplier, 20 ticks of 5.65 would pay 6 each = 120 instead of 113).
 - Now: each LM entry stores its exact value (`lmExact`), and pay is carried over per person within the ISO week: paid = round(total so far incl. this tick) − round(total before). Coins and bricks stay whole numbers and a disciplined week pays exactly the planned amount (100 before multiplier) in every department. Streak bonuses and the team-size brick factor are unchanged.
+
+## §28 v0.20.3 — Weekly LM cap includes event LMs (Dew, 2026-12-13)
+- Dew chose: event LMs (Assets: send pallets, sort damaged pallets) count inside the same weekly LM pay cap as everyone else, not as extra pay.
+- `LM_WEEK_CAP = 100` (before team-level multiplier) per person per ISO week, tracked by `lmBase` on LM ledger entries. An event LM still pays 10 if there is room (so it can make up a missed day) and is always recorded as work done; once the cap is reached the entry pays 0 and its reason says "ครบเพดาน LM สัปดาห์นี้". Rules guide updated.

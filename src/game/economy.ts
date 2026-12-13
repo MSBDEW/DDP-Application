@@ -27,7 +27,8 @@ export interface User {
 export interface LmLog { key: string; userId: string; lmId: string; deptId: DeptId; occ: string; dateKey: string; value?: number; at: string }
 export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; bricks: number; reason: string; at: string; gift?: boolean;
   /** v0.19: team-fund points from a donation (coins × headcount factor); fair = bricks already headcount-adjusted. */ fund?: number; fair?: boolean;
-  /** v0.20.2: exact (unrounded) LM pay [coins, bricks] before rounding; whole-number pay carries the remainder within the week. */ lmExact?: [number, number] }
+  /** v0.20.2: exact (unrounded) LM pay [coins, bricks] before rounding; whole-number pay carries the remainder within the week. */ lmExact?: [number, number];
+  /** v0.20.3: LM pay before the team multiplier, counted toward the weekly LM cap. */ lmBase?: number }
 export interface Quest { id: string; deptId: DeptId | 'all'; titleTh: string; rewardCoins: number; rewardBricks: number; completedBy: string[]; at: string }
 export interface Commitment { id: string; userId: string; weekKey: string; text: string; result?: string }
 export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
@@ -293,6 +294,8 @@ export const decoRefund = (x: PlacedDeco) => x.paid ?? DECORATIONS.find(d => d.i
  *  (= 100 coins / 100 bricks before the team-level multiplier), whatever the number or mix of LMs. Returns the multiplier per LM tick. */
 /** Round a running total to a whole number, ignoring float noise (16.666…×6 = 100). */
 export const carryRound = (n: number) => Math.round(Math.round(n * 1e6) / 1e6);
+/** v0.20.3: max LM pay per person per week before the team-level multiplier (a full week of own LMs = 100). */
+export const LM_WEEK_CAP = 100;
 export function lmShare(u: User) {
   const fs = u.activeLmIds.map(id => lmById(id)?.frequency); const slots = fs.filter(f => f === 'daily').length * 5 + fs.filter(f => f === 'weekly').length;
   return slots ? 10 / slots : 1;
@@ -388,10 +391,12 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const base = lm.frequency === 'event' ? REWARD.lmDaily : REWARD.lmDaily * share * late;
       // v0.20.2 carry-over rounding: pay whole numbers, but carry each person's remainder within the week so a full week
       // pays exactly the planned total (e.g. 100) whatever the number of LMs or team-level multiplier.
-      const exC = base * mult; const exB = REWARD.lmBricks * (lm.frequency === 'event' ? 1 : share) * mult;
-      const wk = isoWeekKey(now); let sumC = 0, sumB = 0;
-      for (const e of s.ledger) if (e.lmExact && e.userId === u.id && isoWeekKey(new Date(e.at)) === wk) { sumC += e.lmExact[0]; sumB += e.lmExact[1]; }
-      const ledger = [...s.ledger, { userId: u.id, deptId: u.deptId, coins: carryRound(sumC + exC) - carryRound(sumC), bricks: carryRound(sumB + exB) - carryRound(sumB), lmExact: [exC, exB] as [number, number], reason: `LM ${lm.code}${mult > 1 ? ` ×${mult}` : ''}`, at: a.at }];
+      // v0.20.3 (Dew): event LMs count inside the same weekly LM cap (100 before multiplier) as everyone else.
+      const wk = isoWeekKey(now); let sumC = 0, sumB = 0, sumBase = 0;
+      for (const e of s.ledger) if (e.lmExact && e.userId === u.id && isoWeekKey(new Date(e.at)) === wk) { sumC += e.lmExact[0]; sumB += e.lmExact[1]; sumBase += e.lmBase ?? 0; }
+      const allowed = Math.max(0, Math.min(base, LM_WEEK_CAP - sumBase)); const ratio = base > 0 ? allowed / base : 0; const capped = allowed < base - 1e-9;
+      const exC = allowed * mult; const exB = REWARD.lmBricks * (lm.frequency === 'event' ? 1 : share) * ratio * mult;
+      const ledger = [...s.ledger, { userId: u.id, deptId: u.deptId, coins: carryRound(sumC + exC) - carryRound(sumC), bricks: carryRound(sumB + exB) - carryRound(sumB), lmExact: [exC, exB] as [number, number], lmBase: allowed, reason: `LM ${lm.code}${mult > 1 ? ` ×${mult}` : ''}${capped ? ' (ครบเพดาน LM สัปดาห์นี้)' : ''}`, at: a.at }];
       const after2 = { ...s, logs };
       if (lm.frequency === 'daily') {
         const before = streakOf(s, u.id, now); const after = streakOf(after2, u.id, now);

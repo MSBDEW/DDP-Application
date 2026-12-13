@@ -32,3 +32,20 @@ test('carry-over with a team-level multiplier keeps the weekly total exact (20 t
   for (let i = 0; i < 20; i++) { paid += carryRound(sum + 5 * 1.13) - carryRound(sum); sum += 5 * 1.13; }
   expect(paid).toBe(113); // per-tick rounding would give round(5.65)=6 × 20 = 120
 });
+
+test('v0.20.3: Assets event LMs count inside the 100/week LM cap', () => {
+  let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('p', 'asset'), { type: 'approveUser', by: 'm', userId: 'p' } as any, { type: 'setActiveLms', userId: 'p', lmIds: ['ast-1', 'ast-2', 'ast-3'] } as any);
+  const lmCoins = () => s.ledger.filter(e => e.userId === 'p' && e.lmExact).reduce((a, e) => a + e.coins, 0);
+  for (const d of days.slice(0, 4)) s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: `${d}T03:00:00Z` } as any);
+  expect(lmCoins()).toBe(80);
+  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-2', value: 1, at: '2026-12-18T02:00:00Z' } as any); // event fills the missed day
+  expect(lmCoins()).toBe(90);
+  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: '2026-12-18T03:00:00Z' } as any);
+  expect(lmCoins()).toBe(100);
+  const r = applyAction(s, { type: 'logLm', userId: 'p', lmId: 'ast-3', value: 1, at: '2026-12-18T04:00:00Z' } as any);
+  expect(r.error).toBeUndefined(); // still recorded as work done
+  s = r.state; expect(lmCoins()).toBe(100); // but no pay beyond the weekly cap
+  expect(s.ledger[s.ledger.length - 1].reason).toContain('ครบเพดาน');
+  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: '2026-12-21T03:00:00Z' } as any); // new week resets
+  expect(lmCoins()).toBe(120);
+});
