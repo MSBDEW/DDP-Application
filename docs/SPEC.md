@@ -341,3 +341,8 @@ Target running time: ≤15 minutes, with a timer on screen.
 ## §28 v0.20.3 — Weekly LM cap includes event LMs (Dew, 2026-12-13)
 - Dew chose: event LMs (Assets: send pallets, sort damaged pallets) count inside the same weekly LM pay cap as everyone else, not as extra pay.
 - `LM_WEEK_CAP = 100` (before team-level multiplier) per person per ISO week, tracked by `lmBase` on LM ledger entries. An event LM still pays 10 if there is room (so it can make up a missed day) and is always recorded as work done; once the cap is reached the entry pays 0 and its reason says "ครบเพดาน LM สัปดาห์นี้". Rules guide updated.
+
+## §29 v0.21.0 — Trial-week free team levels (Dew, 2026-12-14)
+- Mon 14 – Fri 18 Dec 2026 only (`TRIAL_LEVEL_GIFT`). Each day, a department whose every approved player enters the game AND finishes all of their daily LMs gets +1 team Lv automatically, no bricks or fund used. Once per dept per day (`teamGiftDays`), max +5 Lv. Granted the moment the last member finishes. Departments with no members get nothing.
+- Zone panel shows the trial status: done today ✅ or how many members are still missing, and the levels earned so far.
+- Announced on the news board (category special).

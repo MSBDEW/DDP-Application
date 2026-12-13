@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { deptById, DEPARTMENTS, DeptId, LEVEL_MULT, lmById, lmCountOf, minLmsFor } from '../game/catalog';
-import { bricksOf, whole, deptScore, headcountFactor, isOnline, lmDoneNow, pendingDailyLms, playerLevel, REWARD, streakOf, TEAM_PERKS, teamLevel, teamTitle, User } from '../game/economy';
+import { activeOn, bricksOf, TRIAL_LEVEL_GIFT, whole, deptScore, headcountFactor, isOnline, lmDoneNow, pendingDailyLms, playerLevel, REWARD, streakOf, TEAM_PERKS, teamLevel, teamTitle, User } from '../game/economy';
 import { bkkDateKey, nextMeetingDay } from '../game/time';
 import { zoneSize } from '../game/zoneGrid';
 import { fmt, fmtInt, nowIso, uid, useGame, useNow, useStore } from './hooks';
@@ -45,6 +45,11 @@ export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHe
       </div>
       <div className="team-lv">
         <div className="tl-head"><b>⭐ {teamTitle(lvl)} · Lv {lvl}/50</b><small>{team.max ? 'เลเวลสูงสุดแล้ว 🎉 กองทุนยังสะสมต่อได้' : `กองทุน ${fmt(team.fund)}/${fmt(team.need)}`}</small></div>
+        {today >= TRIAL_LEVEL_GIFT.from && today <= TRIAL_LEVEL_GIFT.to && members.length > 0 && (() => {
+          const got = (s.teamGiftDays?.[deptId] ?? []).includes(today);
+          const left = members.filter(u => !activeOn(s, u.id, today) || pendingDailyLms(s, u.id, today).length > 0).length;
+          return <small className="trial-gift">🎁 ช่วงทดลอง 14–18 ธ.ค.: ทุกคนในทีมเข้าเกมและทำ LM รายวันครบ = ทีม +1 Lv ฟรี · {got ? 'วันนี้ได้แล้ว ✅' : `วันนี้เหลืออีก ${left} คน`} · ได้แล้ว {(s.teamGiftDays?.[deptId] ?? []).length} Lv</small>;
+        })()}
         <i className="xp big"><i style={{ width: `${pct}%`, background: dept.color }} /></i>
         {mine && <div className="donate"><span>💝 บริจาคเหรียญให้ทีม</span>{[10, 50, 100].map(n => <button key={n} className="sm" onClick={() => donate(n)}>{n}</button>)}
           <input type="number" min={1} inputMode="numeric" placeholder="จำนวน" value={don} onChange={e => setDon(e.target.value.replace(/\D/g, ''))} /><button className="sm primary" disabled={!don} onClick={() => donate(+don)}>บริจาค</button></div>}

@@ -3,12 +3,12 @@ import { applyAction, carryRound, coinsOf, emptyState, GameState, Action } from 
 
 const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => applyAction(st, a).state, s);
 const reg = (id: string, deptId: any, role?: any): Action => ({ type: 'register', user: { id, username: id, passHash: 'x', firstName: id, lastName: id, gameName: id, deptId, avatar: { body: 'n', hair: 0, skin: '#fff' }, ...(role ? { role } : {}) } } as any);
-const days = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'];
+const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08'];
 
 function fullWeek(deptId: string, lmIds: string[], weekly: string[] = [], extra: string[] = []) {
   let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('p', deptId), { type: 'approveUser', by: 'm', userId: 'p' } as any, { type: 'setActiveLms', userId: 'p', lmIds: [...lmIds, ...weekly, ...extra] } as any);
   for (const d of days) for (const id of lmIds) s = run(s, { type: 'logLm', userId: 'p', lmId: id, value: 1, at: `${d}T03:00:00Z` } as any);
-  for (const id of weekly) s = run(s, { type: 'logLm', userId: 'p', lmId: id, at: '2026-12-17T03:00:00Z' } as any);
+  for (const id of weekly) s = run(s, { type: 'logLm', userId: 'p', lmId: id, at: '2027-01-07T03:00:00Z' } as any);
   const lmEntries = s.ledger.filter(e => e.userId === 'p' && e.lmExact);
   return { coins: lmEntries.reduce((a, e) => a + e.coins, 0), total: coinsOf(s, 'p'), lmEntries };
 }
@@ -38,14 +38,14 @@ test('v0.20.3: Assets event LMs count inside the 100/week LM cap', () => {
   const lmCoins = () => s.ledger.filter(e => e.userId === 'p' && e.lmExact).reduce((a, e) => a + e.coins, 0);
   for (const d of days.slice(0, 4)) s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: `${d}T03:00:00Z` } as any);
   expect(lmCoins()).toBe(80);
-  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-2', value: 1, at: '2026-12-18T02:00:00Z' } as any); // event fills the missed day
+  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-2', value: 1, at: '2027-01-08T02:00:00Z' } as any); // event fills the missed day
   expect(lmCoins()).toBe(90);
-  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: '2026-12-18T03:00:00Z' } as any);
+  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: '2027-01-08T03:00:00Z' } as any);
   expect(lmCoins()).toBe(100);
-  const r = applyAction(s, { type: 'logLm', userId: 'p', lmId: 'ast-3', value: 1, at: '2026-12-18T04:00:00Z' } as any);
+  const r = applyAction(s, { type: 'logLm', userId: 'p', lmId: 'ast-3', value: 1, at: '2027-01-08T04:00:00Z' } as any);
   expect(r.error).toBeUndefined(); // still recorded as work done
   s = r.state; expect(lmCoins()).toBe(100); // but no pay beyond the weekly cap
   expect(s.ledger[s.ledger.length - 1].reason).toContain('ครบเพดาน');
-  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: '2026-12-21T03:00:00Z' } as any); // new week resets
+  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: '2027-01-11T03:00:00Z' } as any); // new week resets
   expect(lmCoins()).toBe(120);
 });

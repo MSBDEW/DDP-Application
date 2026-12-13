@@ -72,7 +72,8 @@ export interface GameState {
   gifts?: Record<string, { users: Record<string, string>; depts: Partial<Record<DeptId, string>> }>;
   bonusXp?: Record<string, number>;
   /** v0.19 team levels 1–50: bought by the dept head from the team fund (members' donations). */
-  teamLv?: Partial<Record<DeptId, number>>; fundSpent?: Partial<Record<DeptId, number>>;
+  teamLv?: Partial<Record<DeptId, number>>;
+  /** v0.21: trial-week free team levels — days (YYYY-MM-DD) each dept earned +1 Lv. */ teamGiftDays?: Partial<Record<DeptId, string[]>>; fundSpent?: Partial<Record<DeptId, number>>;
   userLog?: { by: string; userId: string; at: string; what: string }[];
   lmCustom?: Record<string, LeadMeasure>; lmRequests?: LmRequest[]; lmAssigns?: { by: string; userId: string; lmIds: string[]; at: string }[];
   /** v0.20 city chat: last CHAT_KEEP messages, seen by everyone; bubble shows over the sender's head for CHAT_BUBBLE_MS. */
@@ -312,7 +313,26 @@ export function applyAction(s: GameState, a: Action): { state: GameState; error?
   setLmRegistry(s.lmCustom);
   if (OBSERVER_BLOCKED.has(a.type) && isObserver(s, actorOf(a))) return { state: s, error: 'ผู้สังเกตการณ์ดูได้อย่างเดียว ไม่ต้องทำ LM หรือใช้อิฐทีม' };
   const r = applyActionInner(s, a);
-  return r.error ? r : { state: withFullLmSets(fairBricks(s, r.state)) };
+  return r.error ? r : { state: teamGiftCheck(withFullLmSets(fairBricks(s, r.state)), a) };
+}
+/** v0.21 (Dew): trial week Mon 14 – Fri 18 Dec 2026. A team whose every approved player enters the game and finishes all
+ *  their daily LMs that day gets +1 team level for free (no bricks/fund), once per day, granted automatically. */
+export const TRIAL_LEVEL_GIFT = { from: '2026-12-14', to: '2026-12-18' };
+export function teamGiftMet(s: GameState, deptId: DeptId, day: string) {
+  const members = s.users.filter(u => u.role === 'player' && u.status === 'approved' && u.deptId === deptId);
+  return members.length > 0 && members.every(u => activeOn(s, u.id, day) && pendingDailyLms(s, u.id, day).length === 0);
+}
+function teamGiftCheck(s: GameState, a: Action): GameState {
+  const at = (a as any).at as string | undefined; if (!at) return s;
+  const t = new Date(at); if (isNaN(t.getTime())) return s;
+  const day = bkkDateKey(t); if (day < TRIAL_LEVEL_GIFT.from || day > TRIAL_LEVEL_GIFT.to) return s;
+  let out = s;
+  for (const d of DEPARTMENTS) {
+    const got = out.teamGiftDays?.[d.id] ?? []; if (got.includes(day) || !teamGiftMet(out, d.id, day)) continue;
+    const lv = Math.min(TEAM_MAX_LEVEL, (out.teamLv?.[d.id] ?? 1) + 1);
+    out = { ...out, teamLv: { ...(out.teamLv ?? {}), [d.id]: lv }, teamGiftDays: { ...(out.teamGiftDays ?? {}), [d.id]: [...got, day] } };
+  }
+  return out;
 }
 /** New bricks a member earned in this action are scaled by the headcount factor (team-wide gifts and awards stay as they are). */
 function fairBricks(prev: GameState, next: GameState): GameState {
