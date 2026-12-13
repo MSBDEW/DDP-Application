@@ -4,6 +4,7 @@ import { Instance, Instances } from '@react-three/drei';
 import { BoxGeometry, BufferAttribute, BufferGeometry, EdgesGeometry, Group, LineSegments, Points } from 'three';
 import type { SkyState } from '../game/sky';
 import { makeTexture } from './labels';
+import { CityTrees } from './Trees';
 
 const rng = (seed: number) => () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
 const DOT = makeTexture(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.5, 'rgba(255,255,255,.7)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
@@ -43,26 +44,6 @@ function Backdrop({ sky }: { sky: SkyState }) {
           <mesh position={[0, 8, 0]}><boxGeometry args={[0.6, 16, 0.6]} /><meshStandardMaterial color="#facc15" wireframe /></mesh>
           <mesh position={[3.5, 16, 0]}><boxGeometry args={[9, 0.5, 0.5]} /><meshStandardMaterial color="#facc15" wireframe /></mesh>
         </group>))}
-    </group>
-  );
-}
-
-/** Trees only along the back and the far sides, away from the four zones. */
-function Trees({ sky }: { sky: SkyState }) {
-  const pts = useMemo(() => {
-    const r = rng(5); const out: [number, number][] = [];
-    for (let i = 0; i < 70; i++) out.push([-40 + r() * 80, -22 - r() * 18]);
-    for (let i = 0; i < 40; i++) { const side = i % 2 ? 1 : -1; out.push([side * (24 + r() * 14), -18 + r() * 36]); }
-    // keep the Manager HQ deck (x -30, z 3, radius ~5) clear
-    return out.filter(([x, z]) => Math.hypot(x + 30, z - 3) > 6.2);
-  }, []);
-  const leaf = sky.season === 'cold' ? '#e2f0e8' : sky.season === 'hot' ? '#65a30d' : '#15803d';
-  return (
-    <group>
-      <Instances limit={150}><coneGeometry args={[0.8, 2, 7]} /><meshStandardMaterial color={leaf} />
-        {pts.map((p, i) => <Instance key={i} position={[p[0], 1.5, p[1]]} scale={0.8 + (i % 4) * 0.2} />)}</Instances>
-      <Instances limit={150}><cylinderGeometry args={[0.13, 0.16, 0.9, 6]} /><meshStandardMaterial color="#713f12" />
-        {pts.map((p, i) => <Instance key={i} position={[p[0], 0.3, p[1]]} />)}</Instances>
     </group>
   );
 }
@@ -135,7 +116,7 @@ export function World({ sky }: { sky: SkyState }) {
       {!sky.isDay && sky.season !== 'rainy' && <Stars />}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.21, -60]}><planeGeometry args={[400, 260]} /><meshStandardMaterial color={sky.season === 'cold' && sky.isDay ? '#5b6f94' : p.ground} /></mesh>
       <Backdrop sky={sky} />
-      <Trees sky={sky} />
+      <CityTrees sky={sky} />
       <Clouds sky={sky} color={p.cloud} />
       {sky.season === 'cold' && <Precip kind="snow" />}
       {sky.season === 'rainy' && <><Precip kind="rain" />{!sky.isDay && <Lightning />}</>}

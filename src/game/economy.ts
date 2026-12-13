@@ -30,7 +30,7 @@ export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; br
 export interface Quest { id: string; deptId: DeptId | 'all'; titleTh: string; rewardCoins: number; rewardBricks: number; completedBy: string[]; at: string }
 export interface Commitment { id: string; userId: string; weekKey: string; text: string; result?: string }
 export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
-export interface MeetingState { date: string; hostId?: string; order: DeptId[]; current: number; screenWeek?: string; screenView?: 'overview' | DeptId | '' }
+export interface MeetingState { date: string; hostId?: string; /** v0.20: plaza open only while the Manager / host runs the meeting. */ open?: boolean; openedAt?: string; openedBy?: string; order: DeptId[]; current: number; screenWeek?: string; screenView?: 'overview' | DeptId | '' }
 export interface DailyRec { board?: boolean; quiz?: 'right' | 'wrong'; minutes?: number; news?: string[]; newsAll?: boolean }
 export type NewsCat = 'award' | 'update' | 'special' | 'dept';
 /** Dew 2026-12-11: four notice categories, each posted for a set number of days (1–30), then kept under "ประกาศเก่า". */
@@ -73,7 +73,25 @@ export interface GameState {
   teamLv?: Partial<Record<DeptId, number>>; fundSpent?: Partial<Record<DeptId, number>>;
   userLog?: { by: string; userId: string; at: string; what: string }[];
   lmCustom?: Record<string, LeadMeasure>; lmRequests?: LmRequest[]; lmAssigns?: { by: string; userId: string; lmIds: string[]; at: string }[];
+  /** v0.20 city chat: last CHAT_KEEP messages, seen by everyone; bubble shows over the sender's head for CHAT_BUBBLE_MS. */
+  chats?: ChatMsg[];
+  /** v0.20 weekly rounds: each closed meeting ends a round; scores restart from zero after it. */
+  rounds?: Round[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
+}
+export interface RoundScore { userId: string; lmPct: number; att: number; main: number; speed: number; play: number; donate: number; bonus: number; total: number; lastAt: string }
+export interface Round { id: string; from: string; closedAt: string; by: string; top: RoundScore[] }
+/** Dew 2026-12-13: main = LM% × 70 + meeting 30 (on time / shift 30, late 15); bonus (tie-break) = speed 0–4 + game play 0–3 + team donation 0–3. */
+export const ROUND_W = { lm: 70, att: 30, attLate: 15, speed: 4, play: 3, donate: 3, donateFull: 100 };
+export const ROUND_PRIZE = [50, 30, 20];
+export interface ChatMsg { id: string; userId: string; text: string; at: string }
+export const CHAT_MAX = 60, CHAT_KEEP = 50, CHAT_BUBBLE_MS = 8000, CHAT_GAP_MS = 3000;
+export const CHAT_QUICK = ['สู้ๆ! 💪', 'ทำ LM แล้ว ✅', 'ขอบคุณครับ/ค่ะ 🙏', 'เจอกันที่ประชุม 🎤', 'ใครยังไม่ทำ LM บ้าง? 👀', 'เก่งมาก 👏', 'สวัสดีครับ/ค่ะ 👋', 'ทีมเราไปต่อ! 🚀'];
+/** Latest message of a user still inside the bubble window, if any. */
+export function chatBubbleOf(s: GameState, userId: string, nowMs: number): ChatMsg | undefined {
+  const c = s.chats ?? [];
+  for (let i = c.length - 1; i >= 0; i--) { if (c[i].userId === userId) return nowMs - Date.parse(c[i].at) < CHAT_BUBBLE_MS ? c[i] : undefined; }
+  return undefined;
 }
 
 export type Action =
@@ -128,6 +146,10 @@ export type Action =
   | { type: 'donate'; userId: string; coins: number; at: string }
   | { type: 'teamLevelUp'; by: string; deptId: DeptId; at: string }
   | { type: 'setPet'; userId: string; pet: string; at: string }
+  | { type: 'chat'; userId: string; text: string; at: string; id: string }
+  | { type: 'deleteChat'; by: string; chatId: string }
+  | { type: 'openMeeting'; by: string; at: string }
+  | { type: 'closeMeeting'; by: string; at: string; id: string }
   | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
 
 const zeroDept = <T,>(v: T) => Object.fromEntries(DEPARTMENTS.map(d => [d.id, v])) as Record<DeptId, T>;
@@ -445,10 +467,11 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
     }
     case 'joinMeeting': {
       const u = userById(s, a.userId); if (!u || u.status !== 'approved') return fail('บัญชีรออนุมัติ');
+      if (!s.meeting.open && !canHost(s, u.id)) return fail('ลานประชุมยังไม่เปิด รอ Manager หรือผู้ดำเนินการประชุมเปิดประชุมก่อนนะ');
       const now = new Date(a.at); const day = bkkDateKey(now);
       const inMeeting = s.inMeeting.includes(u.id) ? s.inMeeting : [...s.inMeeting, u.id];
-      if (bkkWeekday(now) !== 5 || s.attendance[day]?.[u.id]) return ok({ inMeeting });
-      const st = meetingStatus(now);
+      if (!s.meeting.open || s.attendance[day]?.[u.id]) return ok({ inMeeting });
+      const st = joinStatus(s.meeting.openedAt!, now);
       const attendance = { ...s.attendance, [day]: { ...(s.attendance[day] ?? {}), [u.id]: st } };
       if (u.role !== 'player') return ok({ inMeeting, attendance });
       const label = { early: 'เข้าประชุมก่อนเวลา', on_time: 'เข้าประชุมตรงเวลา', late: 'เข้าประชุม (ช้า)' }[st];
@@ -458,8 +481,41 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
         ledger.push({ userId: u.id, deptId: u.deptId, coins: REWARD.fullMonthAttendance, bricks: 0, reason: 'เข้าประชุมครบทั้งเดือน', at: a.at });
       return ok({ inMeeting, attendance, ledger });
     }
+    case 'openMeeting': {
+      if (!canHost(s, a.by)) return fail('เฉพาะ Manager หรือผู้ดำเนินการประชุม');
+      if (s.meeting.open) return fail('เปิดประชุมอยู่แล้ว');
+      return ok({ meeting: { ...s.meeting, open: true, openedAt: a.at, openedBy: a.by, date: bkkDateKey(new Date(a.at)) } });
+    }
+    case 'closeMeeting': {
+      if (!canHost(s, a.by)) return fail('เฉพาะ Manager หรือผู้ดำเนินการประชุม');
+      if (!s.meeting.open) return fail('ยังไม่ได้เปิดประชุม');
+      const now = new Date(a.at); const top = roundRanking(s, now).filter(r => r.total > 0).slice(0, 3);
+      const ledger = [...s.ledger, ...top.map((r, i) => ({ userId: r.userId, deptId: userById(s, r.userId)!.deptId, coins: ROUND_PRIZE[i], bricks: 0, reason: `ที่ ${i + 1} ประจำสัปดาห์`, at: a.at }))];
+      const round: Round = { id: a.id, from: roundStart(s), closedAt: a.at, by: a.by, top };
+      const wk = isoWeekKey(now); let weeksClosed = s.weeksClosed;
+      if (!weeksClosed.includes(wk)) { // best department by LM % still gets its weekly team bricks
+        const best = deptRankByPct(s, now, weekPeriod(wk), e => isoWeekKey(new Date(e.at)) === wk)[0];
+        if (best && best.pct > 0) ledger.push({ userId: a.by, deptId: best.d.id, coins: 0, bricks: REWARD.weeklyTopDeptBricks, reason: 'แผนกทำ LM ได้ % สูงสุดประจำสัปดาห์', at: a.at });
+        weeksClosed = [...weeksClosed, wk];
+      }
+      const keep = s.inMeeting.filter(id => userById(s, id)?.role === 'manager');
+      return ok({ ledger, weeksClosed, rounds: [...(s.rounds ?? []), round], inMeeting: keep, meeting: { ...s.meeting, open: false, current: -1 } });
+    }
     case 'leaveMeeting':
       return ok({ inMeeting: s.inMeeting.filter(id => id !== a.userId) });
+    case 'chat': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return fail('ไม่ได้รับอนุญาต');
+      const text = a.text.replace(/\s+/g, ' ').trim();
+      if (!text) return fail('พิมพ์ข้อความก่อนส่ง');
+      if ([...text].length > CHAT_MAX) return fail(`ข้อความยาวได้ไม่เกิน ${CHAT_MAX} ตัวอักษร`);
+      const last = [...(s.chats ?? [])].reverse().find(c => c.userId === u.id);
+      if (last && Date.parse(a.at) - Date.parse(last.at) < CHAT_GAP_MS) return fail('ส่งถี่ไป รอสักครู่นะ');
+      return ok({ chats: [...(s.chats ?? []), { id: a.id, userId: u.id, text, at: a.at }].slice(-CHAT_KEEP) });
+    }
+    case 'deleteChat': {
+      if (userById(s, a.by)?.role !== 'manager') return fail('เฉพาะ Manager ลบข้อความได้');
+      return ok({ chats: (s.chats ?? []).filter(c => c.id !== a.chatId) });
+    }
     case 'commit':
       if (!a.text.trim()) return fail('พิมพ์สิ่งที่จะทำ');
       return ok({ commitments: [...s.commitments, { id: a.id, userId: a.userId, weekKey: isoWeekKey(new Date(a.at)), text: a.text.trim() }] });
@@ -901,4 +957,42 @@ export function engagement(s: GameState, now: Date, days = 14) {
   const avg = (xs: typeof out) => (xs.length ? Math.round(xs.reduce((a, x) => a + x.pct, 0) / xs.length) : 0);
   const last7 = out.slice(-7), prev7 = out.slice(-14, -7);
   return { days: out, today: out.find(d => d.day === today)!, avg7: avg(last7), prev7: avg(prev7), staff };
+}
+
+/** v0.20: attendance status relative to when the meeting was opened: first 5 minutes = early, up to 10 = on time, after that = late. */
+export function joinStatus(openedAt: string, now: Date): 'early' | 'on_time' | 'late' {
+  const m = (now.getTime() - Date.parse(openedAt)) / 60000; return m <= 5 ? 'early' : m <= 10 ? 'on_time' : 'late';
+}
+/** Start of the current round: the last closed meeting, or the season start. */
+export const roundStart = (s: GameState) => { const r = s.rounds ?? []; return r.length ? r[r.length - 1].closedAt : SEASON_START + 'T00:00:00+07:00'; };
+/** Weekly ranking across ALL departments for the running round. Unique places: total → main → who finished their last LM first → id. */
+export function roundRanking(s: GameState, now: Date, from = roundStart(s)): RoundScore[] {
+  const fromMs = Date.parse(from); const inRound = (at: string) => { const t = Date.parse(at); return t > fromMs && t <= now.getTime(); };
+  const startDay = (() => { const d = bkkDateKey(new Date(fromMs)); return (s.rounds ?? []).length ? addDays(d, 1) : d; })();
+  const period: Period = { key: 'r' + from, from: startDay, to: bkkDateKey(now) };
+  let workdays = 0; for (let k = startDay < SEASON_START ? SEASON_START : startDay; k <= period.to; k = addDays(k, 1)) { const wd = new Date(k + 'T05:00:00Z').getUTCDay(); if (wd && wd !== 6) workdays++; }
+  return s.users.filter(u => u.status === 'approved' && u.role === 'player').map(u => {
+    const lmPct = lmPctOf(s, [u], now, period).pct;
+    let att = 0;
+    for (const [day, rec] of Object.entries(s.attendance)) { if (day < startDay || day > period.to) continue; const st = rec[u.id]; if (!st) continue; att = Math.max(att, st === 'late' ? ROUND_W.attLate : ROUND_W.att); }
+    for (const [day, rec] of Object.entries(s.shifts ?? {})) if (day >= startDay && day <= period.to && rec[u.id]) att = ROUND_W.att;
+    const logs = s.logs.filter(l => l.userId === u.id && inRound(l.at));
+    const morning = logs.filter(l => { const h = new Date(Date.parse(l.at) + 7 * 3600000).getUTCHours(); return h < 12; }).length;
+    const speed = logs.length ? Math.round((morning / logs.length) * ROUND_W.speed * 10) / 10 : 0;
+    let playDays = 0; for (const [day, rec] of Object.entries(s.daily?.[u.id] ?? {})) if (day >= startDay && day <= period.to && (rec.minutes ?? 0) >= REWARD.playMinutes) playDays++;
+    const play = workdays ? Math.round(Math.min(1, playDays / workdays) * ROUND_W.play * 10) / 10 : 0;
+    const given = s.ledger.filter(e => e.userId === u.id && e.fund !== undefined && inRound(e.at)).reduce((a, e) => a - e.coins, 0);
+    const donate = Math.round(Math.min(1, given / ROUND_W.donateFull) * ROUND_W.donate * 10) / 10;
+    const main = Math.round((lmPct / 100) * ROUND_W.lm * 10) / 10 + att;
+    const bonus = Math.round((speed + play + donate) * 10) / 10;
+    const lastAt = logs.reduce((m, l) => (l.at > m ? l.at : m), '');
+    return { userId: u.id, lmPct, att, main, speed, play, donate, bonus, total: Math.round((main + bonus) * 10) / 10, lastAt: lastAt || '9999' };
+  }).sort((a, b) => b.total - a.total || b.main - a.main || a.lastAt.localeCompare(b.lastAt) || a.userId.localeCompare(b.userId));
+}
+/** Employee of the month: places in closed rounds of that BKK month, 1st = 3, 2nd = 2, 3rd = 1 (tie → more 1st places). */
+export function monthStars(s: GameState, month: string) {
+  const t: Record<string, { userId: string; pts: number; firsts: number; podiums: number }> = {};
+  for (const r of s.rounds ?? []) { if (bkkDateKey(new Date(r.closedAt)).slice(0, 7) !== month) continue;
+    r.top.forEach((x, i) => { const o = (t[x.userId] ??= { userId: x.userId, pts: 0, firsts: 0, podiums: 0 }); o.pts += 3 - i; o.podiums++; if (!i) o.firsts++; }); }
+  return Object.values(t).sort((a, b) => b.pts - a.pts || b.firsts - a.firsts || b.podiums - a.podiums);
 }

@@ -319,3 +319,12 @@ Target running time: ≤15 minutes, with a timer on screen.
 - 35 zone decorations (21 old remapped to Lv 1/5/10…/45 + 14 new logistics items up to the Lv50 WIG 80M monument); price = 40 + 20×unlock Lv (×1.4 for 2×2). Any member buys with team bricks; full-price sell-back unchanged.
 - Pets at character Lv15: dog, cat, bird, robot, flying ship, drone; first pick free, each change 150 coins; pet stands beside its owner everywhere (zone, plaza, stage).
 - Online: green pulsing dot beside the name tag (and in member lists) while that person had the game open within 150 s — same for everyone incl. the Manager.
+
+## 25. v0.20 — More items, trees, chat, meeting window, weekly top 3 (Dew approved 2026-12-13)
+- 30 new personal items (hat 7, face 5, back 5, suit 6, hand 7; Lv1–15, 0–250 coins) → 65 total.
+- 30 new team decorations (all tiers, 12 big 2×2) + 13 tree decorations with distinct shapes (ids t_*, Lv1–47; t_bodhi 2×2) → 78 total. Price = round10((40+20L) × 1.4 if 2×2).
+- City trees: pines (snow in cool season), round shade trees, flowering (golden shower / pink trumpet, glow at night), swaying palms, bushes.
+- City chat: everyone sees it; free text ≤60 chars, 8 quick phrases, 40-emoji picker; bubble over the sender's head 8 s; history of last 50; 3 s gap per person; Manager can delete; observers can chat; 💬 dock button with unread count.
+- Meeting plaza: only the Manager or the appointed host opens/closes it (staff see 🔒 before); Manager can always enter. Reason (Dew): stop people waiting in the plaza all the time. Attendance timed from opening: ≤5 min early (15), ≤10 on time (10), later late (3); shift = attended. Closing sends everyone but the Manager back to the city.
+- Weekly round (all departments together): main = LM% × 70 + meeting 30 (late 15); bonus breaks ties = speed 4 (share of LMs done before noon) + play 3 (days with 15 min in game) + donation 3 (100 coins = full); then earliest last LM. Exactly one person per place. Closing the meeting stores the round, pays 50/30/20 coins, gives the best-LM% department its weekly bricks, and restarts scores from zero. City podium shows this ranking.
+- Employee of the month: most top-3 places in the month (1st 3, 2nd 2, 3rd 1; tie → more 1st places); Board tab "🏆 ท็อป 3 ประจำสัปดาห์"; suggested winner in the Manager's monthly award.
