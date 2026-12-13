@@ -5,7 +5,8 @@ import { Html, OrbitControls } from '@react-three/drei';
 import { COSMETICS, CosmeticSlot, DECORATIONS, BIG_DECOS, DEPARTMENTS } from '../game/catalog';
 import { CityTrees, useTreeSpots } from '../three/Trees';
 import { ChatBubble } from '../three/ChatBubble';
-import { CHAT_MAX, CHAT_QUICK, CHAT_BUBBLE_MS } from '../game/economy';
+import { CHAT_MAX, CHAT_QUICK, CHAT_BUBBLE_MS, ROUND_W, ROUND_PRIZE } from '../game/economy';
+import { CHAT_EMOJI } from '../ui/ChatPanel';
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Season } from '../game/sky';
@@ -223,7 +224,7 @@ const CREW: { name: string; dept: number; av: Avatar }[] = [
 const SCRIPT = ['สวัสดีครับ/ค่ะ 👋', 'ทำ LM แล้ว ✅', 'วันนี้พาเลทเหลือ 1,320 ใบ 👍', 'เจอกันที่ประชุม 🎤', 'สู้ๆ! 💪', 'เก่งมาก 👏', 'ใครยังไม่ทำ LM บ้าง? 👀', 'ทีมเราไปต่อ! 🚀'];
 function Clock({ onTick }: { onTick: () => void }) { useFrame(onTick); return null; }
 function ChatDemo() {
-  const [msgs, setMsgs] = useState<Msg[]>([]); const [text, setText] = useState(''); const [, force] = useState(0);
+  const [msgs, setMsgs] = useState<Msg[]>([]); const [text, setText] = useState(''); const [emo, setEmo] = useState(false); const [, force] = useState(0);
   const n = useRef(0); const lastFrame = useRef(0);
   useEffect(() => { const h = setInterval(() => { const who = 1 + (n.current % 4); setMsgs(m => [...m, { id: 'd' + n.current, who, text: SCRIPT[n.current++ % SCRIPT.length], at: new Date().toISOString() }].slice(-50)); }, 3200); return () => clearInterval(h); }, []);
   const send = (t: string) => { const x = t.replace(/\s+/g, ' ').trim(); if (!x) return; setMsgs(m => [...m, { id: 'u' + Date.now(), who: 0, text: [...x].slice(0, CHAT_MAX).join(''), at: new Date().toISOString() }].slice(-50)); setText(''); };
@@ -250,19 +251,41 @@ function ChatDemo() {
       <div className="list chatbox">
         <div className="hist" ref={list}>{msgs.map(m => <div key={m.id} className={'row' + (m.who === 0 ? ' me' : '')}><b style={{ color: DEPARTMENTS[CREW[m.who].dept].color }}>{CREW[m.who].name}</b><span>{m.text}</span><i>{new Date(Date.parse(m.at) + 7 * 3600000).toISOString().slice(11, 16)}</i></div>)}</div>
         <div className="chips">{CHAT_QUICK.map(q => <button key={q} onClick={() => send(q)}>{q}</button>)}</div>
-        <form className="send" onSubmit={e => { e.preventDefault(); send(text); }}><input value={text} maxLength={CHAT_MAX} placeholder="ลองพิมพ์ แล้วดูบอลลูนบนหัว 'คุณ'" onChange={e => setText(e.target.value)} /><span className="small">{[...text].length}/{CHAT_MAX}</span><button>ส่ง</button></form>
+        {emo && <div className="emo-grid">{CHAT_EMOJI.map(e => <button key={e} type="button" onClick={() => setText(t => [...(t + e)].length > CHAT_MAX ? t : t + e)}>{e}</button>)}</div>}
+        <form className="send" onSubmit={e => { e.preventDefault(); send(text); setEmo(false); }}><button type="button" className={emo ? 'on' : ''} onClick={() => setEmo(v => !v)}>😊</button><input value={text} maxLength={CHAT_MAX} placeholder="ลองพิมพ์ แล้วดูบอลลูนบนหัว 'คุณ'" onChange={e => setText(e.target.value)} /><span className="small">{[...text].length}/{CHAT_MAX}</span><button>ส่ง</button></form>
         <p className="small">หน้านี้เป็นตัวอย่าง เพื่อนๆ ในภาพพิมพ์อัตโนมัติ ข้อความที่พี่ดิวพิมพ์จะไม่ถูกส่งไปที่ไหน</p>
       </div>
     </div>
   </section>;
 }
+/* ───────────── Meeting & weekly top 3 ───────────── */
+function Top3Rules() {
+  // worked example: 5 people with the same LM% and meeting → bonus decides places
+  const ex = [['พลอย', 100, 30, 3.2, 3, 1.5, '09:12'], ['จอย', 100, 30, 3.2, 3, 0, '08:40'], ['ต้น', 100, 30, 2, 2.4, 3, '10:05'], ['นก', 100, 15, 4, 3, 3, '08:10'], ['เอก', 85.7, 30, 4, 3, 3, '08:30']] as const;
+  const rows = ex.map(([n, lm, att, sp, pl, dn, t]) => { const main = Math.round(lm / 100 * ROUND_W.lm * 10) / 10 + att, bonus = +(sp + pl + dn).toFixed(1); return { n, lm, att, main, sp, pl, dn, bonus, total: +(main + bonus).toFixed(1), t }; })
+    .sort((a, b) => b.total - a.total || b.main - a.main || a.t.localeCompare(b.t));
+  return <section className="mech">
+    <div className="intro"><h2>ลานประชุมเปิดเฉพาะช่วงประชุม WIG และอันดับ 1–3 ประจำสัปดาห์</h2>
+      <p>ตามคำตอบของพี่ดิว: Manager หรือผู้ดำเนินการประชุมที่แต่งตั้งไว้เป็นคนกดเปิดและปิดประชุม พนักงานเข้าลานได้เฉพาะตอนเปิด (Manager เข้าได้ตลอด) อันดับคิดรวมทุกแผนก น้ำหนัก LM 70 กับประชุม 30</p></div>
+    <div className="cards">
+      <div className="card"><h3>🟢 เปิดและปิดประชุม</h3><p>ในหน้าประชุมของ Manager หรือผู้ดำเนินการประชุมมีปุ่ม "🟢 เปิดประชุม" และ "🔴 ปิดประชุม · สรุปอันดับ 1–3" ก่อนเปิด ปุ่มประชุมของพนักงานจะเป็น 🔒 และกดแล้วขึ้นข้อความ "ลานประชุมยังไม่เปิด" เข้าภายใน 5 นาทีแรก = เข้าเร็ว (15 เหรียญ) ภายใน 10 นาที = ตรงเวลา (10) หลังจากนั้น = สาย (3) คนเข้ากะที่หัวหน้าแจ้งไว้นับเป็นเข้าประชุม พอปิดประชุม ทุกคนกลับเมือง ระบบสรุปอันดับ แจกรางวัล แล้วเริ่มนับรอบใหม่จากศูนย์</p></div>
+      <div className="card"><h3>🏆 คะแนนประจำสัปดาห์ (ทุกแผนกรวมกัน)</h3><p><b>คะแนนหลัก 100</b> = ทำ LM ได้กี่ % × {ROUND_W.lm} + เข้าประชุม {ROUND_W.att} (สาย {ROUND_W.attLate})<br /><b>คะแนนเสริม 10</b> (ใช้ตัดคะแนนที่เท่ากัน) = ความไว {ROUND_W.speed} (สัดส่วน LM ที่ทำเสร็จก่อนเที่ยง) + เล่นเกมครบ 15 นาที/วัน {ROUND_W.play} + บริจาคให้ทีม {ROUND_W.donate} (เต็มที่ {ROUND_W.donateFull} เหรียญต่อสัปดาห์)<br />ถ้ายังเท่ากันอีก ใครทำ LM ชิ้นสุดท้ายของรอบเสร็จก่อนได้อันดับสูงกว่า จึงมีที่ 1, 2, 3 ได้ตำแหน่งละ 1 คนเสมอ รางวัล 🥇 {ROUND_PRIZE[0]} · 🥈 {ROUND_PRIZE[1]} · 🥉 {ROUND_PRIZE[2]} เหรียญ</p></div>
+      <div className="card"><h3>📊 ตัวอย่างการตัดอันดับ</h3>
+        <table><thead><tr><th>#</th><th>ชื่อ</th><th className="n">LM%</th><th className="n">ประชุม</th><th className="n">หลัก</th><th className="n">ไว</th><th className="n">เล่น</th><th className="n">บริจาค</th><th className="n">รวม</th></tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={r.n}><td>{i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td>{r.n}</td><td className="n">{r.lm}</td><td className="n">{r.att}</td><td className="n">{r.main}</td><td className="n">{r.sp}</td><td className="n">{r.pl}</td><td className="n">{r.dn}</td><td className="n"><b>{r.total}</b></td></tr>)}</tbody></table>
+        <p className="small">พลอย ต้น และจอย ได้คะแนนหลักเท่ากันที่ 100 คะแนนเสริมจึงเป็นตัวตัดอันดับ จอยทำ LM เร็วพอๆ กับพลอยแต่ไม่ได้บริจาคให้ทีม จึงได้ที่ 3 ส่วนนกทำ LM ครบแต่เข้าประชุมสาย จึงตกไปอยู่หลังคนที่เข้าตรงเวลา</p></div>
+      <div className="card"><h3>⭐ พนักงานดีเด่นประจำเดือน</h3><p>นับจากผลแต่ละสัปดาห์ในเดือน: ที่ 1 = 3 แต้ม · ที่ 2 = 2 แต้ม · ที่ 3 = 1 แต้ม ถ้าแต้มเท่ากัน ดูว่าใครได้ที่ 1 บ่อยกว่า ดูได้ที่บอร์ด แท็บ "🏆 ท็อป 3 ประจำสัปดาห์" และระบบใส่ชื่อนี้เป็นผู้ชนะที่แนะนำตอน Manager ประกาศรางวัลประจำเดือน แท่นรางวัล 3 ที่บนเวทีในเมืองก็เปลี่ยนมาแสดงอันดับนี้</p></div>
+    </div>
+  </section>;
+}
+
 function App() {
   const [tab, setTab] = useState(0);
-  const TABS = ['ของแต่งตัว', 'ของแต่งโซนทีม', 'ต้นไม้ในเมือง', 'แชทบนหัว'];
+  const TABS = ['ของแต่งตัว', 'ของแต่งโซนทีม', 'ต้นไม้ในเมือง', 'แชทบนหัว', 'ประชุม & ท็อป 3'];
   return <>
-    <header><div className="w"><h1>DDP City v0.20 ตัวอย่าง: ของใหม่ 60 ชิ้น · ต้นไม้ใหม่ · แชท</h1><p>ทุกภาพวาดด้วยโค้ดชุดเดียวกับเกมจริง ยังไม่ขึ้นระบบจริง รอพี่ดิวตกลงก่อน</p>
+    <header><div className="w"><h1>DDP City v0.20 ตัวอย่าง: ของใหม่ · ต้นไม้ · แชท · ท็อป 3 ประจำสัปดาห์</h1><p>ทุกภาพวาดด้วยโค้ดชุดเดียวกับเกมจริง ยังไม่ขึ้นระบบจริง รอพี่ดิวตกลงก่อน</p>
       <nav>{TABS.map((t, i) => <button key={t} className={tab === i ? 'on' : ''} onClick={() => setTab(i)}>{t}</button>)}</nav></div></header>
-    <main className="w"><Suspense fallback={<p>กำลังโหลด…</p>}>{tab === 0 ? <Wardrobe /> : tab === 1 ? <Decor /> : tab === 2 ? <TreesView /> : <ChatDemo />}</Suspense></main>
+    <main className="w"><Suspense fallback={<p>กำลังโหลด…</p>}>{tab === 0 ? <Wardrobe /> : tab === 1 ? <Decor /> : tab === 2 ? <TreesView /> : tab === 3 ? <ChatDemo /> : <Top3Rules />}</Suspense></main>
   </>;
 }
 createRoot(document.getElementById('root')!).render(<App />);

@@ -3,6 +3,7 @@ import { bkkDateKey } from '../game/time';
 import { session } from '../data/safeStorage';
 import { lazy, Suspense, useEffect, useState , useRef} from 'react';
 import { deptById, DEPARTMENTS, lmById, minLmsFor, PROFIT_TARGET, SEASON_START } from '../game/catalog';
+import { canHost } from '../game/economy';
 import { Avatar, bricksOf, coinsOf, lmDoneNow, streakOf, User, playerLevel, nudgesFor, pendingDailyLms, specialOf, unreadNews, REWARD, LAUNCH_GIFT, giftOpen, giftEligible, giftClaimed } from '../game/economy';
 import { DECORATIONS } from '../game/catalog';
 import { DailyChips, dailyItems, GuideSheet, QuizSheet, SpecialSheet } from './DailyUI';
@@ -33,6 +34,9 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   const s = useGame(); const store = useStore(); const now = useNow(5000);
   const [sheet, setSheet] = useState<Sheet>(null);
   const chatUnread = useChatUnread(user.id, sheet === 'chat');
+  // v0.20: when the host closes the meeting, everyone except the Manager is sent back to the city
+  const kicked = view.kind === 'meeting' && !s.meeting.open && !s.inMeeting.includes(user.id) && user.role !== 'manager';
+  useEffect(() => { if (kicked) { onView({ kind: 'city' }); window.dispatchEvent(new CustomEvent('ddp:toast', { detail: { text: 'ปิดประชุมแล้ว ขอบคุณที่เข้าร่วม 🙏 ดูอันดับประจำสัปดาห์ได้ที่บอร์ด', good: true } })); } }, [kicked]);
   const [toast, setToast] = useState<{ text: string; good?: boolean } | null>(null);
   // launch gift: claim automatically on entering the game during the window and celebrate with a popup
   const [gift, setGift] = useState<{ from: number; to: number; team: boolean } | null>(null);
@@ -208,7 +212,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
             <button className={view.kind === 'city' ? 'on' : ''} onClick={() => { onView({ kind: 'city' }); setSheet(null); }}>🏙️<span>เมือง</span></button>
             {isObs ? <button onClick={() => { setBoard(true); setSheet(null); }}>📊<span>บอร์ด</span></button>
               : <button className={view.kind === 'zone' ? 'on' : ''} onClick={() => { onView({ kind: 'zone', dept: user.deptId }); setSheet('zone'); }}>🏗️<span>โซนทีม</span></button>}
-            <button onClick={() => { sfx('join'); store.dispatch({ type: 'joinMeeting', userId: user.id, at: nowIso() }); onView({ kind: 'meeting' }); setSheet(null); }}>🎤<span>ประชุม</span></button>
+            <button className={s.meeting.open || canHost(s, user.id) ? '' : 'locked'} onClick={() => { const e = store.dispatch({ type: 'joinMeeting', userId: user.id, at: nowIso() }); if (e) { show(e); return; } sfx('join'); onView({ kind: 'meeting' }); setSheet(null); }}>{s.meeting.open ? '🎤' : canHost(s, user.id) ? '🎤' : '🔒'}<span>{s.meeting.open ? 'ประชุม 🟢' : 'ประชุม'}</span></button>
             <button className={sheet === 'chat' ? 'on' : ''} onClick={() => setSheet(sheet === 'chat' ? null : 'chat')}>💬<span>แชท</span>{chatUnread > 0 && <b className="badge">{chatUnread > 9 ? '9+' : chatUnread}</b>}</button>
             <button className={sheet === 'avatar' ? 'on' : ''} onClick={openAvatar}>🧑‍🎤<span>แต่งตัว</span></button>
             {isMgr && <button onClick={() => setSheet('manager')}>🛠️<span>Manager</span></button>}

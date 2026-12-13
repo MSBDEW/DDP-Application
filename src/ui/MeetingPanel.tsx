@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DEPARTMENTS, deptById, DeptId, FIREWORKS_COST, PROFIT_TARGET } from '../game/catalog';
-import { bricksOf, canHost, deptAvgPoints, deptScore, ranking, User, userById, weekFilter } from '../game/economy';
+import { bricksOf, canHost, deptAvgPoints, deptScore, ranking, roundRanking, ROUND_PRIZE, User, userById, weekFilter } from '../game/economy';
 import { bkkDateKey, isoWeekKey } from '../game/time';
 import { shiftWeek, weekDays, weekMonday } from '../game/scoreboard';
 import { fmt, nowIso, uid, useGame, useNow, useStore } from './hooks';
@@ -58,7 +58,9 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
                   {DEPARTMENTS.map(d => <option key={d.id} value={d.id}>รายคน · {d.nameTh}</option>)}
                 </select>
               </div>
-              <button className="ghost" onClick={() => run(store.dispatch({ type: 'closeWeek', by: user.id, at: nowIso() }), '🏆 แจกคะแนนพิเศษประจำสัปดาห์แล้ว')}>🏆 ปิดสัปดาห์ แจกคะแนนพิเศษที่ 1</button>
+              {s.meeting.open
+                ? <button className="danger" onClick={() => { if (confirm('ปิดประชุมและสรุปอันดับ 1–3 ประจำสัปดาห์? ทุกคนจะออกจากลานและเริ่มนับคะแนนรอบใหม่')) run(store.dispatch({ type: 'closeMeeting', by: user.id, at: nowIso(), id: uid() }), '🏆 ปิดประชุมแล้ว สรุปอันดับ 1–3 และแจกรางวัลเรียบร้อย'); }}>🔴 ปิดประชุม · สรุปอันดับ 1–3</button>
+                : <button className="primary" onClick={() => run(store.dispatch({ type: 'openMeeting', by: user.id, at: nowIso() }), '🟢 เปิดลานประชุมแล้ว ทุกคนเข้าได้')}>🟢 เปิดประชุม ให้ทุกคนเข้าลาน</button>}
             </>}
             {cur ? (() => { const sc = deptScore(s, cur.id, now); const avg = deptAvgPoints(s, cur.id, wf); const top = ranking(s, wf, cur.id).slice(0, 3); const iss = s.issues.filter(i => i.deptId === cur.id && i.status !== 'resolved'); return (
               <div className="spot" style={{ borderColor: cur.color }}>
@@ -94,8 +96,7 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
                 </select>
                 <button className="primary" disabled={!pick[q.id]} onClick={() => { run(store.dispatch({ type: 'completeQuest', by: user.id, questId: q.id, userId: pick[q.id], at: nowIso() }), `🏅 มอบรางวัลบนเวทีแล้ว!`); setPick({ ...pick, [q.id]: '' }); }}>🏅 มอบบนเวที</button>
               </div>}</div>))}
-          {tab === 'แท่นรางวัล' && <div className="podiums">{DEPARTMENTS.map(d => { const top = ranking(s, wf, d.id)[0]; return (
-            <div key={d.id} className="podium-card" style={{ borderColor: d.color }}><small>ที่ 1 สัปดาห์ · {d.nameTh}</small><b>🏆 {top?.points ? top.user.gameName : '—'}</b><small>{top?.points ?? 0} คะแนน</small></div>); })}</div>}
+          {tab === 'แท่นรางวัล' && <RoundTable now={now} me={user.id} />}
           {tab === 'Commit' && <>
             <h5>สัปดาห์ที่แล้วคุณตั้งใจว่า</h5>
             <ul className="members">{s.commitments.filter(c => c.userId === user.id && c.weekKey === lastWeek).map(c => <li key={c.id}>{c.text}</li>)}
@@ -113,4 +114,19 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
       </div>
     </>
   );
+}
+
+/** v0.20 live weekly ranking (all departments): main = LM% × 70 + meeting 30, bonus breaks ties; one person per place. */
+export function RoundTable({ now, me, limit = 10 }: { now: Date; me: string; limit?: number }) {
+  const s = useGame(); const rows = roundRanking(s, now);
+  const mine = rows.findIndex(r => r.userId === me);
+  return <div className="round-table">
+    <small className="muted">อันดับรอบนี้ ทุกแผนกรวมกัน · คะแนนหลัก = LM% × 70 + เข้าประชุม 30 (สาย 15) · คะแนนเสริมใช้ตัดคะแนนเท่ากัน: ความไว 4 · เล่นเกมครบ 15 นาที 3 · บริจาคทีม 3 · ปิดประชุมแล้วเริ่มนับใหม่</small>
+    <table><thead><tr><th>#</th><th>ชื่อ</th><th className="n">LM%</th><th className="n">ประชุม</th><th className="n">หลัก</th><th className="n">เสริม</th><th className="n">รวม</th></tr></thead><tbody>
+      {rows.slice(0, limit).map((r, i) => { const u = userById(s, r.userId)!; return <tr key={r.userId} className={(r.userId === me ? 'me ' : '') + (i < 3 ? 'top' : '')}>
+        <td>{i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td><i className="dot" style={{ background: deptById(u.deptId).color }} />{u.gameName}{i < 3 ? <small> +{ROUND_PRIZE[i]}🪙</small> : null}</td>
+        <td className="n">{r.lmPct}</td><td className="n">{r.att}</td><td className="n">{r.main}</td><td className="n" title={`ความไว ${r.speed} · เล่นเกม ${r.play} · บริจาค ${r.donate}`}>{r.bonus}</td><td className="n"><b>{r.total}</b></td></tr>; })}
+    </tbody></table>
+    {mine >= limit && <p className="muted">คุณอยู่อันดับ {mine + 1} · {rows[mine].total} คะแนน</p>}
+  </div>;
 }

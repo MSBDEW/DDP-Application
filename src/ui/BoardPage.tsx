@@ -1,3 +1,6 @@
+import { bkkDateKey } from '../game/time';
+import { RoundTable } from './MeetingPanel';
+import { monthStars } from '../game/economy';
 import { useEffect, useRef, useState } from 'react';
 import { allDeptSummary, monthLabel, personSummary, rangeOf, seasonMonths } from '../game/summary';
 import { shiftWeek, weekDays, weekMonday } from '../game/scoreboard';
@@ -9,8 +12,8 @@ import { isoWeekKey } from '../game/time';
 import { fmt, useGame, useNow } from './hooks';
 
 /** Full-screen scoreboard opened from the city billboard. */
-type Tab = 'overview' | 'goodbad' | 'summary' | 'players';
-const TAB_TH: Record<Tab, string> = { overview: 'ภาพรวม 4 แผนก', goodbad: '👍👎 Good/Bad', summary: '📅 สรุปรายเดือน', players: 'ตารางคะแนนรายบุคคล' };
+type Tab = 'overview' | 'top3' | 'goodbad' | 'summary' | 'players';
+const TAB_TH: Record<Tab, string> = { overview: 'ภาพรวม 4 แผนก', top3: '🏆 ท็อป 3 ประจำสัปดาห์', goodbad: '👍👎 Good/Bad', summary: '📅 สรุปรายเดือน', players: 'ตารางคะแนนรายบุคคล' };
 
 /** Stage scoreboard as a full-screen picture (same drawing as the 3D screen), with its own week/view pickers. */
 function GoodBadView() {
@@ -77,7 +80,7 @@ export function BoardPage({ onClose, initialTab }: { onClose: () => void; initia
         {(tab === 'overview' || tab === 'players') && <div className="tabs small"><button className={period === 'week' ? 'on' : ''} onClick={() => setPeriod('week')}>สัปดาห์นี้ ({isoWeekKey(now)})</button><button className={period === 'month' ? 'on' : ''} onClick={() => setPeriod('month')}>เดือนนี้</button></div>}
         <button className="x" onClick={onClose} aria-label="ปิด">✕</button>
       </header>
-      {tab === 'goodbad' ? <GoodBadView /> : tab === 'summary' ? <SummaryView /> : tab === 'overview' ? (
+      {tab === 'top3' ? <Top3View /> : tab === 'goodbad' ? <GoodBadView /> : tab === 'summary' ? <SummaryView /> : tab === 'overview' ? (
         <div className="dept-grid">
           {depts.map(({ d, pp, avg, strip }, rank) => (
             <section key={d.id} className="dept-card" style={{ borderColor: d.color }}>
@@ -111,4 +114,21 @@ export function BoardPage({ onClose, initialTab }: { onClose: () => void; initia
       <p className="hint">คะแนนแผนกใช้ค่าเฉลี่ยต่อคน เพื่อให้แผนกที่มีคนน้อยแข่งได้ยุติธรรม · ข้อมูลตัวอย่าง</p>
     </div>
   );
+}
+
+/** v0.20: live round ranking + past weekly podiums + employee of the month (most top-3 places). */
+function Top3View() {
+  const s = useGame(); const now = useNow(10000); const me = '';
+  const month = bkkDateKey(now).slice(0, 7); const stars = monthStars(s, month);
+  const name = (id: string) => s.users.find(u => u.id === id)?.gameName ?? '?';
+  const rounds = [...(s.rounds ?? [])].reverse().slice(0, 6);
+  return <div className="top3">
+    <h3>🏆 อันดับรอบนี้ (รีเซ็ตเมื่อปิดประชุม)</h3>
+    <RoundTable now={now} me={me} limit={15} />
+    <h3>⭐ ลุ้นพนักงานดีเด่นประจำเดือน {month}</h3>
+    <small className="muted">นับจากอันดับประจำสัปดาห์ในเดือนนี้: ที่ 1 = 3 แต้ม · ที่ 2 = 2 · ที่ 3 = 1 (แต้มเท่ากัน ดูจำนวนครั้งที่ได้ที่ 1)</small>
+    <ol>{stars.slice(0, 5).map(x => <li key={x.userId}><b>{name(x.userId)}</b> · {x.pts} แต้ม · ติดท็อป 3 {x.podiums} ครั้ง · ที่ 1 {x.firsts} ครั้ง</li>)}{!stars.length && <li className="muted">ยังไม่มีการปิดประชุมในเดือนนี้</li>}</ol>
+    <h3>📜 ผลประจำสัปดาห์ที่ผ่านมา</h3>
+    <ul>{rounds.map(r => <li key={r.id}>{bkkDateKey(new Date(r.closedAt))}: {r.top.map((t, i) => `${['🥇', '🥈', '🥉'][i]} ${name(t.userId)} (${t.total})`).join(' · ') || '—'}</li>)}{!rounds.length && <li className="muted">ยังไม่มี</li>}</ul>
+  </div>;
 }

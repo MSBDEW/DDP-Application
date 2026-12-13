@@ -61,3 +61,4 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .chatbox .row.me { align-self:flex-end; background:#155e75; border-radius:12px 12px 4px 12px; }
 .chatbox .row b { font-size:11px; } .chatbox .row i { font-size:10px; opacity:.6; align-self:flex-end; font-style:normal; }
 .chatbox .send { display:flex; gap:6px; align-items:center; margin-top:6px; } .chatbox .send input { flex:1; padding:8px; border-radius:10px; }
+.chatbox .emo-grid { display:grid; grid-template-columns:repeat(10,1fr); gap:2px; margin-top:6px; } .chatbox .emo-grid button, .chatbox .send button { font-size:18px; background:transparent; border:0; padding:3px; }

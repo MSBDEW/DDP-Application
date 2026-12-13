@@ -34,11 +34,12 @@ test('streak skips weekends and pays bonus at 5', () => {
 });
 
 test('attendance: on time 10 once; late 3', () => {
-  let s = run(base(), { type: 'approveUser', by: 'm', userId: 'a' }, { type: 'joinMeeting', userId: 'a', at: '2026-12-11T09:03:00Z' },
+  expect(applyAction(run(base(), { type: 'approveUser', by: 'm', userId: 'a' }), { type: 'joinMeeting', userId: 'a', at: '2026-12-11T09:03:00Z' }).error).toContain('ยังไม่เปิด');
+  let s = run(base(), { type: 'approveUser', by: 'm', userId: 'a' }, { type: 'openMeeting', by: 'm', at: '2026-12-11T08:55:00Z' } as Action, { type: 'joinMeeting', userId: 'a', at: '2026-12-11T09:03:00Z' },
     { type: 'leaveMeeting', userId: 'a' }, { type: 'joinMeeting', userId: 'a', at: '2026-12-11T09:10:00Z' });
   expect(s.attendance['2026-12-11'].a).toBe('on_time'); expect(coinsOf(s, 'a')).toBe(10);
-  s = run(s, { type: 'joinMeeting', userId: 'a', at: '2026-12-18T09:30:00Z' });
-  expect(s.attendance['2026-12-18'].a).toBe('late'); expect(coinsOf(s, 'a')).toBe(13);
+  s = run(s, { type: 'closeMeeting', by: 'm', at: '2026-12-11T10:00:00Z', id: 'r1' } as Action, { type: 'openMeeting', by: 'm', at: '2026-12-18T09:00:00Z' } as Action, { type: 'joinMeeting', userId: 'a', at: '2026-12-18T09:30:00Z' });
+  expect(s.attendance['2026-12-18'].a).toBe('late'); expect(coinsOf(s, 'a')).toBe(13 + 50); // +50 = 1st place of round 1
 });
 
 test('dept score week-to-date', () => {
@@ -83,16 +84,16 @@ const ready = () => run(base(), { type: 'approveUser', by: 'm', userId: 'a' }, {
 
 test('early meeting pays 15; attending every Friday of the month pays +50 on the last one', () => {
   let s = ready();
-  for (const d of ['2026-12-04', '2026-12-11', '2026-12-18', '2026-12-25']) s = run(s, { type: 'joinMeeting', userId: 'a', at: `${d}T08:50:00Z` }, { type: 'leaveMeeting', userId: 'a' });
-  expect(coinsOf(s, 'a')).toBe(4 * 15 + 50);
+  for (const d of ['2026-12-04', '2026-12-11', '2026-12-18', '2026-12-25']) s = run(s, { type: 'openMeeting', by: 'm', at: `${d}T08:48:00Z` } as Action, { type: 'joinMeeting', userId: 'a', at: `${d}T08:50:00Z` }, { type: 'leaveMeeting', userId: 'a' }, { type: 'closeMeeting', by: 'm', at: `${d}T10:00:00Z`, id: d } as Action);
+  expect(s.ledger.filter(e => e.userId === 'a' && /ประชุม/.test(e.reason)).reduce((x, e) => x + e.coins, 0)).toBe(4 * 15 + 50);
 });
 
 test('reactions pay +1 only while in the meeting, capped at 10', () => {
   let s = run(ready(), { type: 'emoji', userId: 'a', emoji: '👏', at: '2026-12-11T09:00:00Z', id: 'x' });
   expect(coinsOf(s, 'a')).toBe(0);
-  s = run(s, { type: 'joinMeeting', userId: 'a', at: '2026-12-11T09:00:00Z' });
+  s = run(s, { type: 'openMeeting', by: 'm', at: '2026-12-11T08:59:00Z' } as Action, { type: 'joinMeeting', userId: 'a', at: '2026-12-11T09:00:00Z' });
   for (let i = 0; i < 15; i++) s = run(s, { type: 'emoji', userId: 'a', emoji: '👏', at: new Date(Date.parse('2026-12-11T09:01:00Z') + i * 2000).toISOString(), id: 'e' + i });
-  expect(coinsOf(s, 'a')).toBe(10 + 10);
+  expect(coinsOf(s, 'a')).toBe(15 + 10);
 });
 
 

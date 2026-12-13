@@ -25,7 +25,7 @@ describe('observer role (Dew 2026-12-07: executives / DDP team)', () => {
     expect(applyAction(s, { type: 'logLm', userId: 'exec1', lmId: 'adm-1', at: now.toISOString() }).error).toContain('ผู้สังเกตการณ์');
     expect(applyAction(s, { type: 'setActiveLms', userId: 'exec1', lmIds: ['adm-1'] }).error).toBeTruthy();
     expect(applyAction(s, { type: 'buyFireworks', userId: 'exec1', at: now.toISOString(), id: 'f1' }).error).toBeTruthy();
-    s = run(s, { type: 'joinMeeting', userId: 'exec1', at: now.toISOString() });
+    s = run(s, { type: 'openMeeting', by: 'dew', at: now.toISOString() } as Action, { type: 'joinMeeting', userId: 'exec1', at: now.toISOString() });
     expect(s.inMeeting).toContain('exec1');
     expect(bricksOf(s, 'admin')).toBe(bricks);
     expect(personSummary(s, 'exec1', rangeOf('season', now), now).lmExp).toBe(0);

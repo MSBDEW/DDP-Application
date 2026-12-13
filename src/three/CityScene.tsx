@@ -25,7 +25,7 @@ import { hidingSpot } from '../game/quiz';
 import { isOnline, specialOf } from '../game/economy';
 import { FONT, makeTexture, textTexture } from './labels';
 import { ChatBubble } from './ChatBubble';
-import { chatBubbleOf } from '../game/economy';
+import { chatBubbleOf, roundRanking } from '../game/economy';
 
 const DOT = makeTexture(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
 export const DISTRICT_POS: Record<DeptId, [number, number, number]> = {
@@ -326,7 +326,8 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
   const screen = useMemo(() => makeTexture(1280, 720, c => drawScoreboard(c, s, now)), [s, minute]);
   useEffect(() => () => screen.dispose(), [screen]);
   const podium = useMemo(() => {
-    const tops = DEPARTMENTS.map(d => ranking(s, weekFilter(now), d.id)[0]).filter(r => r && r.points > 0).sort((a, b) => b.points - a.points).slice(0, 3);
+    // v0.20: top 3 of the running weekly round across all departments (one person per place)
+    const tops = roundRanking(s, now).filter(r => r.total > 0).slice(0, 3).map(r => ({ user: s.users.find(u => u.id === r.userId)!, points: r.total }));
     return tops;
   }, [s, minute]);
   const age = (f: { at: string }) => Date.now() + getOffset() - Date.parse(f.at);
