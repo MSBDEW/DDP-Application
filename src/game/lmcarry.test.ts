@@ -1,0 +1,34 @@
+import { expect, test } from 'vitest';
+import { applyAction, carryRound, coinsOf, emptyState, GameState, Action } from './economy';
+
+const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => applyAction(st, a).state, s);
+const reg = (id: string, deptId: any, role?: any): Action => ({ type: 'register', user: { id, username: id, passHash: 'x', firstName: id, lastName: id, gameName: id, deptId, avatar: { body: 'n', hair: 0, skin: '#fff' }, ...(role ? { role } : {}) } } as any);
+const days = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'];
+
+function fullWeek(deptId: string, lmIds: string[], weekly: string[] = [], extra: string[] = []) {
+  let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('p', deptId), { type: 'approveUser', by: 'm', userId: 'p' } as any, { type: 'setActiveLms', userId: 'p', lmIds: [...lmIds, ...weekly, ...extra] } as any);
+  for (const d of days) for (const id of lmIds) s = run(s, { type: 'logLm', userId: 'p', lmId: id, value: 1, at: `${d}T03:00:00Z` } as any);
+  for (const id of weekly) s = run(s, { type: 'logLm', userId: 'p', lmId: id, at: '2026-12-17T03:00:00Z' } as any);
+  const lmEntries = s.ledger.filter(e => e.userId === 'p' && e.lmExact);
+  return { coins: lmEntries.reduce((a, e) => a + e.coins, 0), total: coinsOf(s, 'p'), lmEntries };
+}
+
+test('v0.20.2: every department pays exactly 100 LM coins for a disciplined week (streak bonus is separate)', () => {
+  expect(fullWeek('solution', ['sol-1'], ['sol-2']).coins).toBe(100);   // was 102 (17 × 6)
+  expect(fullWeek('admin', ['adm-1', 'adm-2', 'adm-3', 'adm-4']).coins).toBe(100);
+  expect(fullWeek('asset', ['ast-1'], [], ['ast-2', 'ast-3']).coins).toBe(100); // event LMs (not done this week) don't change the daily share
+  expect(fullWeek('inventory', ['inv-1', 'inv-2']).coins).toBe(100);
+});
+
+test('v0.20.2: LM bricks before the team-size factor also total exactly 100', () => {
+  for (const [d, ids, wk] of [['solution', ['sol-1'], ['sol-2']], ['admin', ['adm-1', 'adm-2', 'adm-3', 'adm-4'], []]] as const) {
+    const raw = fullWeek(d, [...ids], [...wk]).lmEntries.reduce((a, e) => a + e.lmExact![1], 0);
+    expect(carryRound(raw)).toBe(100);
+  }
+});
+
+test('carry-over with a team-level multiplier keeps the weekly total exact (20 ticks × 5 × 1.13 = 113)', () => {
+  let sum = 0, paid = 0;
+  for (let i = 0; i < 20; i++) { paid += carryRound(sum + 5 * 1.13) - carryRound(sum); sum += 5 * 1.13; }
+  expect(paid).toBe(113); // per-tick rounding would give round(5.65)=6 × 20 = 120
+});

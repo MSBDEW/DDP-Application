@@ -333,3 +333,7 @@ Target running time: ≤15 minutes, with a timer on screen.
 - Dew asked whether bricks/coins with decimals could always round up. Impact check: coins are already whole numbers; decimals appear only in team bricks and team fund because of the headcount fairness factor. Rounding up every entry would add +10% to +23% per team unevenly (big teams gain most), breaking "diligence, not headcount".
 - Dew chose: keep exact values in the ledger (1 decimal), show whole numbers on screen, rounded DOWN (`whole()`), so a shown amount is always affordable. Applies to HUD bricks, zone panel bricks/fund, decoration mode, reward history, LM toast and donation toast.
 - Fairness math and the season curve (team Lv50 in ~5 months) are unchanged.
+
+## §27 v0.20.2 — Exact LM pay for every department (Dew, 2026-12-13)
+- Dew: make LM pay equal across all departments. Before, each LM tick was rounded on its own, so the total drifted by LM count and team-level multiplier (e.g. Solution 1 daily + 1 weekly = 17 × 6 = 102/week; with a ×1.13 team multiplier, 20 ticks of 5.65 would pay 6 each = 120 instead of 113).
+- Now: each LM entry stores its exact value (`lmExact`), and pay is carried over per person within the ISO week: paid = round(total so far incl. this tick) − round(total before). Coins and bricks stay whole numbers and a disciplined week pays exactly the planned amount (100 before multiplier) in every department. Streak bonuses and the team-size brick factor are unchanged.
