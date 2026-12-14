@@ -388,3 +388,10 @@ Audit: Supabase Realtime is on for `ddp_docs` (publication supabase_realtime, re
 - New action `removeUser {by, userId, at, reason?}` (Manager only; never the Manager account). Removes the user and what was recorded for them: LM logs, ledger entries (their coins and the team bricks those entries gave), spent coins, daily records, shift marks and attendance, seen, bonus XP, nudges, password requests, dept-head seat. A line is kept in `userLog`.
 - Manager page → จัดการผู้ใช้: 🗑️ button with a second "ยืนยันลบถาวร" step.
 - First use: duplicate System Admin account Cc0951912543 (A.), Dew said it was signed up by mistake; the person's real account (Chananda) is kept.
+
+## §38 v0.25.0 — Weekly top 3 revealed live in the meeting (Dew, 2026-12-14)
+Why (Dew): the plaza must not show the order before the meeting; the result is a live reveal at the meeting.
+- Before RUN: podium empty (ghost steps) with sign "❓ อันดับประจำสัปดาห์ · รอ Manager กด RUN ตอนประชุม". Ranking tables (board page + meeting tab แท่นรางวัล) no longer show the order: each player sees only their own score; the Manager can peek ("👑 ดูอันดับล่วงหน้า").
+- `revealTop {by, at}` (Manager only, meeting open). First press = RUN: locks the top 3 (`meeting.reveal`), pays ROUND_PRIZE at once, reveals 3rd. Each further press reveals the next place (Dew chose one press per place): 3rd → 2nd → 1st. fx kind 'rank' → banner "🥉 ที่ 3 ประจำสัปดาห์ · name +20🪙", spotlight, fireworks (1st = 6 bursts). Revealed winners stand on the podium (not drawn twice in the crowd/host spot).
+- RUN control at the top of the meeting panel (ป้ายแผนก + แท่นรางวัล tabs). `closeMeeting` after RUN records the locked top and pays nothing again; without RUN it ranks + pays as before; reveal resets on close.
+- Tests: 3 new (permissions, order, pay once, close without RUN); 117 total.
