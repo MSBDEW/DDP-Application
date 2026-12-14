@@ -362,3 +362,7 @@ Target running time: ≤15 minutes, with a timer on screen.
 ## §32 v0.22.1 — LM compensation for the 14 Dec 2026 system fault (Dew)
 - Dew chose: for today only, tick every missing daily LM for staff who entered the game today, labelled as compensation.
 - Manager-only action `compensateLm {day}` (day must be today in BKK): for each approved player active that day, logs each pending daily LM with `comp: true` (quantity value left empty) and pays as normal with the ledger reason "(ชดเชยระบบขัดข้อง)". Counts toward LM %, GOOD/BAD and the trial-week team gift. Players cannot send `comp` themselves. Staff who did not enter the game that day are untouched.
+
+## §33 v0.22.2 — Manager team grant (compensation), Assets 14 Dec 2026 (Dew)
+- New Manager-only action `grantTeam {deptId, fund, bricks, reason}`: one ledger line for the department (not scaled by team size), shown in its history with the reason.
+- Applied for Assets (system fault 14 Dec): fund so the head can upgrade from Lv11 to Lv20 (cost 1,350, team already had 84.5 → +1,266) and 500 bricks for lost decorations (Dew chose 500). Reason: "ชดเชยความผิดพลาดระบบ".

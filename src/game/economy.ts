@@ -106,6 +106,7 @@ export type Action =
   | { type: 'setAvatar'; userId: string; avatar: Avatar }
   | { type: 'logLm'; userId: string; lmId: string; value?: number; at: string; comp?: boolean }
   | { type: 'compensateLm'; by: string; day: string; at: string }
+  | { type: 'grantTeam'; by: string; deptId: DeptId; fund?: number; bricks?: number; reason: string; at: string }
   | { type: 'buyDecoration'; userId: string; decoId: string; at: string }
   | { type: 'placeDecoration'; userId: string; instId: string; gx: number; gz: number; at?: string }
   | { type: 'storeDecoration'; userId: string; instId: string }
@@ -654,6 +655,13 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
         }
       if (!n) return fail('ไม่มี LM ที่ต้องชดเชย');
       delete (st as any).__compBy; return { state: st };
+    }
+    case 'grantTeam': { // v0.22.2 (Dew): Manager compensation to a department's level fund and/or bricks, shown in its history
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const fund = Math.max(0, Math.round(a.fund ?? 0)), bricks = Math.max(0, Math.round(a.bricks ?? 0));
+      if (!fund && !bricks) return fail('ใส่จำนวนกองทุนหรืออิฐ');
+      if (!a.reason?.trim()) return fail('ใส่เหตุผล');
+      return ok({ ledger: [...s.ledger, { userId: '', deptId: a.deptId, coins: 0, bricks, ...(fund ? { fund } : {}), gift: true, reason: a.reason.trim(), at: a.at }] });
     }
     case 'teamLevelUp': {
       if (s.deptHead?.[a.deptId] !== a.by && !isManager(s, a.by)) return fail('เฉพาะหัวหน้าแผนก');

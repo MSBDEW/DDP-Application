@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { applyAction, carryRound, coinsOf, emptyState, GameState, Action } from './economy';
+import { applyAction, bricksOf, carryRound, coinsOf, emptyState, fundOf, GameState, Action } from './economy';
 
 const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => applyAction(st, a).state, s);
 const reg = (id: string, deptId: any, role?: any): Action => ({ type: 'register', user: { id, username: id, passHash: 'x', firstName: id, lastName: id, gameName: id, deptId, avatar: { body: 'n', hair: 0, skin: '#fff' }, ...(role ? { role } : {}) } } as any);
@@ -81,4 +81,13 @@ test('v0.22.1: Manager compensation ticks today\'s missing daily LMs only for st
   expect(s.ledger.filter(e => e.reason.includes('ชดเชยระบบขัดข้อง')).length).toBe(2);
   expect((s as any).__compBy).toBeUndefined();
   expect(applyAction(s, { type: 'compensateLm', by: 'm', day: '2026-12-14', at } as any).error).toBe('ไม่มี LM ที่ต้องชดเชย');
+});
+
+test('v0.22.2: Manager grants a department fund + bricks (not scaled by team size), others cannot', () => {
+  let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('a', 'asset'), { type: 'approveUser', by: 'm', userId: 'a' } as any);
+  const g = (by: string) => ({ type: 'grantTeam', by, deptId: 'asset', fund: 1266, bricks: 500, reason: 'ชดเชยความผิดพลาดระบบ', at: '2026-12-14T10:00:00Z' } as any);
+  expect(applyAction(s, g('a')).error).toBe('เฉพาะ Manager');
+  s = run(s, g('m'));
+  expect(fundOf(s, 'asset')).toBe(1266); expect(bricksOf(s, 'asset')).toBe(500);
+  expect(fundOf(s, 'solution')).toBe(0);
 });
