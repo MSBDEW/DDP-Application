@@ -46,7 +46,7 @@ export const cellsOf = (decoId: string, gx: number, gz: number): [number, number
   BIG_DECOS.has(decoId) ? [[gx, gz], [gx + 1, gz], [gx, gz + 1], [gx + 1, gz + 1]] : [[gx, gz]];
 export const decoPos = (decoId: string, gx: number, gz: number): [number, number] => (BIG_DECOS.has(decoId) ? [gx + 0.5, gz + 0.5] : [gx, gz]);
 
-export interface Placed { id: string; decoId: string; gx?: number; gz?: number; stored?: boolean }
+export interface Placed { id: string; decoId: string; gx?: number; gz?: number; stored?: boolean; rot?: number }
 /** Resolve every decoration to a cell: keep valid saved positions, auto-place the rest in the first free spot (back rows first). */
 export function layoutZone(decos: Placed[], level: number) {
   const h = zoneHalf(level); const taken = reservedCells(level); const out: (Placed & { gx: number; gz: number })[] = [];

@@ -255,14 +255,14 @@ function District({ dept, s, now, members, onClick, me, night, placing, preview,
       <pointLight position={[0, 6, 1]} intensity={onTrack == null ? 6 : onTrack ? 18 : 4} color={onTrack === false ? '#64748b' : d.color} distance={12} />
       {lay.placed.map(x => { const [px, pz] = decoPos(x.decoId, x.gx, x.gz); const big = BIG_DECOS.has(x.decoId);
         return <group key={x.id} onClick={decor ? e => { e.stopPropagation(); if (e.delta < 8) selectDeco(x.id); } : undefined}>
-          <Decoration id={x.decoId} color={d.color} position={[px, 0.1, pz]} />
+          <group position={[px, 0.1, pz]} rotation={[0, -(x.rot ?? 0) * Math.PI / 2, 0]}><Decoration id={x.decoId} color={d.color} position={[0, 0, 0]} /></group>
           {decor && <mesh position={[px, 0.125, pz]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={big ? [1.9, 1.9] : [0.92, 0.92]} /><meshBasicMaterial color={sel === x.id ? '#fde047' : '#22d3ee'} transparent opacity={sel === x.id ? 0.75 : 0.22} depthWrite={false} toneMapped={false} /></mesh>}
         </group>; })}
       {moving && <PlaceTiles cells={free} big={BIG_DECOS.has(moving.decoId)} onPick={(gx, gz) => onPlace(moving.id, gx, gz)} />}
       {tri && !moving && <>
         <PlaceTiles cells={triFree} big={BIG_DECOS.has(tri.decoId)} onPick={(gx, gz) => setDecoTrial({ ...tri, gx, gz })} />
         {triPos && (() => { const [px, pz] = decoPos(tri.decoId, triPos[0], triPos[1]); const big = BIG_DECOS.has(tri.decoId); return <group>
-          <Decoration id={tri.decoId} color={d.color} position={[px, 0.1, pz]} />
+          <group position={[px, 0.1, pz]} rotation={[0, -(tri.rot ?? 0) * Math.PI / 2, 0]}><Decoration id={tri.decoId} color={d.color} position={[0, 0, 0]} /></group>
           <mesh position={[px, 0.135, pz]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={big ? [1.9, 1.9] : [0.92, 0.92]} /><meshBasicMaterial color="#fde047" transparent opacity={0.6} depthWrite={false} toneMapped={false} /></mesh>
         </group>; })()}
       </>}

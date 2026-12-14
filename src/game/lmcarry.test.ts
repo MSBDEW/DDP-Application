@@ -105,3 +105,13 @@ test('v0.23: a bought costume sells back for exactly its price and is taken off'
   const u = s.users.find(x => x.id === 'a')!;
   expect(coinsOf(s, 'a')).toBe(1000); expect(u.owned).not.toContain(c.id); expect((u.avatar as any)[c.slot]).toBeUndefined();
 });
+
+test('v0.24: decorations rotate 4 ways (team members only), place keeps a chosen facing', () => {
+  let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('a', 'asset'), reg('b', 'admin'), { type: 'approveUser', by: 'm', userId: 'a' } as any, { type: 'approveUser', by: 'm', userId: 'b' } as any);
+  s = { ...s, decorations: [{ id: 'd1', deptId: 'asset', decoId: 'tree', by: 'a', at: 'x', gx: -3, gz: -3 }] };
+  expect(applyAction(s, { type: 'rotateDecoration', userId: 'b', instId: 'd1' } as any).error).toBeTruthy();
+  for (let i = 0; i < 5; i++) s = run(s, { type: 'rotateDecoration', userId: 'a', instId: 'd1' } as any);
+  expect(s.decorations[0].rot).toBe(1); // 5 quarter turns = 1
+  s = run(s, { type: 'placeDecoration', userId: 'a', instId: 'd1', gx: -3, gz: -3, rot: 7 } as any);
+  expect(s.decorations[0].rot).toBe(3);
+});

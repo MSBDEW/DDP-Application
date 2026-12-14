@@ -371,3 +371,8 @@ Target running time: ≤15 minutes, with a timer on screen.
 - Costumes: tapping an unbought costume puts it on the preview first ("👀 กำลังลอง"), with a bar to ✅ buy or take it off. Level-locked costumes can be tried too (buy unlocks at the level). Saving a look strips anything only being tried on.
 - Costume sell-back: tapping an owned paid costume shows "💰 ขายคืน" (two-step confirm); `sellCosmetic` refunds exactly the price, removes it from owned and takes it off the avatar. Manager items and free items cannot be sold.
 - Team decorations: tapping a shop item shows it as a ghost on the zone floor at the first free spot; tap green tiles to move it; ✅ buy places it where it was tried (or into storage if the zone is full). Items the team can't afford yet can still be tried.
+
+## §35 v0.24.0 — Rotate decorations 4 ways (Dew, 2026-12-14)
+- Every placed decoration has `rot` 0–3 (quarter turns, default 0); old saves without `rot` show as before.
+- Decoration mode: the try-on bar and the selected-item bar both have "🔄 หมุน" (90° each tap). Buying a tried item keeps the rotation; `placeDecoration` accepts `rot`; new action `rotateDecoration {deptId, idx}` turns a placed item (same who-can-edit rule as moving).
+- Rotation is visual only: footprint/grid occupancy, prices and sell-back are unchanged.

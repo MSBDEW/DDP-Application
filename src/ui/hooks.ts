@@ -74,7 +74,7 @@ export function useLevelPreview() {
 }
 
 /** v0.23: try a shop decoration on the zone floor before buying (this device only). */
-export type DecoTrial = { decoId: string; deptId: string; gx?: number; gz?: number } | null;
+export type DecoTrial = { decoId: string; deptId: string; gx?: number; gz?: number; rot?: number } | null;
 let trialNow: DecoTrial = null;
 export function setDecoTrial(t: DecoTrial) { trialNow = t; window.dispatchEvent(new Event('ddp:trial')); }
 export function useDecoTrial(): DecoTrial {

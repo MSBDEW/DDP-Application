@@ -25,7 +25,8 @@ export function DecorMode({ user, dept: deptId, onExit, toast }: { user: User; d
     const inst = store.getState().decorations.filter(x => x.deptId === deptId && x.by === user.id).sort((a, b) => b.at.localeCompare(a.at))[0];
     const pos = trial.gx != null ? [trial.gx, trial.gz!] : null; setDecoTrial(null);
     if (inst?.stored) { setTab('box'); return toast('พื้นที่โซนเต็ม เก็บเข้าคลังให้แล้ว 📦', true); }
-    if (inst && pos) store.dispatch({ type: 'placeDecoration', userId: user.id, instId: inst.id, gx: pos[0], gz: pos[1], at: nowIso() });
+    if (inst && pos) store.dispatch({ type: 'placeDecoration', userId: user.id, instId: inst.id, gx: pos[0], gz: pos[1], at: nowIso(), rot: trial.rot ?? 0 });
+    else if (inst && trial.rot) store.dispatch({ type: 'placeDecoration', userId: user.id, instId: inst.id, gx: inst.gx ?? 0, gz: inst.gz ?? 0, at: nowIso(), rot: trial.rot });
     toast('ซื้อแล้ว! วางตรงที่ลองไว้ 🎉 แตะของบนพื้นเพื่อย้ายได้', true);
   };
   const act = (type: 'storeDecoration' | 'sellDecoration') => {
@@ -47,6 +48,7 @@ export function DecorMode({ user, dept: deptId, onExit, toast }: { user: User; d
         <div className="ds-head"><span className="emo">{trialDef.emoji}</span><b>ลองวาง: {trialDef.nameTh}</b><button className="x" onClick={() => setDecoTrial(null)}>✕</button></div>
         <small className="muted">แตะช่องสีเขียวเพื่อลองย้ายตำแหน่ง ดูให้ถูกใจก่อนค่อยกดซื้อ</small>
         <div className="ds-act">
+          <button onClick={() => setDecoTrial({ ...trial, rot: ((trial.rot ?? 0) + 1) % 4 })}>🔄 หมุน</button>
           <button className="primary" disabled={bricks < trialDef.cost} onClick={buy}>✅ ซื้อ 🧱{trialDef.cost}</button>
           <button onClick={() => setDecoTrial(null)}>ยกเลิก</button>
         </div>
@@ -56,6 +58,7 @@ export function DecorMode({ user, dept: deptId, onExit, toast }: { user: User; d
         <div className="ds-head"><span className="emo">{selDef.emoji}</span><b>{selDef.nameTh}</b><button className="x" onClick={() => selectDeco(null)}>✕</button></div>
         <div className="ds-act">
           <button onClick={() => startPlacing(selected.id, deptId)}>↔️ ย้าย</button>
+          <button onClick={() => { const e = store.dispatch({ type: 'rotateDecoration', userId: user.id, instId: selected.id, at: nowIso() }); if (e) toast(e); }}>🔄 หมุน</button>
           <button onClick={() => act('storeDecoration')}>📦 เก็บ</button>
           <button className={confirmSell ? 'danger' : ''} onClick={() => act('sellDecoration')}>{confirmSell ? `ยืนยันขาย 🧱${decoRefund(selected)}?` : `💰 ขายคืน 🧱${decoRefund(selected)}`}</button>
         </div>
@@ -71,7 +74,7 @@ export function DecorMode({ user, dept: deptId, onExit, toast }: { user: User; d
           {boxed.map(x => { const d = DECORATIONS.find(y => y.id === x.decoId)!; return <button key={x.id} className={'shop ' + d.tier} onClick={() => { selectDeco(x.id); startPlacing(x.id, deptId); }}><span className="emo">{d.emoji}</span>{d.nameTh}<b>แตะเพื่อวาง</b></button>; })}
           {!boxed.length && <small className="muted">ยังไม่มีของในคลัง · แตะของบนพื้นแล้วกด 📦 เก็บ</small>}
         </div>}
-        <small className="muted">แตะของบนพื้นเพื่อ ย้าย / เก็บ / ขายคืนราคาเดิม</small>
+        <small className="muted">แตะของบนพื้นเพื่อ ย้าย / หมุน / เก็บ / ขายคืนราคาเดิม</small>
       </section>}
   </>;
 }

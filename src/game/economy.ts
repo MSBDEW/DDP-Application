@@ -50,7 +50,8 @@ export interface LmRequest { id: string; deptId: DeptId; by: string; at: string;
 export interface WorkCase { n: number; note: string; fix?: string; by: string; at: string }
 export interface Announcement { id: string; month: string; title: string; text: string; winners: { kind: 'user' | 'dept'; id: string; coins: number; bricks: number }[]; by: string; at: string }
 export interface Special { month: string; kind: 'quiz' | 'hunt'; coins: number; bricks: number; by: string; at: string; done: Record<string, number> }
-export interface PlacedDeco { id: string; deptId: DeptId; decoId: string; by: string; at: string; gx?: number; gz?: number; stored?: boolean; paid?: number }
+export interface PlacedDeco { id: string; deptId: DeptId; decoId: string; by: string; at: string; gx?: number; gz?: number; stored?: boolean; paid?: number;
+  /** v0.24: facing, quarter turns 0–3 (Dew: rotate 4 ways in decoration mode). */ rot?: number }
 export interface Nudge { from: string; to: string; at: string }
 export interface FxEvent { id: string; kind: 'emoji' | 'fireworks' | 'award'; userId: string; deptId: DeptId; emoji?: string; text?: string; by?: string; at: string }
 
@@ -109,7 +110,8 @@ export type Action =
   | { type: 'sellCosmetic'; userId: string; itemId: string; at?: string }
   | { type: 'grantTeam'; by: string; deptId: DeptId; fund?: number; bricks?: number; reason: string; at: string }
   | { type: 'buyDecoration'; userId: string; decoId: string; at: string }
-  | { type: 'placeDecoration'; userId: string; instId: string; gx: number; gz: number; at?: string }
+  | { type: 'placeDecoration'; userId: string; instId: string; gx: number; gz: number; at?: string; rot?: number }
+  | { type: 'rotateDecoration'; userId: string; instId: string; at?: string }
   | { type: 'storeDecoration'; userId: string; instId: string }
   | { type: 'sellDecoration'; userId: string; instId: string }
   | { type: 'readBoard'; userId: string; at: string }
@@ -473,7 +475,12 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const others = s.decorations.filter(x => x.deptId === inst.deptId && x.id !== inst.id && !x.stored);
       const lay = layoutZone(others, teamStage(tl));
       if (!lay.fits(inst.decoId, a.gx, a.gz)) return fail('วางตรงนี้ไม่ได้ (ทับของอื่น บ้าน หรือที่ยืนของทีม)');
-      return ok({ decorations: s.decorations.map(x => (x.id === inst.id ? { ...x, gx: a.gx, gz: a.gz, stored: undefined } : x)) });
+      return ok({ decorations: s.decorations.map(x => (x.id === inst.id ? { ...x, gx: a.gx, gz: a.gz, stored: undefined, ...(a.rot != null ? { rot: ((Math.round(a.rot) % 4) + 4) % 4 } : {}) } : x)) });
+    }
+    case 'rotateDecoration': { // v0.24: turn 90° clockwise; square footprint, so the spot stays valid
+      const u = userById(s, a.userId); const inst = s.decorations.find(x => x.id === a.instId);
+      if (!u || !inst || (u.deptId !== inst.deptId && u.role !== 'manager')) return fail('หมุนได้เฉพาะของในโซนทีมตัวเอง');
+      return ok({ decorations: s.decorations.map(x => (x.id === inst.id ? { ...x, rot: ((x.rot ?? 0) + 1) % 4 } : x)) });
     }
     case 'storeDecoration': {
       const u = userById(s, a.userId); const inst = s.decorations.find(x => x.id === a.instId);
