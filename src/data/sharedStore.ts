@@ -28,6 +28,9 @@ export class SharedStore implements DataStore {
   private base: GameState | null = null;
   private baseVer = '';
   private upto = '0';
+  /** v0.21.1: act ids the current snapshot already contains. An act at or below `upto` that is NOT listed arrived late
+   *  (written while another device compacted) and is applied on top instead of being silently dropped. */
+  private folded: Set<string> | null = null;
   private acts = new Map<string, Act>();
   private pending = new Map<string, Act>();
   private applied: string[] = [];
@@ -64,7 +67,7 @@ export class SharedStore implements DataStore {
     if (parts.length < head.parts) return; // still being written — the next delivery completes it
     const json = parts.sort((x: any, y: any) => x.i - y.i).map((p: any) => p.s).join('');
     const st = safeParse(json); if (!st) return;
-    this.base = st; this.baseVer = head.ver; this.upto = head.upto;
+    this.base = st; this.baseVer = head.ver; this.upto = head.upto; this.folded = Array.isArray(head.folded) ? new Set(head.folded) : null;
     this.refold(true);
   }
   private onActs(q: QSnap) {
@@ -79,7 +82,7 @@ export class SharedStore implements DataStore {
   private refold(force: boolean) {
     if (!this.base) return;
     const all = new Map(this.acts); this.pending.forEach((v, k) => all.set(k, v));
-    const ids = [...all.keys()].filter(id => id > this.upto).sort();
+    const ids = [...all.keys()].filter(id => this.unfolded(id)).sort();
     const prefixOk = !force && this.applied.length <= ids.length && this.applied.every((id, i) => ids[i] === id);
     let st = prefixOk ? this.state : this.base; const start = prefixOk ? this.applied.length : 0;
     for (let i = start; i < ids.length; i++) st = safeApply(st, all.get(ids[i])!.a);
@@ -89,11 +92,13 @@ export class SharedStore implements DataStore {
     local.setItem(CACHE, JSON.stringify(this.state));
     this.emit();
   }
+  private unfolded(id: string) { return id > this.upto || (!!this.folded && !this.folded.has(id)); }
   dispatch(a: Action) {
     if (this.status === 'readonly') return 'บัญชีนี้ดูได้อย่างเดียว (ขอสิทธิ์แก้ไขจาก Manager)';
     if (!this.ready) return 'กำลังโหลดข้อมูลเมือง ลองใหม่อีกครั้งนะ';
     let r; try { r = applyAction(this.state, a); } catch { return 'ข้อมูลไม่ถูกต้อง'; } if (r.error) return r.error;
-    const ts = Math.max(this.now(), this.lastTs + 1); this.lastTs = ts;
+    // v0.21.1: never write an id below the snapshot point, even if this device's clock is behind
+    const ts = Math.max(this.now(), this.lastTs + 1, (Number(this.upto.slice(0, 14)) || 0) + 1); this.lastTs = ts;
     const id = `${pad(ts)}-${this.client}-${String(this.seq++).padStart(4, '0')}`;
     const act: Act = { id, a: clone(a), ts };
     this.pending.set(id, act); this.refold(false);
@@ -111,11 +116,11 @@ export class SharedStore implements DataStore {
   setReadonly() { this.status = 'readonly'; this.emit(); }
 
   private maxId() { const ids = [...this.acts.keys(), ...this.pending.keys()].sort(); return ids.length ? ids[ids.length - 1] : this.upto; }
-  private async writeBase(st: GameState, upto: string) {
+  private async writeBase(st: GameState, upto: string, folded?: string[]) {
     const json = JSON.stringify(st); const ver = `${pad(this.now())}-${this.client}`;
     const n = Math.max(1, Math.ceil(json.length / CHUNK));
     for (let i = 0; i < n; i++) await this.db.doc(`snap/p${i}`).set({ ver, i, s: json.slice(i * CHUNK, (i + 1) * CHUNK) });
-    await this.db.doc('snap/head').set({ ver, upto, parts: n, at: new Date(this.now()).toISOString() });
+    await this.db.doc('snap/head').set({ ver, upto, parts: n, at: new Date(this.now()).toISOString(), ...(folded ? { folded } : {}) });
   }
   private initing = false;
   private async initEmpty() {
@@ -131,17 +136,29 @@ export class SharedStore implements DataStore {
   /** Fold actions older than COMPACT_AGE into a new snapshot, then delete them. */
   async compact(force = false) {
     if (!this.ready || this.status === 'readonly' || !this.base) return;
-    const cutoff = this.now() - (force ? 0 : COMPACT_AGE);
+    // v0.21.1: judge "old" by the newest action seen, not only this device's clock (a fast clock folded brand-new actions)
+    const ref = this.lastTs ? Math.min(this.now(), this.lastTs) : this.now();
+    const cutoff = force ? Infinity : ref - COMPACT_AGE;
     const old = [...this.acts.values()].filter(x => x.ts < cutoff).map(x => x.id).sort();
     if (!old.length || (!force && old.length < COMPACT_MIN)) return;
     const lock = await this.db.doc('meta/lock').acquire({ holder: this.client, ttlMs: 120_000 }).catch(() => ({ acquired: false }));
     if (!lock.acquired) return;
+    // v0.21.1: only compact on top of the snapshot that is current in the database. A device that missed a newer snapshot
+    // (phone asleep, network blip) used to write its stale snapshot back and erase hours of everyone's actions.
+    const head = await this.db.doc('snap/head').get().catch(() => null);
+    const h = head?.exists ? head.data() : null;
+    if (!h || h.ver !== this.baseVer || h.upto !== this.upto) return;
     const newUpto = old[old.length - 1] > this.upto ? old[old.length - 1] : this.upto;
     let st = this.base;
-    for (const id of [...this.acts.keys()].filter(id => id > this.upto && id <= newUpto).sort()) st = safeApply(st, this.acts.get(id)!.a);
-    await this.writeBase(st, newUpto);
+    for (const id of [...this.acts.keys()].filter(id => this.unfolded(id) && id <= newUpto).sort()) st = safeApply(st, this.acts.get(id)!.a);
+    const folded = [...this.acts.keys()].filter(id => id <= newUpto).sort();
+    await this.writeBase(st, newUpto, folded);
     await new Promise(r => setTimeout(r, force ? 0 : 3000));
-    for (const id of old) await this.db.doc(`acts/${id}`).delete().catch(() => {});
+    for (const id of old) {
+      const x = this.acts.get(id);
+      if (x) await this.db.doc(`meta/arch-${id}`).set({ a: x.a, ts: x.ts }).catch(() => {}); // kept for recovery, never replayed
+      await this.db.doc(`acts/${id}`).delete().catch(() => {});
+    }
   }
   private emit() { this.subs.forEach(f => f()); }
 }

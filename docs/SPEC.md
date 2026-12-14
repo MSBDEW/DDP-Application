@@ -346,3 +346,9 @@ Target running time: ≤15 minutes, with a timer on screen.
 - Mon 14 – Fri 18 Dec 2026 only (`TRIAL_LEVEL_GIFT`). Each day, a department whose every approved player enters the game AND finishes all of their daily LMs gets +1 team Lv automatically, no bricks or fund used. Once per dept per day (`teamGiftDays`), max +5 Lv. Granted the moment the last member finishes. Departments with no members get nothing.
 - Zone panel shows the trial status: done today ✅ or how many members are still missing, and the levels earned so far.
 - Announced on the news board (category special).
+
+## §30 v0.21.1 — Sync safety fix after Assets team levels were lost (2026-12-14)
+- Incident: Assets' team level-ups (head Ying, from fund 359.5) disappeared; the fund stayed unspent. The live action log showed no level-up and almost no activity 10:30–12:48 BKK, so a block of actions was dropped when the action log was compacted.
+- Causes found in SharedStore: (1) a device holding an old snapshot (phone asleep / missed a realtime update) could compact and write that old snapshot back, erasing the actions that had already been folded into the newer one; (2) actions whose id fell at or below the snapshot point (late arrival or a slow device clock) were ignored forever; (3) "old" was judged by the compacting device's own clock.
+- Fixes: compaction re-reads `snap/head` and refuses unless it matches the device's snapshot; the head stores `folded` (act ids already inside the snapshot) and any act at or below `upto` that is not listed is still applied; new act ids are always above the snapshot point; age is judged from the newest action seen; every compacted action is archived to `meta/arch-<id>` for recovery.
+- Restore: Manager re-applied 4 team level-ups for Assets from its own fund (Lv1→Lv5, 350 of 359.5 fund).

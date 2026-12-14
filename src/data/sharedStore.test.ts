@@ -51,6 +51,43 @@ describe('SharedStore (one city for every device)', () => {
     const late = new SharedStore(db, { compact: false }); await settle(10);
     expect(strip(late.getState())).toBe(before);
   });
+  it('v0.21.1: a device with a stale snapshot cannot compact (it would erase newer actions)', async () => {
+    const db = new FakeDb(); let t = Date.now();
+    const a = new SharedStore(db, { compact: false, now: () => t }); const b = new SharedStore(db, { compact: false, now: () => t });
+    await settle(10);
+    const stale = { base: (b as any).base, baseVer: (b as any).baseVer, upto: (b as any).upto };
+    a.dispatch({ type: 'setActuals', by: 'dew', profit: 1 }); await settle();
+    t += 10; await a.compact(true); await settle(10);          // snapshot #2
+    a.dispatch({ type: 'setActuals', by: 'dew', profit: 2 }); await settle();
+    const head = () => JSON.stringify((db as any).docs.get('snap/head'));
+    const before = head();
+    Object.assign(b as any, stale); (db as any).leases.clear(); // b missed snapshot #2 (phone asleep)
+    t += 10; await b.compact(true); await settle(10);
+    expect(head()).toBe(before);                               // refused: snapshot untouched
+    expect([...(db as any).docs.keys()].some((k: string) => k.startsWith('acts/'))).toBe(true); // newer action kept
+    (db as any).leases.clear(); t += 10; await a.compact(true); await settle(10); // an up-to-date device compacts normally
+    expect(head()).not.toBe(before);
+  });
+  it('v0.21.1: an action that lands below the snapshot point (late or slow clock) is still applied', async () => {
+    const db = new FakeDb(); let t = Date.now();
+    const a = new SharedStore(db, { compact: false, now: () => t }); await settle(10);
+    a.dispatch({ type: 'setActuals', by: 'dew', profit: 1 }); await settle();
+    t += 10; await a.compact(true); await settle(10);
+    const upto = (a as any).upto as string;
+    const lateId = String(Number(upto.slice(0, 14)) - 5).padStart(14, '0') + '-zzzzzz-0000';
+    await db.collection('acts').doc(lateId).set({ a: { type: 'setActuals', by: 'dew', profit: 777 }, ts: t - 5 }); await settle(10);
+    expect(a.getState().profitActual).toBe(777);
+    const slow = new SharedStore(db, { compact: false, now: () => t - 3600_000 }); await settle(10);
+    slow.dispatch({ type: 'setActuals', by: 'dew', profit: 888 }); await settle(10);
+    expect(a.getState().profitActual).toBe(888);
+  });
+  it('v0.21.1: compaction keeps a recovery copy of every folded action', async () => {
+    const db = new FakeDb(); let t = Date.now();
+    const a = new SharedStore(db, { compact: false, now: () => t }); await settle(10);
+    a.dispatch({ type: 'setActuals', by: 'dew', profit: 5 }); await settle();
+    t += 10; await a.compact(true); await settle(10);
+    expect([...db.docs.keys()].some(k => k.startsWith('meta/arch-'))).toBe(true);
+  });
   it('a viewer without write access gets a clear message and the city is unchanged', async () => {
     const db = new FakeDb(); const a = new SharedStore(db, { compact: false }); await settle(10);
     db.denyWrites = true; let msg = '';
