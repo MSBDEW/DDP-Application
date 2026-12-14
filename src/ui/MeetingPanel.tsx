@@ -43,7 +43,7 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
       {hidden ? <button className="meet-show" onClick={() => setHidden(false)}>📊 แสดงสรุปการประชุม</button> : <aside className="meet-panel">
         <div className="tabs scroll">{TABS.map(t => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
         <div className="meet-body">
-          {tab === 'ป้ายแผนก' && <>
+          {tab === 'ป้ายแผนก' && <><RevealControl me={user.id} />
             <small className="muted">ผู้ดำเนินการประชุม: <b>{hostUser ? hostUser.gameName : 'Manager'}</b>{host ? ' (คุณควบคุมป้ายได้)' : ''}</small>
             {host && <>
               <div className="order-row">{(draftOrder.length ? draftOrder : s.meeting.order).map((id, i) => <span key={id} className="pill" style={{ borderColor: deptById(id).color }}>{i + 1}. {deptById(id).nameTh}</span>)}</div>
@@ -59,7 +59,7 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
                 </select>
               </div>
               {s.meeting.open
-                ? <button className="danger" onClick={() => { if (confirm('ปิดประชุมและสรุปอันดับ 1–3 ประจำสัปดาห์? ทุกคนจะออกจากลานและเริ่มนับคะแนนรอบใหม่')) run(store.dispatch({ type: 'closeMeeting', by: user.id, at: nowIso(), id: uid() }), '🏆 ปิดประชุมแล้ว สรุปอันดับ 1–3 และแจกรางวัลเรียบร้อย'); }}>🔴 ปิดประชุม · สรุปอันดับ 1–3</button>
+                ? <button className="danger" onClick={() => { if (confirm(s.meeting.reveal ? 'ปิดประชุม? ทุกคนจะออกจากลานและเริ่มนับคะแนนรอบใหม่ (อันดับที่ประกาศแล้วถูกบันทึกไว้)' : 'ยังไม่ได้กด RUN ประกาศผล ปิดประชุมเลยไหม? ระบบจะสรุปอันดับ 1–3 และแจกรางวัลให้อัตโนมัติ')) run(store.dispatch({ type: 'closeMeeting', by: user.id, at: nowIso(), id: uid() }), '🏆 ปิดประชุมแล้ว สรุปอันดับ 1–3 และแจกรางวัลเรียบร้อย'); }}>🔴 ปิดประชุม · สรุปอันดับ 1–3</button>
                 : <button className="primary" onClick={() => run(store.dispatch({ type: 'openMeeting', by: user.id, at: nowIso() }), '🟢 เปิดลานประชุมแล้ว ทุกคนเข้าได้')}>🟢 เปิดประชุม ให้ทุกคนเข้าลาน</button>}
             </>}
             {cur ? (() => { const sc = deptScore(s, cur.id, now); const avg = deptAvgPoints(s, cur.id, wf); const top = ranking(s, wf, cur.id).slice(0, 3); const iss = s.issues.filter(i => i.deptId === cur.id && i.status !== 'resolved'); return (
@@ -96,7 +96,7 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
                 </select>
                 <button className="primary" disabled={!pick[q.id]} onClick={() => { run(store.dispatch({ type: 'completeQuest', by: user.id, questId: q.id, userId: pick[q.id], at: nowIso() }), `🏅 มอบรางวัลบนเวทีแล้ว!`); setPick({ ...pick, [q.id]: '' }); }}>🏅 มอบบนเวที</button>
               </div>}</div>))}
-          {tab === 'แท่นรางวัล' && <RoundTable now={now} me={user.id} />}
+          {tab === 'แท่นรางวัล' && <><RevealControl me={user.id} /><RoundTable now={now} me={user.id} /></>}
           {tab === 'Commit' && <>
             <h5>สัปดาห์ที่แล้วคุณตั้งใจว่า</h5>
             <ul className="members">{s.commitments.filter(c => c.userId === user.id && c.weekKey === lastWeek).map(c => <li key={c.id}>{c.text}</li>)}
@@ -116,17 +116,40 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
   );
 }
 
-/** v0.20 live weekly ranking (all departments): main = LM% × 70 + meeting 30, bonus breaks ties; one person per place. */
+/** v0.25 (Dew): the weekly order stays secret until the Manager presses RUN in the meeting.
+ *  Everyone sees their own score; places appear only as they are revealed; the Manager can peek. */
 export function RoundTable({ now, me, limit = 10 }: { now: Date; me: string; limit?: number }) {
   const s = useGame(); const rows = roundRanking(s, now);
-  const mine = rows.findIndex(r => r.userId === me);
+  const isMgr = userById(s, me)?.role === 'manager';
+  const rv = s.meeting.reveal; const mine = rows.find(r => r.userId === me);
+  const name = (id: string) => userById(s, id)?.gameName ?? '?';
+  const table = (list: typeof rows) => <table><thead><tr><th>#</th><th>ชื่อ</th><th className="n">LM%</th><th className="n">ประชุม</th><th className="n">หลัก</th><th className="n">เสริม</th><th className="n">รวม</th></tr></thead><tbody>
+    {list.slice(0, limit).map((r, i) => { const u = userById(s, r.userId)!; return <tr key={r.userId} className={(r.userId === me ? 'me ' : '') + (i < 3 ? 'top' : '')}>
+      <td>{i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td><i className="dot" style={{ background: deptById(u.deptId).color }} />{u.gameName}{i < 3 ? <small> +{ROUND_PRIZE[i]}🪙</small> : null}</td>
+      <td className="n">{r.lmPct}</td><td className="n">{r.att}</td><td className="n">{r.main}</td><td className="n" title={`ความไว ${r.speed} · เล่นเกม ${r.play} · บริจาค ${r.donate}`}>{r.bonus}</td><td className="n"><b>{r.total}</b></td></tr>; })}
+  </tbody></table>;
   return <div className="round-table">
-    <small className="muted">อันดับรอบนี้ ทุกแผนกรวมกัน · คะแนนหลัก = LM% × 70 + เข้าประชุม 30 (สาย 15) · คะแนนเสริมใช้ตัดคะแนนเท่ากัน: ความไว 4 · เล่นเกมครบ 15 นาที 3 · บริจาคทีม 3 · ปิดประชุมแล้วเริ่มนับใหม่</small>
-    <table><thead><tr><th>#</th><th>ชื่อ</th><th className="n">LM%</th><th className="n">ประชุม</th><th className="n">หลัก</th><th className="n">เสริม</th><th className="n">รวม</th></tr></thead><tbody>
-      {rows.slice(0, limit).map((r, i) => { const u = userById(s, r.userId)!; return <tr key={r.userId} className={(r.userId === me ? 'me ' : '') + (i < 3 ? 'top' : '')}>
-        <td>{i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td><i className="dot" style={{ background: deptById(u.deptId).color }} />{u.gameName}{i < 3 ? <small> +{ROUND_PRIZE[i]}🪙</small> : null}</td>
-        <td className="n">{r.lmPct}</td><td className="n">{r.att}</td><td className="n">{r.main}</td><td className="n" title={`ความไว ${r.speed} · เล่นเกม ${r.play} · บริจาค ${r.donate}`}>{r.bonus}</td><td className="n"><b>{r.total}</b></td></tr>; })}
-    </tbody></table>
-    {mine >= limit && <p className="muted">คุณอยู่อันดับ {mine + 1} · {rows[mine].total} คะแนน</p>}
+    <small className="muted">คะแนนหลัก = LM% × 70 + เข้าประชุม 30 (สาย 15) · คะแนนเสริมใช้ตัดคะแนนเท่ากัน: ความไว 4 · เล่นเกมครบ 15 นาที 3 · บริจาคทีม 3 · ทุกแผนกรวมกัน</small>
+    {rv ? <ul className="reveal-list">{[...rv.top.keys()].reverse().map(p => p >= rv.top.length - rv.shown
+      ? <li key={p}><b>{['🥇', '🥈', '🥉'][p]} ที่ {p + 1}</b> {name(rv.top[p].userId)} · {rv.top[p].total} คะแนน <small>+{ROUND_PRIZE[p]}🪙</small></li>
+      : <li key={p} className="muted">{['🥇', '🥈', '🥉'][p]} ที่ {p + 1} · ❓ รอประกาศ</li>)}</ul>
+      : <p className="muted">🤫 ลำดับที่ 1–3 จะประกาศตอนประชุม เมื่อ Manager กด RUN</p>}
+    {mine && !isMgr && <p>คะแนนของคุณตอนนี้: <b>{mine.total}</b> (LM {mine.lmPct}% · ประชุม {mine.att} · เสริม {mine.bonus})</p>}
+    {isMgr && <details><summary>👑 ดูอันดับล่วงหน้า (เห็นเฉพาะ Manager)</summary>{table(rows)}</details>}
+  </div>;
+}
+
+/** v0.25: Manager-only RUN control: first press locks the result and pays prizes, each press reveals 3rd → 2nd → 1st. */
+export function RevealControl({ me }: { me: string }) {
+  const s = useGame(); const store = useStore(); const [msg, setMsg] = useState('');
+  if (userById(s, me)?.role !== 'manager' || !s.meeting.open) return null;
+  const rv = s.meeting.reveal; const n = rv?.top.length ?? 3; const shown = rv?.shown ?? 0;
+  if (rv && shown >= n) return <div className="reveal-ctl"><b>🏆 ประกาศครบแล้ว</b> <small className="muted">กดปิดประชุมเมื่อพร้อม</small></div>;
+  const nextPlace = rv ? n - shown : 0;
+  const label = !rv ? '🎲 RUN ผลประจำสัปดาห์ (เริ่มจากที่ 3)' : `ประกาศที่ ${nextPlace} ${nextPlace === 1 ? '🏆' : '▶'}`;
+  return <div className="reveal-ctl">
+    <button className="primary big" onClick={() => { const e = store.dispatch({ type: 'revealTop', by: me, at: nowIso() }); setMsg(e ?? ''); }}>{label}</button>
+    {!rv && <small className="muted">กดแล้วระบบล็อกผลและแจกเหรียญทันที จากนั้นกดทีละครั้งเพื่อเปิดที่ 2 และที่ 1</small>}
+    {msg && <small className="warn">{msg}</small>}
   </div>;
 }

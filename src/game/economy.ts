@@ -33,7 +33,10 @@ export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; br
 export interface Quest { id: string; deptId: DeptId | 'all'; titleTh: string; rewardCoins: number; rewardBricks: number; completedBy: string[]; at: string }
 export interface Commitment { id: string; userId: string; weekKey: string; text: string; result?: string }
 export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
-export interface MeetingState { date: string; hostId?: string; /** v0.20: plaza open only while the Manager / host runs the meeting. */ open?: boolean; openedAt?: string; openedBy?: string; order: DeptId[]; current: number; screenWeek?: string; screenView?: 'overview' | DeptId | '' }
+export interface MeetingState { date: string; hostId?: string; /** v0.20: plaza open only while the Manager / host runs the meeting. */ open?: boolean; openedAt?: string; openedBy?: string; order: DeptId[]; current: number; screenWeek?: string; screenView?: 'overview' | DeptId | '';
+  /** v0.25 (Dew): weekly top 3 stays secret until the Manager presses RUN in the meeting, then reveals 3rd → 2nd → 1st one press at a time. */
+  reveal?: Reveal }
+export interface Reveal { at: string; by: string; top: RoundScore[]; shown: number; shownAt: string[] }
 export interface DailyRec { board?: boolean; quiz?: 'right' | 'wrong'; minutes?: number; news?: string[]; newsAll?: boolean }
 export type NewsCat = 'award' | 'update' | 'special' | 'dept';
 /** Dew 2026-12-11: four notice categories, each posted for a set number of days (1–30), then kept under "ประกาศเก่า". */
@@ -53,7 +56,7 @@ export interface Special { month: string; kind: 'quiz' | 'hunt'; coins: number; 
 export interface PlacedDeco { id: string; deptId: DeptId; decoId: string; by: string; at: string; gx?: number; gz?: number; stored?: boolean; paid?: number;
   /** v0.24: facing, quarter turns 0–3 (Dew: rotate 4 ways in decoration mode). */ rot?: number }
 export interface Nudge { from: string; to: string; at: string }
-export interface FxEvent { id: string; kind: 'emoji' | 'fireworks' | 'award'; userId: string; deptId: DeptId; emoji?: string; text?: string; by?: string; at: string }
+export interface FxEvent { id: string; kind: 'emoji' | 'fireworks' | 'award' | 'rank'; rank?: number; userId: string; deptId: DeptId; emoji?: string; text?: string; by?: string; at: string }
 
 export interface PwReset { id: string; userId: string; at: string; newHash: string; status: 'pending' | 'approved' | 'rejected'; decidedBy?: string; decidedAt?: string }
 
@@ -160,6 +163,7 @@ export type Action =
   | { type: 'deleteChat'; by: string; chatId: string }
   | { type: 'openMeeting'; by: string; at: string }
   | { type: 'closeMeeting'; by: string; at: string; id: string }
+  | { type: 'revealTop'; by: string; at: string }
   | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
 
 const zeroDept = <T,>(v: T) => Object.fromEntries(DEPARTMENTS.map(d => [d.id, v])) as Record<DeptId, T>;
@@ -544,11 +548,31 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (s.meeting.open) return fail('เปิดประชุมอยู่แล้ว');
       return ok({ meeting: { ...s.meeting, open: true, openedAt: a.at, openedBy: a.by, date: bkkDateKey(new Date(a.at)) } });
     }
+    case 'revealTop': { // v0.25: Manager presses RUN (locks the result + pays prizes), then each press reveals the next place: 3rd → 2nd → 1st
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      if (!s.meeting.open) return fail('เปิดประชุมก่อน แล้วค่อยกด RUN');
+      const r0 = s.meeting.reveal;
+      if (r0 && r0.shown >= r0.top.length) return fail('ประกาศครบแล้ว');
+      const ledger = [...s.ledger];
+      let rv: Reveal;
+      if (!r0) {
+        const top = roundRanking(s, new Date(a.at)).filter(r => r.total > 0).slice(0, 3);
+        if (!top.length) return fail('รอบนี้ยังไม่มีใครได้คะแนน');
+        ledger.push(...top.map((r, i) => ({ userId: r.userId, deptId: userById(s, r.userId)!.deptId, coins: ROUND_PRIZE[i], bricks: 0, reason: `ที่ ${i + 1} ประจำสัปดาห์`, at: a.at })));
+        rv = { at: a.at, by: a.by, top, shown: 0, shownAt: [] };
+      } else rv = r0;
+      const place = rv.top.length - 1 - rv.shown; // index into top: last place first
+      const w = rv.top[place]; const u = userById(s, w.userId);
+      const next: Reveal = { ...rv, shown: rv.shown + 1, shownAt: [...rv.shownAt, a.at] };
+      return ok({ ledger, meeting: { ...s.meeting, reveal: next },
+        fx: [...s.fx.slice(-40), { id: `rank-${rv.at}-${place}`, kind: 'rank' as const, rank: place + 1, userId: w.userId, deptId: u?.deptId ?? 'solution', at: a.at }] });
+    }
     case 'closeMeeting': {
       if (!canHost(s, a.by)) return fail('เฉพาะ Manager หรือผู้ดำเนินการประชุม');
       if (!s.meeting.open) return fail('ยังไม่ได้เปิดประชุม');
-      const now = new Date(a.at); const top = roundRanking(s, now).filter(r => r.total > 0).slice(0, 3);
-      const ledger = [...s.ledger, ...top.map((r, i) => ({ userId: r.userId, deptId: userById(s, r.userId)!.deptId, coins: ROUND_PRIZE[i], bricks: 0, reason: `ที่ ${i + 1} ประจำสัปดาห์`, at: a.at }))];
+      const now = new Date(a.at); const locked = s.meeting.reveal; // v0.25: RUN already locked + paid the top 3
+      const top = locked ? locked.top : roundRanking(s, now).filter(r => r.total > 0).slice(0, 3);
+      const ledger = locked ? [...s.ledger] : [...s.ledger, ...top.map((r, i) => ({ userId: r.userId, deptId: userById(s, r.userId)!.deptId, coins: ROUND_PRIZE[i], bricks: 0, reason: `ที่ ${i + 1} ประจำสัปดาห์`, at: a.at }))];
       const round: Round = { id: a.id, from: roundStart(s), closedAt: a.at, by: a.by, top };
       const wk = isoWeekKey(now); let weeksClosed = s.weeksClosed;
       if (!weeksClosed.includes(wk)) { // best department by LM % still gets its weekly team bricks
@@ -557,7 +581,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
         weeksClosed = [...weeksClosed, wk];
       }
       const keep = s.inMeeting.filter(id => userById(s, id)?.role === 'manager');
-      return ok({ ledger, weeksClosed, rounds: [...(s.rounds ?? []), round], inMeeting: keep, meeting: { ...s.meeting, open: false, current: -1 } });
+      return ok({ ledger, weeksClosed, rounds: [...(s.rounds ?? []), round], inMeeting: keep, meeting: { ...s.meeting, open: false, current: -1, reveal: undefined } });
     }
     case 'leaveMeeting':
       return ok({ inMeeting: s.inMeeting.filter(id => id !== a.userId) });

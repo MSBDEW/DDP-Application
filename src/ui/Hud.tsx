@@ -248,7 +248,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
       {sheet === 'manager' && <ManagerPanel user={user} onClose={() => setSheet(null)} onTeam={x => { setHeadDept(x); setSheet('head'); }} toast={show} />}
       {sheet === 'head' && <HeadPanel user={user} dept={headDept} onClose={() => setSheet(null)} toast={show} />}
       {sheet === 'menu' && <MenuPanel user={user} onClose={() => setSheet(null)} onLogout={onLogout} onAvatar={openAvatar} onLms={isMgr ? undefined : openLms} onGuide={() => setSheet('guide')} />}
-      {board && <BoardPage key={boardTab ?? 'x'} initialTab={boardTab as any} onClose={() => { setBoard(false); setBoardTab(undefined); }} />}
+      {board && <BoardPage key={boardTab ?? 'x'} me={user.id} initialTab={boardTab as any} onClose={() => { setBoard(false); setBoardTab(undefined); }} />}
       {toast && <div className={'toast ' + (toast.good ? 'good' : '')}>{toast.text}</div>}
     </>
   );

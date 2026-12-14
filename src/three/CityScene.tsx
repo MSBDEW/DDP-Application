@@ -5,7 +5,7 @@ import { MapControls } from '@react-three/drei';
 import { BufferAttribute, BufferGeometry, Color, Points, PointsMaterial, Sprite, Texture, Vector3 } from 'three';
 import { DEPARTMENTS, deptById, DeptId, PROFIT_TARGET, teamStage } from '../game/catalog';
 import { PetMesh } from './Pets';
-import { deptScore, disciplinedPlayers, GameState, playerLevel, ranking, teamLevel, teamTitle, weekFilter, User } from '../game/economy';
+import { deptScore, disciplinedPlayers, FxEvent, GameState, playerLevel, ranking, teamLevel, teamTitle, weekFilter, User } from '../game/economy';
 import { getOffset, nowIso, useGame, useNow, useStore } from '../ui/hooks';
 import { festivalOf, SANTA_BRICKS } from '../game/festival';
 import type { View } from '../ui/App';
@@ -25,7 +25,7 @@ import { hidingSpot } from '../game/quiz';
 import { isOnline, specialOf } from '../game/economy';
 import { FONT, makeTexture, textTexture } from './labels';
 import { ChatBubble } from './ChatBubble';
-import { chatBubbleOf, roundRanking } from '../game/economy';
+import { chatBubbleOf, ROUND_PRIZE } from '../game/economy';
 
 const DOT = makeTexture(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
 export const DISTRICT_POS: Record<DeptId, [number, number, number]> = {
@@ -324,6 +324,19 @@ function AwardCeremony({ s, me, u, by, title, born }: { s: GameState; me: string
   </group>;
 }
 
+/** v0.25: one place of the weekly top 3 is revealed: banner, spotlight on the podium step and fireworks (1st gets the biggest show). */
+function RankReveal({ s, f, x }: { s: GameState; f: FxEvent; x: number }) {
+  const born = Date.parse(f.at); const rank = f.rank ?? 1; const u = s.users.find(v => v.id === f.userId);
+  useEffect(() => { if (Date.now() + getOffset() - born < 4000) sfx('award'); }, []);
+  const banner = useMemo(() => textTexture(`${['🥇', '🥈', '🥉'][rank - 1]} ที่ ${rank} ประจำสัปดาห์ · ${u?.gameName ?? ''} +${ROUND_PRIZE[rank - 1]}🪙`, '#1c1917', ['#fde68a', '#e2e8f0', '#fdba74'][rank - 1], 64), [rank, u?.gameName]);
+  const colors = rank === 1 ? ['#fde68a', '#fbbf24', '#f472b6', '#22d3ee', '#a78bfa', '#34d399'] : ['#fde68a', deptById(f.deptId).color, '#22d3ee'];
+  return <group>
+    <Label tex={banner} position={[0, 6.5, PLAZA[2] - 4.2]} height={rank === 1 ? 1.1 : 0.9} top />
+    <spotLight position={[x, 9, PLAZA[2] - 1.5]} angle={0.22} penumbra={0.5} intensity={rank === 1 ? 320 : 220} color="#fde68a" target-position={[x, 1, PLAZA[2] - 4.5]} />
+    {colors.map((c, i) => <Fireworks key={i} sound={i === 0} color={c} born={born} delay={i * (rank === 1 ? 0.45 : 0.7)} height={9 + (i % 3) * 1.5} at={[(i - (colors.length - 1) / 2) * (rank === 1 ? 2.4 : 3), 0, PLAZA[2] - 5]} />)}
+  </group>;
+}
+
 function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me: string; night: boolean; shiftUsers: User[] }) {
   // Manager always stands on stage; the round's meeting host joins them on stage while in the meeting
   // Manager shows only while in the game: on stage when in the meeting, otherwise at the Manager HQ
@@ -334,15 +347,18 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
   // crowd fills rows in front of the stage, kept clear of the festive tree (left) and snowman (right)
   const spots = useMemo(() => plazaSpots(attendees.length).map(([x, dz]) => new Vector3(x, 0.1, PLAZA[2] + dz)), [attendees.length]);
   const minute = Math.floor(now.getTime() / 60000);
+  const age = (f: { at: string }) => Date.now() + getOffset() - Date.parse(f.at);
   const screen = useMemo(() => makeTexture(1280, 720, c => drawScoreboard(c, s, now)), [s, minute]);
   useEffect(() => () => screen.dispose(), [screen]);
   const podium = useMemo(() => {
-    // v0.20: top 3 of the running weekly round across all departments (one person per place)
-    const tops = roundRanking(s, now).filter(r => r.total > 0).slice(0, 3).map(r => ({ user: s.users.find(u => u.id === r.userId)!, points: r.total }));
-    return tops;
-  }, [s, minute]);
-  const age = (f: { at: string }) => Date.now() + getOffset() - Date.parse(f.at);
-  const fx = s.fx.filter(f => f.kind !== 'award' && age(f) < 3500);
+    // v0.25 (Dew): the weekly order stays secret until the Manager presses RUN in the meeting; only revealed places stand on the podium
+    const rv = s.meeting.reveal; if (!rv) return [] as { user: User; points: number; place: number }[];
+    return rv.top.map((r, place) => ({ user: s.users.find(u => u.id === r.userId)!, points: r.total, place }))
+      .filter(x => x.user && x.place >= rv.top.length - rv.shown);
+  }, [s]);
+  const waitSign = useMemo(() => textTexture('❓ อันดับประจำสัปดาห์ · รอ Manager กด RUN ตอนประชุม', '#1c1917', '#fde68a', 44), []);
+  const rankFx = [...s.fx].reverse().find(f => f.kind === 'rank' && age(f) < 9000);
+  const fx = s.fx.filter(f => f.kind !== 'award' && f.kind !== 'rank' && age(f) < 3500);
   const award = [...s.fx].reverse().find(f => f.kind === 'award' && age(f) < 7000);
   const awardee = award ? s.users.find(u => u.id === award.userId) : undefined;
   const PODIUM_X = [0, -1.3, 1.3], PODIUM_H = [1.2, 0.8, 0.5];
@@ -369,7 +385,10 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
       <PlazaLights plaza={PLAZA} night={night} />
       <NewsBoard s={s} now={now} me={me} position={[6.4, 0, PLAZA[2] + 3.6]} rotationY={-0.75} />
       {/* podium */}
-      {podium.map((r, i) => (
+      {(!s.meeting.reveal || s.meeting.reveal.shown === 0) && <Label tex={waitSign} position={[0, 2.6, PLAZA[2] - 4.5]} height={0.45} top />}
+      {[0, 1, 2].map(i => podium.some(r => r.place === i) ? null : <mesh key={'pd' + i} position={[PODIUM_X[i], 0.8 + PODIUM_H[i] / 2, PLAZA[2] - 4.5]}><boxGeometry args={[1.2, PODIUM_H[i], 1]} /><meshStandardMaterial color={['#fbbf24', '#cbd5e1', '#d97706'][i]} metalness={0.6} roughness={0.3} transparent opacity={0.35} /></mesh>)}
+      {rankFx && <RankReveal key={rankFx.id} s={s} f={rankFx} x={PODIUM_X[(rankFx.rank ?? 1) - 1]} />}
+      {podium.map(({ place: i, ...r }) => (
         <group key={r.user.id} position={[PODIUM_X[i], 0.8, PLAZA[2] - 4.5]}>
           <mesh position={[0, PODIUM_H[i] / 2, 0]}><boxGeometry args={[1.2, PODIUM_H[i], 1]} /><meshStandardMaterial color={['#fbbf24', '#cbd5e1', '#d97706'][i]} metalness={0.6} roughness={0.3} /></mesh>
           <group position={[0, PODIUM_H[i] / 2, 0.51]}><RankPlate rank={i + 1} size={Math.min(0.8, PODIUM_H[i] * 0.85)} /></group>

@@ -59,7 +59,7 @@ function SummaryView() {
   </div>;
 }
 
-export function BoardPage({ onClose, initialTab }: { onClose: () => void; initialTab?: Tab }) {
+export function BoardPage({ onClose, initialTab, me = '' }: { onClose: () => void; initialTab?: Tab; me?: string }) {
   const s = useGame(); const now = useNow(5000);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'overview');
   const [period, setPeriod] = useState<'week' | 'month'>('week');
@@ -80,7 +80,7 @@ export function BoardPage({ onClose, initialTab }: { onClose: () => void; initia
         {(tab === 'overview' || tab === 'players') && <div className="tabs small"><button className={period === 'week' ? 'on' : ''} onClick={() => setPeriod('week')}>สัปดาห์นี้ ({isoWeekKey(now)})</button><button className={period === 'month' ? 'on' : ''} onClick={() => setPeriod('month')}>เดือนนี้</button></div>}
         <button className="x" onClick={onClose} aria-label="ปิด">✕</button>
       </header>
-      {tab === 'top3' ? <Top3View /> : tab === 'goodbad' ? <GoodBadView /> : tab === 'summary' ? <SummaryView /> : tab === 'overview' ? (
+      {tab === 'top3' ? <Top3View me={me} /> : tab === 'goodbad' ? <GoodBadView /> : tab === 'summary' ? <SummaryView /> : tab === 'overview' ? (
         <div className="dept-grid">
           {depts.map(({ d, pp, avg, strip }, rank) => (
             <section key={d.id} className="dept-card" style={{ borderColor: d.color }}>
@@ -117,13 +117,13 @@ export function BoardPage({ onClose, initialTab }: { onClose: () => void; initia
 }
 
 /** v0.20: live round ranking + past weekly podiums + employee of the month (most top-3 places). */
-function Top3View() {
-  const s = useGame(); const now = useNow(10000); const me = '';
+function Top3View({ me }: { me: string }) {
+  const s = useGame(); const now = useNow(10000);
   const month = bkkDateKey(now).slice(0, 7); const stars = monthStars(s, month);
   const name = (id: string) => s.users.find(u => u.id === id)?.gameName ?? '?';
   const rounds = [...(s.rounds ?? [])].reverse().slice(0, 6);
   return <div className="top3">
-    <h3>🏆 อันดับรอบนี้ (รีเซ็ตเมื่อปิดประชุม)</h3>
+    <h3>🏆 อันดับรอบนี้ (ประกาศตอนประชุม · รีเซ็ตเมื่อปิดประชุม)</h3>
     <RoundTable now={now} me={me} limit={15} />
     <h3>⭐ ลุ้นพนักงานดีเด่นประจำเดือน {month}</h3>
     <small className="muted">นับจากอันดับประจำสัปดาห์ในเดือนนี้: ที่ 1 = 3 แต้ม · ที่ 2 = 2 · ที่ 3 = 1 (แต้มเท่ากัน ดูจำนวนครั้งที่ได้ที่ 1)</small>

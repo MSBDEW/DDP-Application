@@ -141,3 +141,46 @@ describe('v0.24.2 Manager removes a wrongly created account', () => {
     expect(t.userLog![t.userLog!.length - 1].what).toContain(victim.username);
   });
 });
+
+describe('v0.25 weekly top 3 revealed by the Manager in the meeting', () => {
+  const setup = () => {
+    let s = seedState(new Date('2027-01-11T03:00:00Z'));
+    const mgr = s.users.find(u => u.role === 'manager')!;
+    const players = s.users.filter(u => u.role === 'player' && u.status === 'approved');
+    for (const [k, u] of players.slice(0, 4).entries()) for (let i = 0; i <= k; i++) {
+      for (const lmId of u.activeLmIds) { const r = applyAction(s, { type: 'logLm', userId: u.id, lmId, value: 1, at: `2027-01-1${1 + i}T03:00:00Z` }); if (!r.error) s = r.state; }
+    }
+    s = applyAction(s, { type: 'openMeeting', by: mgr.id, at: '2027-01-15T09:00:00Z' }).state;
+    return { s, mgr, other: players[0] };
+  };
+  it('only the Manager can RUN, only during the meeting; RUN locks + pays once; reveals 3rd, 2nd, 1st', () => {
+    const { s, mgr, other } = setup();
+    expect(applyAction(s, { type: 'revealTop', by: other.id, at: '2027-01-15T09:05:00Z' }).error).toBeTruthy();
+    const coins0 = s.ledger.length;
+    let t = applyAction(s, { type: 'revealTop', by: mgr.id, at: '2027-01-15T09:05:00Z' });
+    expect(t.error).toBeUndefined();
+    const rv = t.state.meeting.reveal!; const n = rv.top.length;
+    expect(n).toBeGreaterThan(0); expect(rv.shown).toBe(1);
+    expect(t.state.ledger.length - coins0).toBe(n);                        // prizes paid at RUN
+    expect(t.state.fx[t.state.fx.length - 1]).toMatchObject({ kind: 'rank', rank: n, userId: rv.top[n - 1].userId });
+    let st = t.state;
+    for (let k = 2; k <= n; k++) { const r = applyAction(st, { type: 'revealTop', by: mgr.id, at: `2027-01-15T09:0${5 + k}:00Z` }); expect(r.error).toBeUndefined(); st = r.state;
+      expect(st.fx[st.fx.length - 1].rank).toBe(n - k + 1); }
+    expect(st.ledger.length - coins0).toBe(n);                              // never paid twice
+    expect(applyAction(st, { type: 'revealTop', by: mgr.id, at: '2027-01-15T09:20:00Z' }).error).toBeTruthy();
+    const closed = applyAction(st, { type: 'closeMeeting', by: mgr.id, at: '2027-01-15T10:00:00Z', id: 'r1' }).state;
+    expect(closed.ledger.filter(l => l.reason.includes('ประจำสัปดาห์') && l.coins > 0).length).toBe(n); // close does not pay again
+    expect(closed.rounds![closed.rounds!.length - 1].top.map(x => x.userId)).toEqual(rv.top.map(x => x.userId));
+    expect(closed.meeting.reveal).toBeUndefined();
+  });
+  it('closing without RUN still ranks and pays as before', () => {
+    const { s, mgr } = setup();
+    const closed = applyAction(s, { type: 'closeMeeting', by: mgr.id, at: '2027-01-15T10:00:00Z', id: 'r1' }).state;
+    expect(closed.ledger.filter(l => /^ที่ \d ประจำสัปดาห์$/.test(l.reason)).length).toBe(closed.rounds![closed.rounds!.length - 1].top.length);
+  });
+  it('RUN refused when the meeting is closed', () => {
+    const { s, mgr } = setup();
+    const closed = applyAction(s, { type: 'closeMeeting', by: mgr.id, at: '2027-01-15T10:00:00Z', id: 'r1' }).state;
+    expect(applyAction(closed, { type: 'revealTop', by: mgr.id, at: '2027-01-15T10:05:00Z' }).error).toBeTruthy();
+  });
+});
