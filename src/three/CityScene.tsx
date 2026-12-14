@@ -399,9 +399,9 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
         {i === 0 && <group position={[-2.9, 0.8, PLAZA[2] - 4.8]}><mesh position={[0, 0.5, 0]}><cylinderGeometry args={[0.03, 0.03, 1]} /><meshStandardMaterial color="#334155" /></mesh><mesh position={[0, 1.05, 0.05]} rotation={[0.5, 0, 0]}><capsuleGeometry args={[0.06, 0.12]} /><meshStandardMaterial color="#111827" /></mesh></group>}
       </group>)}
       {award && awardee && <AwardCeremony key={award.id} s={s} me={me} u={awardee} by={s.users.find(u => u.id === award.by)?.gameName ?? 'Manager'} title={award.text ?? ''} born={Date.parse(award.at)} />}
-      {host && <Person s={s} u={host} me={me} color={deptById(host.deptId).color} position={[3.6, 0.8, PLAZA[2] - 5.2]} scale={0.9} />}
+      {host && !podium.some(r => r.user.id === host.id) && <Person s={s} u={host} me={me} color={deptById(host.deptId).color} position={[3.6, 0.8, PLAZA[2] - 5.2]} scale={0.9} />}
       <spotLight position={[0, 10, PLAZA[2] + 2]} angle={0.6} penumbra={0.6} intensity={120} color="#c4b5fd" target-position={[0, 0, PLAZA[2] - 4]} />
-      {attendees.map((u, i) => u.id === awardee?.id ? null : <Person key={u.id} s={s} u={u} me={me} color={u.role === 'observer' ? '#94a3b8' : deptById(u.deptId).color} position={[spots[i]?.x ?? 0, 0.1, spots[i]?.z ?? PLAZA[2]]} rotationY={Math.PI} scale={0.85} tag={attendees.length <= 14} />)}
+      {attendees.map((u, i) => u.id === awardee?.id || podium.some(r => r.user.id === u.id) ? null : <Person key={u.id} s={s} u={u} me={me} color={u.role === 'observer' ? '#94a3b8' : deptById(u.deptId).color} position={[spots[i]?.x ?? 0, 0.1, spots[i]?.z ?? PLAZA[2]]} rotationY={Math.PI} scale={0.85} tag={attendees.length <= 14} />)}
       {fx.map(f => f.kind === 'fireworks'
         ? <Fireworks key={f.id} color={deptById(f.deptId).color} born={Date.parse(f.at)} />
         : <FloatingEmoji key={f.id} emoji={f.emoji!} born={Date.parse(f.at)} position={emojiPos(f.userId)} />)}
