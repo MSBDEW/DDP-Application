@@ -237,7 +237,7 @@ test('weekly LM: full share before Friday 16:00, 2/3 after (share = 100 coins/we
   let s = run(base(), { type: 'register', user: { id: 'b', username: 'bo', passHash: 'x', firstName: 'B', lastName: 'O', gameName: 'Bo', deptId: 'solution', avatar: { body: 'm', hair: 0, skin: '#fff' } } },
     { type: 'approveUser', by: 'm', userId: 'b' }, { type: 'setActiveLms', userId: 'b', lmIds: ['sol-1', 'sol-2'] },
     { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-11T08:00:00Z' }, { type: 'logLm', userId: 'b', lmId: 'sol-2', at: '2026-12-18T10:00:00Z' });
-  expect(coinsOf(s, 'b')).toBe(17 + 11);
+  expect(coinsOf(s, 'b')).toBe(17 + 10); // 2nd week (18 Dec) is a Mon–Sat week: 100/7 × 2/3 = 9.5 → 10
 });
 
 test('equal LM pay: 2 or 4 daily LMs → a fully done day pays 20 coins either way', () => {

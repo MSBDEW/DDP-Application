@@ -27,7 +27,7 @@ describe('v0.20 meeting plaza opens only during the meeting', () => {
 
 describe('v0.20 weekly top 3 (all departments)', () => {
   test('LM % × 70 + meeting 30; late = 15', () => {
-    let s = run(base(), open('2026-12-04T09:00:00Z'), close('2026-12-04T10:00:00Z', 'r0'), ...log('a', '2026-12-07T02:00:00Z'), open('2026-12-07T09:00:00Z'), join('a', '2026-12-07T09:07:00Z'), join('b', '2026-12-07T09:30:00Z'));
+    let s = run(base(), open('2026-12-06T09:00:00Z'), close('2026-12-06T10:00:00Z', 'r0'), ...log('a', '2026-12-07T02:00:00Z'), open('2026-12-07T09:00:00Z'), join('a', '2026-12-07T09:07:00Z'), join('b', '2026-12-07T09:30:00Z'));
     const r = roundRanking(s, new Date('2026-12-07T10:00:00Z'));
     const a = r.find(x => x.userId === 'a')!, b = r.find(x => x.userId === 'b')!;
     expect(a.lmPct).toBe(100); expect(a.att).toBe(30); expect(a.main).toBe(100);

@@ -2,6 +2,14 @@ const BKK_OFFSET_MS = 7 * 3600_000;
 const shift = (d: Date) => new Date(d.getTime() + BKK_OFFSET_MS);
 export function bkkDateKey(d: Date): string { return shift(d).toISOString().slice(0, 10); }
 export function bkkWeekday(d: Date): number { return shift(d).getUTCDay(); } // 0=Sun..5=Fri
+/** v0.22 (Dew): work days are Mon–Sat; Sunday is a rest day (no LMs, no daily missions). */
+export const MON_SAT_FROM = '2026-12-14'; // before this date the game counted Mon–Fri (history stays as it was)
+export const WORKDAYS_PER_WEEK = 6;
+export const workdaysPerWeek = (dayKey: string) => (dayKey >= MON_SAT_FROM ? 6 : 5);
+export const isWorkday = (dayKey: string) => { const wd = new Date(dayKey + 'T12:00:00Z').getUTCDay(); return wd !== 0 && (wd !== 6 || dayKey >= MON_SAT_FROM); };
+/** Sunday from 14 Dec 2026 on: no LMs and no daily-mission rewards (earlier history is never re-judged). */
+export const isRestKey = (dayKey: string) => dayKey >= MON_SAT_FROM && new Date(dayKey + 'T12:00:00Z').getUTCDay() === 0;
+export const isRestDay = (d: Date) => isRestKey(bkkDateKey(d));
 export function isoWeekKey(d: Date): string {
   const t = shift(d); const day = (t.getUTCDay() + 6) % 7; // Mon=0
   const thursday = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - day + 3));

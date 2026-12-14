@@ -102,7 +102,7 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
       <small className="muted">ปัจจุบัน: {s.meeting.hostId ? s.users.find(u => u.id === s.meeting.hostId)?.gameName : 'Manager'} · ใช้ทุกประชุมจนกว่า Manager จะเปลี่ยน</small>
       <h4>สร้าง Quest</h4>
       <div className="form">
-        <input placeholder="ชื่อ Quest เช่น ทำ LM ครบ 5 วัน" value={q.title} onChange={e => setQ({ ...q, title: e.target.value })} />
+        <input placeholder="ชื่อ Quest เช่น ทำ LM ครบ 6 วัน" value={q.title} onChange={e => setQ({ ...q, title: e.target.value })} />
         <div className="row3">
           <select value={q.dept} onChange={e => setQ({ ...q, dept: e.target.value as any })}><option value="all">ทุกแผนก</option>{DEPARTMENTS.map(x => <option key={x.id} value={x.id}>{x.nameTh}</option>)}</select>
           <label>🪙<NumInput value={q.coins} onChange={n => setQ({ ...q, coins: n })} /></label>

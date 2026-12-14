@@ -78,7 +78,7 @@ export function LmRequestRow({ r, s }: { r: LmRequest; s: GameState }) {
             <select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as any })} style={{ width: 'auto' }}><option value="check">กดครั้งเดียว (ทำแล้ว)</option><option value="quantity">กรอกจำนวน</option></select>
             {form.kind === 'quantity' && <input placeholder="หน่วย เช่น พาเลท" value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} style={{ width: 140 }} />}</div></>}
         <input placeholder="เหตุผลที่ขอเปลี่ยน (Manager ใช้พิจารณา + ขึ้นประกาศ)" value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })} />
-        <small className="muted">% ของทุกคนคิดแบบเดียวกัน: รายวัน = ทุกวันทำงาน, รายสัปดาห์ = สัปดาห์ละครั้ง · Manager อนุมัติแล้วจะมีผลทันที และขึ้นบอร์ดประกาศให้ทุกคนเห็นจนถึงประชุมศุกร์ถัดไป</small>
+        <small className="muted">% ของทุกคนคิดแบบเดียวกัน: รายวัน = ทุกวันทำงาน จ-ส (อาทิตย์พัก), รายสัปดาห์ = สัปดาห์ละครั้ง · Manager อนุมัติแล้วจะมีผลทันที และขึ้นบอร์ดประกาศให้ทุกคนเห็นจนถึงประชุมศุกร์ถัดไป</small>
         <div className="lm-act"><button className="ghost" onClick={() => setForm(null)}>ยกเลิก</button><button className="primary" onClick={send}>📨 ส่งให้ Manager อนุมัติ</button></div>
       </div> : <button onClick={() => setForm({ op: 'add', titleTh: '', kind: 'check', unit: '', frequency: 'daily', reason: '' })}>➕ ขอเพิ่ม LM ใหม่</button>)
         : <small className="muted">{user.role === 'manager' ? 'อนุมัติคำขอได้ที่ 🛠️ Manager → คำขอเปลี่ยน LM' : 'เฉพาะหัวหน้าแผนกที่ Manager แต่งตั้งขอเปลี่ยน LM ได้'}</small>}

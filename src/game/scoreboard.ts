@@ -13,9 +13,9 @@ export function weekMonday(now: Date | string): string {
   const k = typeof now === 'string' ? now : bkkDateKey(now); const wd = new Date(k + 'T00:00:00Z').getUTCDay();
   return addDays(k, -((wd + 6) % 7));
 }
-export const weekDays = (monday: string) => [0, 1, 2, 3, 4].map(i => addDays(monday, i));
+export const weekDays = (monday: string) => [0, 1, 2, 3, 4, 5].map(i => addDays(monday, i)); // v0.22: Mon–Sat
 export const shiftWeek = (monday: string, n: number) => addDays(monday, 7 * n);
-export const DAY_TH = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.'];
+export const DAY_TH = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
 
 const LOGSET = new WeakMap<object, Set<string>>();
 /** Fast lookup of `${userId}|${lmId}|${dateKey}` for the board (memoised per logs array). */
@@ -53,7 +53,7 @@ export function weekBoard(s: GameState, monday: string, today: string) {
 export function seasonTally(s: GameState, today: string) {
   const out = Object.fromEntries(DEPARTMENTS.map(d => [d.id, { good: 0, bad: 0 }])) as Record<DeptId, { good: number; bad: number }>;
   for (let k = SEASON_START, i = 0; k < today && i < 400; k = addDays(k, 1), i++) {
-    const wd = new Date(k + 'T00:00:00Z').getUTCDay(); if (wd === 0 || wd === 6) continue;
+    if (new Date(k + 'T00:00:00Z').getUTCDay() === 0) continue;
     for (const d of DEPARTMENTS) { const st = deptStamp(s, d.id, k, today).stamp; if (st === 'good') out[d.id].good++; else if (st === 'bad') out[d.id].bad++; }
   }
   return out;

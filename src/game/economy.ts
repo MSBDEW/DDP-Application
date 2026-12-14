@@ -2,7 +2,7 @@ import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREW
 import { dailyQuiz, specialQuiz } from './quiz';
 import { layoutZone } from './zoneGrid';
 import { festivalOf, SANTA_BRICKS } from './festival';
-import { beforeFridayMeeting, bkkDateKey, bkkWeekday, fridaysOfMonth, isoWeekKey, meetingStatus, MeetingStatus, nextMeetingDay, occurrenceKey, prevDateKey, prevWeekKey } from './time';
+import { beforeFridayMeeting, bkkDateKey, bkkWeekday, isRestDay, isRestKey, isWorkday, workdaysPerWeek, fridaysOfMonth, isoWeekKey, meetingStatus, MeetingStatus, nextMeetingDay, occurrenceKey, prevDateKey, prevWeekKey } from './time';
 
 /** Scoring rules (pilot defaults proposed 2026-12-06, configurable). Points = coins earned. */
 export const REWARD = {
@@ -185,10 +185,9 @@ export function streakOf(s: GameState, userId: string, now: Date): number {
   const days = new Set(s.logs.filter(l => l.userId === userId).map(l => l.dateKey));
   let k = bkkDateKey(now); if (!days.has(k)) k = prevDateKey(k);
   let n = 0;
-  // skip weekends: Sat/Sun with no log do not break a streak
+  // skip rest days: a Sunday with no log does not break a streak
   for (let i = 0; i < 400; i++) {
-    const wd = new Date(k + 'T05:00:00Z').getUTCDay();
-    if (days.has(k)) n++; else if (wd !== 0 && wd !== 6) break;
+    if (days.has(k)) n++; else if (isWorkday(k)) break;
     k = prevDateKey(k);
   }
   return n;
@@ -239,8 +238,8 @@ export function lmPctOf(s: GameState, players: User[], now: Date, period: Period
   const done = memo(s, 'lmset', () => new Set(s.logs.flatMap(l => [`${l.userId}|${l.lmId}|${l.dateKey}`, `${l.userId}|${l.lmId}|${l.occ}`])));
   const end = period.to < today ? period.to : today;
   for (let k = period.from < SEASON_START ? SEASON_START : period.from; k <= end; k = addDays(k, 1)) {
-    const wd = new Date(k + 'T05:00:00Z').getUTCDay(); if (wd === 0 || wd === 6) continue;
-    const wk = wd === 5 ? isoWeekKey(new Date(k + 'T05:00:00Z')) : '';
+    if (!isWorkday(k)) continue;
+    const wk = new Date(k + 'T05:00:00Z').getUTCDay() === 5 ? isoWeekKey(new Date(k + 'T05:00:00Z')) : '';
     for (const m of players) for (const id of m.activeLmIds) {
       const f = lmById(id)?.frequency;
       if (f === 'daily') { exp++; if (done.has(`${m.id}|${id}|${k}`)) ok++; }
@@ -271,8 +270,7 @@ export function deptDailyStrip(s: GameState, deptId: DeptId, now: Date, n = 10) 
   const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
   const out: { date: string; pct: number | null }[] = []; let k = bkkDateKey(now);
   while (out.length < n) {
-    const wd = new Date(k + 'T05:00:00Z').getUTCDay();
-    if (wd !== 0 && wd !== 6) {
+    if (isWorkday(k)) {
       let exp = 0, done = 0;
       for (const m of members) for (const id of m.activeLmIds) { if (lmById(id)?.frequency !== 'daily') continue; exp++; if (s.logs.some(l => l.userId === m.id && l.lmId === id && l.dateKey === k)) done++; }
       out.push({ date: k, pct: exp ? Math.round((done / exp) * 100) : null });
@@ -297,14 +295,17 @@ export const decoRefund = (x: PlacedDeco) => x.paid ?? DECORATIONS.find(d => d.i
 export const carryRound = (n: number) => Math.round(Math.round(n * 1e6) / 1e6);
 /** v0.20.3: max LM pay per person per week before the team-level multiplier (a full week of own LMs = 100). */
 export const LM_WEEK_CAP = 100;
-export function lmShare(u: User) {
-  const fs = u.activeLmIds.map(id => lmById(id)?.frequency); const slots = fs.filter(f => f === 'daily').length * 5 + fs.filter(f => f === 'weekly').length;
+export function lmShare(u: User, dayKey = '9999-12-31') {
+  const fs = u.activeLmIds.map(id => lmById(id)?.frequency); const slots = fs.filter(f => f === 'daily').length * workdaysPerWeek(dayKey) + fs.filter(f => f === 'weekly').length;
   return slots ? 10 / slots : 1;
 }
 
 // ---------- reducer ----------
 /** Observers (executives / DDP team) watch and join meetings but never log LMs, spend team bricks or count toward a department. */
 const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue']);
+/** v0.22: Sunday is a rest day — no LMs and no daily-mission rewards (weekly totals are spread over Mon–Sat). */
+export const REST_MSG = 'วันอาทิตย์เป็นวันพัก 😴 ไม่ต้องทำ LM หรือภารกิจ พรุ่งนี้ค่อยลุยกันใหม่';
+const REST_BLOCKED = new Set<Action['type']>(['logLm', 'readBoard', 'answerQuiz', 'nudge', 'logCases']);
 const actorOf = (a: Action): string | undefined => (a as any).userId ?? (a as any).by ?? (a as any).from ?? (a as any).issue?.by;
 /** In the city right now: the game was open within the last 2.5 minutes (ticks every minute while visible). */
 export const isOnline = (s: GameState, userId: string, now: Date) => { const t = s.seen?.[userId]; return !!t && now.getTime() - Date.parse(t) < 150_000; };
@@ -312,6 +313,7 @@ export const isObserver = (s: GameState, id?: string) => !!id && userById(s, id)
 export function applyAction(s: GameState, a: Action): { state: GameState; error?: string } {
   setLmRegistry(s.lmCustom);
   if (OBSERVER_BLOCKED.has(a.type) && isObserver(s, actorOf(a))) return { state: s, error: 'ผู้สังเกตการณ์ดูได้อย่างเดียว ไม่ต้องทำ LM หรือใช้อิฐทีม' };
+  if (REST_BLOCKED.has(a.type) && (a as any).at && isRestDay(new Date((a as any).at))) return { state: s, error: REST_MSG };
   const r = applyActionInner(s, a);
   return r.error ? r : { state: teamGiftCheck(withFullLmSets(fairBricks(s, r.state)), a) };
 }
@@ -407,7 +409,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (s.logs.some(l => l.key === key)) return fail('บันทึกแล้วสำหรับรอบนี้');
       const logs = [...s.logs, { key, userId: u.id, lmId: lm.id, deptId: u.deptId, occ, dateKey: bkkDateKey(now), value: a.value, at: a.at }];
       const mult = levelMult(s, u.deptId, now);
-      const share = lmShare(u); const late = lm.frequency === 'weekly' && !beforeFridayMeeting(now) ? REWARD.lmWeeklyLate / REWARD.lmWeeklyOnTime : 1;
+      const share = lmShare(u, bkkDateKey(now)); const late = lm.frequency === 'weekly' && !beforeFridayMeeting(now) ? REWARD.lmWeeklyLate / REWARD.lmWeeklyOnTime : 1;
       const base = lm.frequency === 'event' ? REWARD.lmDaily : REWARD.lmDaily * share * late;
       // v0.20.2 carry-over rounding: pay whole numbers, but carry each person's remainder within the week so a full week
       // pays exactly the planned total (e.g. 100) whatever the number of LMs or team-level multiplier.
@@ -420,7 +422,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const after2 = { ...s, logs };
       if (lm.frequency === 'daily') {
         const before = streakOf(s, u.id, now); const after = streakOf(after2, u.id, now);
-        if (after > before && after % REWARD.dailyStreakEvery === 0)
+        if (after > before && after % workdaysPerWeek(bkkDateKey(now)) === 0) // a full work week in a row (6 from 14 Dec 2026)
           ledger.push({ userId: u.id, deptId: u.deptId, coins: REWARD.dailyStreakBonus, bricks: 0, reason: `ต่อเนื่อง ${after} วัน`, at: a.at });
       } else if (lm.frequency === 'weekly') {
         const before = weeklyStreakOf(s, u.id, now); const after = weeklyStreakOf(after2, u.id, now);
@@ -626,7 +628,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
     case 'playTick': {
       const u = userById(s, a.userId); if (!u || u.status !== 'approved') return ok({});
       const seen = { ...(s.seen ?? {}), [u.id]: a.at };
-      const day = bkkDateKey(new Date(a.at)); const m = dailyOf(s, u.id, day).minutes ?? 0; if (m >= 240) return ok({ seen });
+      const day = bkkDateKey(new Date(a.at)); const m = dailyOf(s, u.id, day).minutes ?? 0; if (m >= 240 || isRestKey(day)) return ok({ seen });
       const daily = setDaily(s, u.id, day, { minutes: m + 1 });
       if (m + 1 === REWARD.playMinutes && u.role === 'player')
         return ok({ seen, daily, ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.playCoins, bricks: REWARD.playBricks, reason: `อยู่ในเกมครบ ${REWARD.playMinutes} นาที`, at: a.at }] });
@@ -789,7 +791,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const now = new Date(a.at); const day = bkkDateKey(now); const items = newsItems(s, now).map(n => n.id);
       if (!items.includes(a.itemId)) return fail('ไม่พบประกาศ');
       const rec = dailyOf(s, u.id, day); const news = [...new Set([...(rec.news ?? []), a.itemId])];
-      const all = items.every(id => news.includes(id)); const pay = all && !rec.newsAll && u.role === 'player';
+      const all = items.every(id => news.includes(id)); const pay = all && !rec.newsAll && u.role === 'player' && !isRestKey(day);
       return ok({ daily: setDaily(s, u.id, day, { news, newsAll: rec.newsAll || all }),
         ledger: pay ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.readAllNews, bricks: 0, reason: 'อ่านประกาศครบวันนี้', at: a.at }] : s.ledger });
     }
@@ -878,7 +880,7 @@ export function playerXp(s: GameState, userId: string) {
     }
     let lm = 0, perfectDays = 0;
     if (N) {
-      for (const set of byDay.values()) { const frac = D ? Math.min(1, set.size / D) : 0; lm += ((XP.lmWeek * D) / N / 5) * frac; if (frac >= 1) perfectDays++; }
+      for (const [day, set] of byDay) { const frac = D ? Math.min(1, set.size / D) : 0; lm += ((XP.lmWeek * D) / N / workdaysPerWeek(day)) * frac; if (frac >= 1) perfectDays++; }
       lm += weekly.size * (XP.lmWeek / N);
     }
     for (const n of events.values()) lm += Math.min(XP.eventCapDay, n * XP.eventEach);
@@ -1005,7 +1007,7 @@ export function roundRanking(s: GameState, now: Date, from = roundStart(s)): Rou
   const fromMs = Date.parse(from); const inRound = (at: string) => { const t = Date.parse(at); return t > fromMs && t <= now.getTime(); };
   const startDay = (() => { const d = bkkDateKey(new Date(fromMs)); return (s.rounds ?? []).length ? addDays(d, 1) : d; })();
   const period: Period = { key: 'r' + from, from: startDay, to: bkkDateKey(now) };
-  let workdays = 0; for (let k = startDay < SEASON_START ? SEASON_START : startDay; k <= period.to; k = addDays(k, 1)) { const wd = new Date(k + 'T05:00:00Z').getUTCDay(); if (wd && wd !== 6) workdays++; }
+  let workdays = 0; for (let k = startDay < SEASON_START ? SEASON_START : startDay; k <= period.to; k = addDays(k, 1)) { if (isWorkday(k)) workdays++; }
   return s.users.filter(u => u.status === 'approved' && u.role === 'player').map(u => {
     const lmPct = lmPctOf(s, [u], now, period).pct;
     let att = 0;

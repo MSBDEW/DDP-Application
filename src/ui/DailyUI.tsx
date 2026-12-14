@@ -87,7 +87,8 @@ export function GuideSheet({ s, user, onClose }: { s: GameState; user: User; onC
     <ul>
       <li>LM รายสัปดาห์ นับเป็น 1 ช่องต่อสัปดาห์ในสัดส่วนเดียวกัน · ทำก่อนศุกร์ 16:00 ได้เต็ม หลังจากนั้นได้ 2/3</li>
       <li>เข้าประชุม WIG ศุกร์ 16:00 ที่ลานกลาง ก่อนเวลา +{REWARD.meeting.early} · ตรงเวลา +{REWARD.meeting.on_time} · สาย +{REWARD.meeting.late} · ส่งอีโมจิ +{REWARD.reaction} (สูงสุด {REWARD.reactionCap})</li>
-      <li>ทำ LM ต่อเนื่องทุก {REWARD.dailyStreakEvery} วันทำงาน โบนัส +{REWARD.dailyStreakBonus}🪙 · สะกิดเพื่อนแล้วเพื่อนทำครบ +{REWARD.helpFriend}🪙</li>
+      <li>📅 วันทำงาน จ-ส · วันอาทิตย์เป็นวันพัก ไม่มี LM และภารกิจ (ยอดรวมต่อสัปดาห์เท่าเดิม เฉลี่ยให้ 6 วัน)</li>
+      <li>ทำ LM ต่อเนื่องทุก 6 วันทำงาน (ครบ 1 สัปดาห์) โบนัส +{REWARD.dailyStreakBonus}🪙 · สะกิดเพื่อนแล้วเพื่อนทำครบ +{REWARD.helpFriend}🪙</li>
       <li>📌 <b>บันทึกเคสงาน</b> (เช่น Run Order error) พร้อมแนวทางแก้ +{REWARD.caseReport}🪙 · วันที่แผนกมีเคสจะเป็น 👎 BAD บนจอเวที แต่คนบันทึกไม่ถูกลงโทษ</li>
     </ul>
     <h4>⭐ เลเวลตัวละคร (15 Lv)</h4>

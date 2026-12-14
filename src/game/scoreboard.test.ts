@@ -10,7 +10,7 @@ const s0 = () => run(emptyState(),
 
 test('week starts Monday (Bangkok)', () => {
   expect(weekMonday('2026-12-06')).toBe('2026-11-30');
-  expect(weekDays('2026-12-07')).toEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
+  expect(weekDays('2026-12-07')).toEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12']);
 });
 
 test('GOOD when every daily LM logged, BAD for a missed case, dept BAD if anyone missed', () => {

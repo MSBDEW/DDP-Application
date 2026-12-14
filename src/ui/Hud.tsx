@@ -101,7 +101,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   }, [view, onView]);
 
   const bkkH = (now.getUTCHours() + 7) % 24; const wd = bkkWeekday(now);
-  const remindLm = wd >= 1 && wd <= 5 && open.find(l => (l.frequency === 'daily' && bkkH >= 15) || (l.frequency === 'weekly' && wd === 5 && bkkH >= 13 && bkkH < 16));
+  const remindLm = wd >= 1 && wd <= 6 && open.find(l => (l.frequency === 'daily' && bkkH >= 15) || (l.frequency === 'weekly' && wd === 5 && bkkH >= 13 && bkkH < 16));
   useEffect(() => {
     if (remindLm && typeof Notification !== 'undefined' && Notification.permission === 'granted' && !session.getItem('reminded' + now.toDateString())) {
       try { new Notification('HAVI DDP City', { body: `อย่าลืม ${remindLm.code}: ${remindLm.titleTh}` }); } catch {} session.setItem('reminded' + now.toDateString(), '1');
@@ -171,6 +171,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         if (placing || view.kind === 'meeting' || view.kind === 'hq') return null;
         const lmPending = (s.lmRequests ?? []).filter(r => r.status === 'pending').length;
         const pw = (s.pwResets ?? []).filter(r => r.status === 'pending').length;
+        if (!isMgr && wd === 0) return <div className="banner">😴 วันอาทิตย์เป็นวันพัก ไม่ต้องทำ LM หรือภารกิจ เดินเล่นในเมืองได้ตามสบาย แล้วพบกันวันจันทร์</div>;
         if (isMgr && pw) return <button className="banner mgr" onClick={() => setSheet('manager')}>🔑 มีคำขอตั้งรหัสผ่านใหม่ {pw} รายการ → แตะเพื่อยืนยัน</button>;
         if (isMgr && lmPending) return <button className="banner mgr" onClick={() => setSheet('manager')}>📨 หัวหน้าแผนกขอเปลี่ยน LM {lmPending} รายการ → แตะเพื่ออนุมัติ</button>;
         if (isMgr && am >= SEASON_START.slice(0, 7) && !(s.announcements ?? []).some(a => a.month === am) && (day >= 24 || day <= 7))

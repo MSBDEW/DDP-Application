@@ -27,7 +27,7 @@ export function personSummary(s: GameState, userId: string, r: Range, now: Date)
   const daily = u.activeLmIds.filter(id => lmById(id)?.frequency === 'daily');
   const weekly = u.activeLmIds.filter(id => lmById(id)?.frequency === 'weekly');
   for (const k of days(r)) {
-    const w = wd(k); if (w === 0 || w === 6) continue;
+    const w = wd(k); if (w === 0) continue;
     const st = personStamp(s, userId, k, today); if (st === 'good') good++; else if (st === 'bad') bad++;
     if (k < today) { lmExp += daily.length; lmDone += daily.filter(id => hasLog(s, userId, id, k)).length; }
     else if (k === today) { const d = daily.filter(id => hasLog(s, userId, id, k)).length; lmExp += d; lmDone += d; }
@@ -51,7 +51,7 @@ export function deptSummary(s: GameState, deptId: DeptId, r: Range, now: Date) {
   const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
   const ps = members.map(m => personSummary(s, m.id, r, now)); const sum = (f: (x: (typeof ps)[0]) => number) => ps.reduce((a, x) => a + f(x), 0);
   const today = bkkDateKey(now); let good = 0, bad = 0, cases = 0;
-  for (const k of days(r)) { const w = wd(k); if (w === 0 || w === 6) continue; const st = deptStamp(s, deptId, k, today); if (st.stamp === 'good') good++; else if (st.stamp === 'bad') bad++; cases += st.workCases; }
+  for (const k of days(r)) { const w = wd(k); if (w === 0) continue; const st = deptStamp(s, deptId, k, today); if (st.stamp === 'good') good++; else if (st.stamp === 'bad') bad++; cases += st.workCases; }
   const fr = sum(x => x.fridays), at = sum(x => x.attended), le = sum(x => x.lmExp), ld = sum(x => x.lmDone);
   return { members: members.length, attPct: fr ? Math.round((at / fr) * 100) : 0, shift: sum(x => x.shift), lmPct: le ? Math.round((ld / le) * 100) : 0, good, bad, goodPct: good + bad ? Math.round((good / (good + bad)) * 100) : 0, cases, wig: wigProgress(s, deptId) };
 }

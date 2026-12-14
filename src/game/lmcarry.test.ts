@@ -3,7 +3,7 @@ import { applyAction, carryRound, coinsOf, emptyState, GameState, Action } from 
 
 const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => applyAction(st, a).state, s);
 const reg = (id: string, deptId: any, role?: any): Action => ({ type: 'register', user: { id, username: id, passHash: 'x', firstName: id, lastName: id, gameName: id, deptId, avatar: { body: 'n', hair: 0, skin: '#fff' }, ...(role ? { role } : {}) } } as any);
-const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08'];
+const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09']; // v0.22: Mon–Sat
 
 function fullWeek(deptId: string, lmIds: string[], weekly: string[] = [], extra: string[] = []) {
   let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('p', deptId), { type: 'approveUser', by: 'm', userId: 'p' } as any, { type: 'setActiveLms', userId: 'p', lmIds: [...lmIds, ...weekly, ...extra] } as any);
@@ -36,16 +36,34 @@ test('carry-over with a team-level multiplier keeps the weekly total exact (20 t
 test('v0.20.3: Assets event LMs count inside the 100/week LM cap', () => {
   let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('p', 'asset'), { type: 'approveUser', by: 'm', userId: 'p' } as any, { type: 'setActiveLms', userId: 'p', lmIds: ['ast-1', 'ast-2', 'ast-3'] } as any);
   const lmCoins = () => s.ledger.filter(e => e.userId === 'p' && e.lmExact).reduce((a, e) => a + e.coins, 0);
-  for (const d of days.slice(0, 4)) s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: `${d}T03:00:00Z` } as any);
-  expect(lmCoins()).toBe(80);
-  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-2', value: 1, at: '2027-01-08T02:00:00Z' } as any); // event fills the missed day
-  expect(lmCoins()).toBe(90);
-  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: '2027-01-08T03:00:00Z' } as any);
-  expect(lmCoins()).toBe(100);
-  const r = applyAction(s, { type: 'logLm', userId: 'p', lmId: 'ast-3', value: 1, at: '2027-01-08T04:00:00Z' } as any);
+  for (const d of days.slice(0, 5)) s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: `${d}T03:00:00Z` } as any);
+  expect(lmCoins()).toBe(83); // 5 × 16.67
+  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-2', value: 1, at: '2027-01-09T02:00:00Z' } as any); // event +10
+  expect(lmCoins()).toBe(93);
+  s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: '2027-01-09T03:00:00Z' } as any);
+  expect(lmCoins()).toBe(100); // capped
+  const r = applyAction(s, { type: 'logLm', userId: 'p', lmId: 'ast-3', value: 1, at: '2027-01-09T04:00:00Z' } as any);
   expect(r.error).toBeUndefined(); // still recorded as work done
   s = r.state; expect(lmCoins()).toBe(100); // but no pay beyond the weekly cap
   expect(s.ledger[s.ledger.length - 1].reason).toContain('ครบเพดาน');
   s = run(s, { type: 'logLm', userId: 'p', lmId: 'ast-1', value: 1, at: '2027-01-11T03:00:00Z' } as any); // new week resets
-  expect(lmCoins()).toBe(120);
+  expect(lmCoins()).toBe(117);
+});
+
+test('v0.22: Sunday is a rest day — no LM, no daily-mission pay, streak not broken', () => {
+  let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('p', 'inventory'), { type: 'approveUser', by: 'm', userId: 'p' } as any);
+  expect(applyAction(s, { type: 'logLm', userId: 'p', lmId: 'inv-1', at: '2027-01-10T03:00:00Z' } as any).error).toContain('วันพัก');
+  expect(applyAction(s, { type: 'readBoard', userId: 'p', at: '2027-01-10T03:00:00Z' } as any).error).toContain('วันพัก');
+  for (let i = 0; i < 20; i++) s = run(s, { type: 'playTick', userId: 'p', at: `2027-01-10T03:${String(i).padStart(2, '0')}:00Z` } as any);
+  expect(coinsOf(s, 'p')).toBe(0);
+  expect(applyAction(s, { type: 'logLm', userId: 'p', lmId: 'inv-1', at: '2027-01-09T03:00:00Z' } as any).error).toBeUndefined(); // Saturday counts
+});
+
+test('v0.22: from 14 Dec 2026 a full day is 100 ÷ 6; earlier days keep the Mon–Fri rule', () => {
+  const day = (d: string) => { let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('p', 'inventory'), { type: 'approveUser', by: 'm', userId: 'p' } as any);
+    s = run(s, { type: 'logLm', userId: 'p', lmId: 'inv-1', at: `${d}T03:00:00Z` } as any, { type: 'logLm', userId: 'p', lmId: 'inv-2', at: `${d}T03:01:00Z` } as any);
+    return coinsOf(s, 'p'); };
+  expect(day('2026-12-08')).toBe(20); // old Mon–Fri week
+  expect(day('2026-12-15')).toBe(17); // Mon–Sat week
+  expect(day('2026-12-19')).toBe(17); // Saturday now counts
 });
