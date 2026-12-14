@@ -58,8 +58,10 @@ function Gate() {
   return <><SyncBanner /><Root /></>;
 }
 function SyncBanner() {
-  const store = useStore() as DataStore & { offline?: boolean };
-  useSyncExternalStore(cb => store.subscribe(cb), () => store.status ?? '');
+  const store = useStore() as DataStore & { offline?: boolean; pendingCount?: number; mode?: string };
+  useSyncExternalStore(cb => store.subscribe(cb), () => `${store.status ?? ''}${store.offline ? 1 : 0}${store.pendingCount ?? 0}`);
+  // v0.24.1: shared city: say plainly when this device's actions are waiting for the network (they are kept and re-sent)
+  if (store.mode === 'shared' && store.offline) return <div className="sync-banner">📶 เน็ตหลุด: เก็บไว้ในเครื่อง {store.pendingCount ?? 0} รายการ กำลังส่งให้อัตโนมัติ (ไม่ต้องกดซ้ำ)</div>;
   if (store.offline) return <div className="sync-banner">⚠️ โหมดออฟไลน์: ยังไม่ได้ล็อกอิน Claude ข้อมูลอยู่ในเครื่องนี้เท่านั้น</div>;
   if (store.status === 'readonly') return <div className="sync-banner">👀 ดูได้อย่างเดียว: ขอให้ Manager แชร์แบบแก้ไขได้ เพื่อบันทึก LM</div>;
   return null;

@@ -8,7 +8,7 @@ export type Snap = { id: string; exists: boolean; data(): any; metadata: { fromC
 export type QSnap = { docs: Snap[]; metadata: { fromCache: boolean; hasPendingWrites: boolean } };
 export interface DocRef { get(): Promise<Snap>; set(d: any): Promise<void>; delete(): Promise<void>; acquire(o: { holder: string; ttlMs?: number }): Promise<{ acquired: boolean }> }
 export interface ColRef { doc(id: string): DocRef; onSnapshot(next: (q: QSnap) => void, err?: (e: { code: string }) => void): () => void }
-export interface Db { doc(path: string): DocRef; collection(path: string): ColRef }
+export interface Db { doc(path: string): DocRef; collection(path: string): ColRef; /** reload everything now (optional) */ resync?(): void }
 
 export type SyncStatus = 'loading' | 'live' | 'slow' | 'readonly' | 'error';
 type Act = { id: string; a: Action; ts: number };
@@ -17,6 +17,9 @@ const CHUNK = 60_000;          // characters per snapshot part (Thai text ≤ 3 
 const COMPACT_AGE = 2 * 3600_000; // fold actions older than 2 h into the snapshot
 const COMPACT_MIN = 150;       // …once at least this many have piled up
 const CACHE = 'ddpcity.shared.cache';
+const OUTBOX = 'ddpcity.shared.outbox'; // v0.24.1: actions not yet confirmed by the server survive a refresh / closed tab
+const OUTBOX_MAX_AGE = 3 * 86400_000;
+const RETRY = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000];
 const pad = (n: number) => String(n).padStart(14, '0');
 
 /**
@@ -43,6 +46,11 @@ export class SharedStore implements DataStore {
   private unsubs: (() => void)[] = [];
   readonly mode = 'shared' as const;
   status: SyncStatus = 'loading';
+  /** v0.24.1: true while some of this device's actions are waiting for the network */
+  offline = false;
+  private retryTimer: any = null;
+  private retryN = 0;
+  private sending = new Set<string>();
   onError?: (msg: string) => void;
 
   constructor(private db: Db, private opts: { compact?: boolean; now?: () => number; initial?: (now: Date) => GameState } = {}) {
@@ -51,13 +59,19 @@ export class SharedStore implements DataStore {
     const slow = setTimeout(() => { if (this.status === 'loading') { this.status = 'slow'; this.emit(); } }, 10_000);
     this.unsubs.push(db.collection('snap').onSnapshot(q => { this.onSnap(q); if (!q.metadata.fromCache) clearTimeout(slow); }, () => { clearTimeout(slow); this.status = 'error'; this.emit(); }));
     this.unsubs.push(db.collection('acts').onSnapshot(q => this.onActs(q), () => { this.status = 'error'; this.emit(); }));
+    // v0.24.1: actions saved on this device but never confirmed (network dropped, tab closed) are shown and re-sent
+    for (const act of this.loadOutbox()) this.pending.set(act.id, act);
+    if (this.pending.size) { this.offline = true; this.scheduleRetry(0); }
+    if (typeof window !== 'undefined' && window.addEventListener) { const go = () => this.flush(); window.addEventListener('online', go); this.unsubs.push(() => window.removeEventListener('online', go)); }
     if (opts.compact !== false) { const t = setInterval(() => this.compact(), 5 * 60_000); this.unsubs.push(() => clearInterval(t)); setTimeout(() => this.compact(), 20_000); }
   }
   private now() { return this.opts.now ? this.opts.now() : Date.now(); }
   get ready() { return !!this.base && this.actsLoaded; }
   getState() { return this.state; }
   subscribe(fn: () => void) { this.subs.add(fn); return () => { this.subs.delete(fn); }; }
-  close() { this.unsubs.forEach(u => u()); }
+  close() { this.unsubs.forEach(u => u()); clearTimeout(this.retryTimer); }
+  /** Number of this device's actions not yet confirmed by the server. */
+  get pendingCount() { return this.pending.size; }
 
   private onSnap(q: QSnap) {
     const head = q.docs.find(d => d.id === 'head' && d.exists)?.data();
@@ -73,8 +87,15 @@ export class SharedStore implements DataStore {
   private onActs(q: QSnap) {
     const next = new Map<string, Act>();
     for (const d of q.docs) { if (!d.exists) continue; const v = d.data(); if (v?.a) next.set(d.id, { id: d.id, a: v.a, ts: v.ts ?? 0 }); }
+    // v0.24.1: an action deleted by compaction before this device received the new snapshot stays applied until that
+    // snapshot arrives; otherwise the city would briefly "lose" it (looks like data loss while playing)
+    let missing = false;
+    for (const [id, x] of this.acts) if (!next.has(id) && this.base && this.unfolded(id)) { next.set(id, x); missing = true; }
+    if (missing && this.now() - this.lastResync > 3_000) { this.lastResync = this.now(); setTimeout(() => this.db.resync?.(), 0); }
     this.acts = next; if (!q.metadata.fromCache) this.actsLoaded = true;
-    for (const id of next.keys()) this.pending.delete(id);
+    let confirmed = false;
+    for (const id of next.keys()) if (this.pending.delete(id)) confirmed = true;
+    if (confirmed) { this.saveOutbox(); if (!this.pending.size) { this.offline = false; this.retryN = 0; } }
     for (const id of next.keys()) { const t = Number(id.slice(0, 14)); if (t > this.lastTs) this.lastTs = t; }
     this.refold(false);
   }
@@ -101,14 +122,57 @@ export class SharedStore implements DataStore {
     const ts = Math.max(this.now(), this.lastTs + 1, (Number(this.upto.slice(0, 14)) || 0) + 1); this.lastTs = ts;
     const id = `${pad(ts)}-${this.client}-${String(this.seq++).padStart(4, '0')}`;
     const act: Act = { id, a: clone(a), ts };
-    this.pending.set(id, act); this.refold(false);
-    this.db.collection('acts').doc(id).set({ a: act.a, ts }).catch((e: any) => {
-      this.pending.delete(id); this.refold(true);
-      if (e?.code === 'invalid_argument') { this.status = 'readonly'; this.emit(); this.onError?.('บันทึกไม่ได้: บัญชีนี้ยังไม่มีสิทธิ์แก้ไขข้อมูล (ให้ Manager แชร์แบบแก้ไขได้)'); }
-      else this.onError?.('บันทึกไม่สำเร็จ (เครือข่าย) ลองใหม่อีกครั้ง');
-    });
+    this.pending.set(id, act); this.saveOutbox(); this.refold(false);
+    this.send(act);
     return undefined;
   }
+  /** Writes one action. The id is fixed, so re-sending the same action can never apply it twice. */
+  private send(act: Act) {
+    if (this.sending.has(act.id)) return; this.sending.add(act.id);
+    this.db.collection('acts').doc(act.id).set({ a: act.a, ts: act.ts }).then(() => {
+      this.sending.delete(act.id);
+    }).catch((e: any) => {
+      this.sending.delete(act.id);
+      if (e?.code === 'invalid_argument') {
+        this.pending.delete(act.id); this.dropped.add(act.id); this.saveOutbox(); this.refold(true);
+        this.status = 'readonly'; this.emit(); this.onError?.('บันทึกไม่ได้: บัญชีนี้ยังไม่มีสิทธิ์แก้ไขข้อมูล (ให้ Manager แชร์แบบแก้ไขได้)');
+        return;
+      }
+      // v0.24.1: network problem: keep the action (on screen and on this device) and send it again automatically
+      if (!this.offline) { this.offline = true; this.emit(); this.onError?.('เน็ตหลุด: เก็บข้อมูลไว้ในเครื่องแล้ว จะส่งให้อัตโนมัติเมื่อเน็ตกลับมา ไม่ต้องกดซ้ำ'); }
+      this.scheduleRetry();
+    });
+  }
+  private scheduleRetry(ms?: number) {
+    clearTimeout(this.retryTimer);
+    const wait = ms ?? RETRY[Math.min(this.retryN++, RETRY.length - 1)];
+    this.retryTimer = setTimeout(() => this.flush(), wait);
+  }
+  /** Re-send every unconfirmed action (oldest first). */
+  flush() {
+    if (this.status === 'readonly') return;
+    const list = [...this.pending.values()].sort((x, y) => (x.id < y.id ? -1 : 1));
+    if (!list.length) { this.offline = false; this.emit(); return; }
+    for (const act of list) this.send(act);
+    this.db.resync?.();
+    this.scheduleRetry(); // if they land, onActs confirms them and this retry finds nothing to do
+  }
+  private loadOutbox(): Act[] {
+    try {
+      const raw = JSON.parse(local.getItem(OUTBOX) ?? '[]');
+      const cut = this.now() - OUTBOX_MAX_AGE;
+      return Array.isArray(raw) ? raw.filter((x: any) => x && typeof x.id === 'string' && x.a && x.ts > cut) : [];
+    } catch { return []; }
+  }
+  /** Several tabs on one device share the outbox: keep their entries, drop only what the server already has. */
+  private saveOutbox() {
+    const all = new Map<string, Act>();
+    for (const x of this.loadOutbox()) if (!this.acts.has(x.id) && !this.dropped.has(x.id) && (!this.base || this.unfolded(x.id))) all.set(x.id, x);
+    this.pending.forEach((v, k) => all.set(k, v));
+    if (all.size) local.setItem(OUTBOX, JSON.stringify([...all.values()])); else local.removeItem(OUTBOX);
+  }
+  private dropped = new Set<string>();
+  private lastResync = 0;
   /** Manager: start over from the demo city for everyone. */
   /** Start state: demo seed for previews, an empty city for the real release (first sign-up becomes Manager). */
   private initial(now: Date) { return (this.opts.initial ?? seedState)(now); }

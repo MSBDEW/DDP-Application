@@ -8,9 +8,23 @@ import type { Db, DocRef, QSnap, Snap } from './sharedStore';
 const meta = { fromCache: false, hasPendingWrites: false };
 const snapOf = (path: string, data: any): Snap => ({ id: path.split('/').pop()!, exists: data != null, data: () => data ?? undefined, metadata: meta });
 
+const FAST_POLL = 4_000;   // v0.24.1: while the live channel is down, check every 4 s
+const SLOW_POLL = 15_000;  // safety net even when the live channel is up
+
 export class SupabaseDb implements Db {
   private sb: SupabaseClient;
-  constructor(url: string, key: string) { this.sb = createClient(url, key, { realtime: { params: { eventsPerSecond: 20 } } }); }
+  private loaders = new Set<() => void>();
+  constructor(url: string, key: string) {
+    this.sb = createClient(url, key, { realtime: { params: { eventsPerSecond: 20 }, heartbeatIntervalMs: 15_000 } });
+    // v0.24.1: a phone that slept or lost signal reloads the moment it is back (realtime messages sent meanwhile are not replayed)
+    if (typeof window !== 'undefined') {
+      const now = () => this.resync();
+      window.addEventListener('online', now); window.addEventListener('focus', now);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') now(); });
+    }
+  }
+  /** Reload every open collection now. */
+  resync() { this.loaders.forEach(f => f()); }
   doc(path: string): DocRef {
     const col = path.split('/').slice(0, -1).join('/');
     return {
@@ -24,23 +38,37 @@ export class SupabaseDb implements Db {
     return {
       doc: (id: string) => this.doc(`${col}/${id}`),
       onSnapshot: (next: (q: QSnap) => void, err?: (e: { code: string }) => void) => {
-        let alive = true; let timer: any = null; let failures = 0;
+        let alive = true; let timer: any = null; let failures = 0; let loading = false; let again = false;
         const load = async () => {
+          if (loading) { again = true; return; } loading = true;
+          try { await loadOnce(); } finally { loading = false; if (again && alive) { again = false; void load(); } }
+        };
+        let sig = '';
+        const loadOnce = async () => {
+          // v0.24.1: cheap check first (paths + update times only); download the data only when something changed
+          const peek = await this.sb.from('ddp_docs').select('path,updated_at').eq('col', col).order('path').range(0, 999);
+          if (peek.error) { if (++failures > 5) err?.({ code: 'unavailable' }); return; }
+          const nextSig = (peek.data ?? []).map((r: any) => `${r.path}@${r.updated_at}`).join('|');
+          if (nextSig === sig && (peek.data?.length ?? 0) < 1000) { failures = 0; return; } // a full page may hide newer rows: always download then
           const rows: any[] = []; let from = 0;
           for (;;) { // page through the collection (Supabase returns at most 1000 rows per request)
             const { data, error } = await this.sb.from('ddp_docs').select('path,data').eq('col', col).order('path').range(from, from + 999);
             if (error) { if (++failures > 5) err?.({ code: 'unavailable' }); return; }
             rows.push(...(data ?? [])); if (!data || data.length < 1000) break; from += 1000;
           }
-          failures = 0; if (alive) next({ docs: rows.map(r => snapOf(r.path, r.data)), metadata: meta });
+          failures = 0; sig = nextSig; if (alive) next({ docs: rows.map(r => snapOf(r.path, r.data)), metadata: meta });
         };
         const soon = () => { clearTimeout(timer); timer = setTimeout(load, 120); };
+        let live = false; let lastPoll = 0;
         const ch = this.sb.channel(`ddp:${col}:${Math.random().toString(36).slice(2, 7)}`)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'ddp_docs', filter: `col=eq.${col}` }, soon)
-          .subscribe(st => { if (st === 'SUBSCRIBED') load(); });
-        const poll = setInterval(load, 30_000); // safety net if a realtime message is missed
+          .subscribe(st => { live = st === 'SUBSCRIBED'; if (live) void load(); }); // (re)joined: catch up on anything missed
+        // v0.24.1: poll fast while the live channel is down, slower as a safety net while it is up
+        const poll = setInterval(() => { const t = Date.now(); if (t - lastPoll >= (live ? SLOW_POLL : FAST_POLL)) { lastPoll = t; void load(); } }, 1_000);
+        const kick = () => { if (alive) void load(); };
+        this.loaders.add(kick);
         void load();
-        return () => { alive = false; clearTimeout(timer); clearInterval(poll); this.sb.removeChannel(ch); };
+        return () => { alive = false; this.loaders.delete(kick); clearTimeout(timer); clearInterval(poll); this.sb.removeChannel(ch); };
       },
     };
   }

@@ -5,6 +5,11 @@ export class FakeDb implements Db {
   private listeners = new Map<string, Set<(q: QSnap) => void>>();
   private leases = new Map<string, { holder: string; until: number }>();
   denyWrites = false;
+  /** v0.24.1 tests: simulate a dropped network (writes fail with 'unavailable') */
+  network = true;
+  /** v0.24.1 tests: collections whose live updates are not delivered (missed realtime message) */
+  mute = new Set<string>();
+  resyncs = 0;
   writes = 0;
   private snapOf(col: string): QSnap {
     const docs: Snap[] = [...this.docs.entries()].filter(([p]) => p.startsWith(col + '/') && p.split('/').length === col.split('/').length + 1)
@@ -14,13 +19,13 @@ export class FakeDb implements Db {
   }
   private notify(path: string) {
     const col = path.split('/').slice(0, -1).join('/');
-    const ls = this.listeners.get(col); if (!ls) return;
+    const ls = this.listeners.get(col); if (!ls || this.mute.has(col)) return;
     const q = this.snapOf(col); ls.forEach(f => queueMicrotask(() => f(q)));
   }
   doc(path: string) {
     return {
       get: async () => { const v = this.docs.get(path); return { id: path.split('/').pop()!, exists: v !== undefined, data: () => v, metadata: { fromCache: false, hasPendingWrites: false } }; },
-      set: async (d: any) => { if (this.denyWrites) throw { code: 'invalid_argument' }; this.writes++; this.docs.set(path, JSON.parse(JSON.stringify(d))); this.notify(path); },
+      set: async (d: any) => { if (!this.network) throw { code: 'unavailable' }; if (this.denyWrites) throw { code: 'invalid_argument' }; this.writes++; this.docs.set(path, JSON.parse(JSON.stringify(d))); this.notify(path); },
       delete: async () => { this.docs.delete(path); this.notify(path); },
       acquire: async ({ holder, ttlMs = 30000 }: { holder: string; ttlMs?: number }) => {
         const l = this.leases.get(path); const now = Date.now();
@@ -29,6 +34,7 @@ export class FakeDb implements Db {
       },
     };
   }
+  resync() { this.resyncs++; for (const col of this.listeners.keys()) this.notify(col + '/x'); }
   collection(col: string) {
     return {
       doc: (id: string) => this.doc(`${col}/${id}`),

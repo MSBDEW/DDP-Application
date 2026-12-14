@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { local } from './safeStorage';
 import { FakeDb } from './fakeDb';
 import { SharedStore } from './sharedStore';
 import { coinsOf } from '../game/economy';
@@ -8,6 +9,7 @@ async function settle(n = 6) { for (let i = 0; i < n; i++) await tick(); }
 const strip = (s: any) => JSON.stringify(s);
 
 describe('SharedStore (one city for every device)', () => {
+  beforeEach(() => { local.removeItem('ddpcity.shared.outbox'); local.removeItem('ddpcity.shared.cache'); });
   it('seeds an empty database once and both devices load the same city', async () => {
     const db = new FakeDb();
     const pc = new SharedStore(db, { compact: false }); const phone = new SharedStore(db, { compact: false });
@@ -104,5 +106,49 @@ describe('SharedStore (one city for every device)', () => {
     a.reset(); await settle(12);
     expect(b.getState().profitActual).toBe(orig);
     expect(strip(a.getState())).toBe(strip(b.getState()));
+  });
+
+  it('v0.24.1: a click during a network drop stays on screen, is kept on the device and reaches everyone when the network is back', async () => {
+    const db = new FakeDb();
+    const a = new SharedStore(db, { compact: false }); const b = new SharedStore(db, { compact: false }); await settle(10);
+    let msg = ''; a.onError = m => { msg = m; };
+    db.network = false;
+    expect(a.dispatch({ type: 'setActuals', by: 'dew', profit: 4242 })).toBeUndefined(); await settle();
+    expect(a.getState().profitActual).toBe(4242);          // still shown on this device
+    expect(a.offline).toBe(true); expect(a.pendingCount).toBe(1); expect(msg).toContain('อัตโนมัติ');
+    expect(local.getItem('ddpcity.shared.outbox')).toContain('4242'); // survives a refresh
+    db.network = true; a.flush(); await settle(10);
+    expect(b.getState().profitActual).toBe(4242);
+    expect(a.offline).toBe(false); expect(a.pendingCount).toBe(0);
+    expect(local.getItem('ddpcity.shared.outbox')).toBeNull();
+    expect([...db.docs.keys()].filter(k => k.startsWith('acts/')).length).toBe(1); // sent once, never doubled
+    a.close(); b.close();
+  });
+  it('v0.24.1: an action saved on the device but never sent (tab closed while offline) is sent on the next visit', async () => {
+    const db = new FakeDb();
+    const a = new SharedStore(db, { compact: false }); await settle(10);
+    db.network = false; a.dispatch({ type: 'setActuals', by: 'dew', profit: 5151 }); await settle(); a.close();
+    db.network = true;
+    const again = new SharedStore(db, { compact: false }); await settle(12);
+    expect(again.getState().profitActual).toBe(5151);
+    const other = new SharedStore(db, { compact: false }); await settle(10);
+    expect(other.getState().profitActual).toBe(5151);
+    again.close(); other.close();
+  });
+  it('v0.24.1: when compaction deletes actions before the new snapshot arrives, nothing disappears from the screen', async () => {
+    const db = new FakeDb(); let t = Date.now();
+    const a = new SharedStore(db, { compact: false, now: () => t }); const b = new SharedStore(db, { compact: false, now: () => t }); await settle(10);
+    for (let i = 0; i < 3; i++) a.dispatch({ type: 'setActuals', by: 'dew', profit: 700 + i }); await settle();
+    const before = strip(b.getState());
+    db.mute.add('snap');                                    // the snapshot's live message is missed
+    t += 10; await a.compact(true); await settle(10);
+    expect([...db.docs.keys()].some(k => k.startsWith('acts/'))).toBe(false);
+    expect(strip(b.getState())).toBe(before);               // no rollback while waiting
+    expect(b.getState().profitActual).toBe(702);
+    expect(db.resyncs).toBeGreaterThan(0);                  // and it asked for a reload
+    db.mute.clear(); db.resync(); await settle(10);
+    expect(strip(b.getState())).toBe(before);
+    const late = new SharedStore(db, { compact: false }); await settle(10);
+    expect(strip(late.getState())).toBe(before);
   });
 });

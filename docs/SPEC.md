@@ -376,3 +376,10 @@ Target running time: ≤15 minutes, with a timer on screen.
 - Every placed decoration has `rot` 0–3 (quarter turns, default 0); old saves without `rot` show as before.
 - Decoration mode: the try-on bar and the selected-item bar both have "🔄 หมุน" (90° each tap). Buying a tried item keeps the rotation; `placeDecoration` accepts `rot`; new action `rotateDecoration {deptId, idx}` turns a placed item (same who-can-edit rule as moving).
 - Rotation is visual only: footprint/grid occupancy, prices and sell-back are unchanged.
+
+## §36 v0.24.1 — Realtime sync hardening (Dew, 2026-12-14: city data must be realtime at all times, no data lost while playing)
+Audit: Supabase Realtime is on for `ddp_docs` (publication supabase_realtime, replica identity full). Gaps found and fixed:
+- Network drop while clicking: the action used to be removed with "ลองใหม่". Now it stays on screen, is saved in a device outbox (`ddpcity.shared.outbox`, kept ≤3 days, shared by tabs), and is re-sent automatically (1–30 s backoff, also on `online`). Same id → never applied twice. Banner "📶 เน็ตหลุด: เก็บไว้ในเครื่อง n รายการ…". A tab closed while offline sends its outbox on the next visit. Only a no-permission error drops an action.
+- Phone asleep / app in background / signal back: reload immediately on visibilitychange (visible), focus and online; channel (re)join triggers a catch-up load. Polling 4 s while the live channel is down, 15 s safety net while up; each poll first compares only path+updated_at and downloads data only when changed (keeps egress low).
+- Compaction race: actions deleted by compaction before this device received the new snapshot stay applied (no momentary rollback) and a reload is requested (rate-limited 3 s).
+- Tests: 3 new SharedStore tests (network drop + auto resend, outbox after reopen, compaction without snapshot message); 113 total.
