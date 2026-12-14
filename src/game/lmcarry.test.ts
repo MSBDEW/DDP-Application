@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { applyAction, bricksOf, carryRound, coinsOf, emptyState, fundOf, GameState, Action } from './economy';
+import { COSMETICS } from './catalog';
 
 const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => applyAction(st, a).state, s);
 const reg = (id: string, deptId: any, role?: any): Action => ({ type: 'register', user: { id, username: id, passHash: 'x', firstName: id, lastName: id, gameName: id, deptId, avatar: { body: 'n', hair: 0, skin: '#fff' }, ...(role ? { role } : {}) } } as any);
@@ -90,4 +91,17 @@ test('v0.22.2: Manager grants a department fund + bricks (not scaled by team siz
   s = run(s, g('m'));
   expect(fundOf(s, 'asset')).toBe(1266); expect(bricksOf(s, 'asset')).toBe(500);
   expect(fundOf(s, 'solution')).toBe(0);
+});
+
+test('v0.23: a bought costume sells back for exactly its price and is taken off', () => {
+  const c = COSMETICS.find(x => x.price > 0)!;
+  let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('a', 'asset'), { type: 'approveUser', by: 'm', userId: 'a' } as any);
+  s = { ...s, ledger: [...s.ledger, { userId: 'a', deptId: 'asset', coins: 1000, bricks: 0, reason: 'test', at: '2026-12-14T01:00:00Z' }] };
+  expect(applyAction(s, { type: 'sellCosmetic', userId: 'a', itemId: c.id } as any).error).toBeTruthy(); // not owned
+  s = { ...s, users: s.users.map(u => (u.id === 'a' ? { ...u, owned: [...u.owned, c.id] } : u)), spentCoins: { ...s.spentCoins, a: c.price } }; // bought earlier
+  expect(coinsOf(s, 'a')).toBe(1000 - c.price);
+  s = run(s, { type: 'setAvatar', userId: 'a', avatar: { ...s.users.find(u => u.id === 'a')!.avatar, [c.slot]: c.id } } as any);
+  s = run(s, { type: 'sellCosmetic', userId: 'a', itemId: c.id } as any);
+  const u = s.users.find(x => x.id === 'a')!;
+  expect(coinsOf(s, 'a')).toBe(1000); expect(u.owned).not.toContain(c.id); expect((u.avatar as any)[c.slot]).toBeUndefined();
 });

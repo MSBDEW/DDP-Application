@@ -8,6 +8,15 @@ export const SKINS = ['#fbe3cf', '#f5d0b5', '#e8b996', '#d39b72', '#b97a52', '#8
 const BODIES: [string, string][] = [['m', 'แบบชาย'], ['f', 'แบบหญิง'], ['n', 'กลางๆ']];
 const TABS = ['ตัว', 'ผม', 'ตา/คิ้ว', 'จมูก/ปาก', 'หนวด', 'หมวก', 'หน้า', 'หลัง/ชุด', 'ถือ', 'สัตว์เลี้ยง'] as const;
 
+/** v0.23: remove costumes the player is only trying on (not bought) before saving. Returns the clean avatar and whether anything was removed. */
+export function ownedOnly(av: Avatar, u: User): [Avatar, boolean] {
+  if (u.role === 'manager') return [av, false];
+  const out: any = { ...av }; let cut = false;
+  for (const slot of ['hat', 'face', 'back', 'suit', 'hand'] as const) {
+    const c = COSMETICS.find(x => x.id === out[slot]); if (c && c.price > 0 && !u.owned.includes(c.id)) { delete out[slot]; cut = true; }
+  }
+  return [out, cut];
+}
 /** Avatar editor with live auto-rotating preview, free basics and a coin shop for special costumes. */
 export function AvatarEditor({ user, value, onChange, toast }: { user: User; value: Avatar; onChange: (a: Avatar) => void; toast: (t: string, g?: boolean) => void }) {
   const s = useGame(); const store = useStore(); const dept = deptById(user.deptId);
@@ -15,6 +24,24 @@ export function AvatarEditor({ user, value, onChange, toast }: { user: User; val
   const me = s.users.find(u => u.id === user.id) ?? user; const coins = coinsOf(s, user.id);
   const isMgr = me.role === 'manager'; const lvl = playerLevel(s, user.id).level;
   const set = (p: Partial<Avatar>) => onChange({ ...value, ...p });
+  // v0.23 (Dew): try a costume on before buying; bought costumes can be sold back at the same price
+  const [trial, setTrial] = useState<{ id: string; prev: Avatar } | null>(null);
+  const [focus, setFocus] = useState<string | null>(null); const [sure, setSure] = useState(false);
+  const trialDef = trial && COSMETICS.find(c => c.id === trial.id); const focusDef = focus && COSMETICS.find(c => c.id === focus);
+  const cancelTrial = () => { if (trial) onChange(trial.prev); setTrial(null); };
+  const buyTrial = () => {
+    if (!trialDef) return;
+    const e = store.dispatch({ type: 'buyCosmetic', userId: user.id, itemId: trialDef.id });
+    if (e) return toast(e === 'เหรียญไม่พอ' ? `ต้องใช้ 🪙${trialDef.price} (มี ${fmt(coins)})` : e);
+    toast(`ได้ ${trialDef.nameTh} แล้ว! 🎉 อย่าลืมกดบันทึกลุค`, true); setTrial(null);
+  };
+  const sell = () => {
+    if (!focusDef) return; if (!sure) return setSure(true);
+    const e = store.dispatch({ type: 'sellCosmetic', userId: user.id, itemId: focusDef.id, at: nowIso() }); setSure(false);
+    if (e) return toast(e);
+    if ((value as any)[focusDef.slot] === focusDef.id) set({ [focusDef.slot]: undefined } as any);
+    toast(`💰 ขายคืน ${focusDef.nameTh} ได้ 🪙${focusDef.price}`, true); setFocus(null);
+  };
   const opt = (labels: string[], cur: number | undefined, key: keyof Avatar) => (
     <div className="chips opts">{labels.map((t, i) => <button key={t} className={(cur ?? 0) === i ? 'on' : ''} onClick={() => set({ [key]: i } as any)}>{t}</button>)}</div>
   );
@@ -25,13 +52,13 @@ export function AvatarEditor({ user, value, onChange, toast }: { user: User; val
       {COSMETICS.filter(c => slots.includes(c.slot)).map(c => {
         const locked = !isMgr && lvl < c.minLevel;
         const owned = isMgr || (!locked && (c.price === 0 || me.owned.includes(c.id))); const on = value[c.slot] === c.id;
+        const trying = trial?.id === c.id;
         return <button key={c.id} className={'shop ' + (on ? 'on ' : '') + (c.price ? 'rare ' : '') + (locked ? 'locked' : '')} onClick={() => {
-          if (locked) return toast(`ปลดล็อกเมื่อตัวละครถึง Lv${c.minLevel} (ตอนนี้ Lv${lvl})`);
-          if (owned) return set({ [c.slot]: on ? undefined : c.id } as any);
-          const e = store.dispatch({ type: 'buyCosmetic', userId: user.id, itemId: c.id });
-          if (e) return toast(e === 'เหรียญไม่พอ' ? `ต้องใช้ 🪙${c.price} (มี ${fmt(coins)})` : e);
-          toast(`ได้ ${c.nameTh} แล้ว! 🎉`, true); set({ [c.slot]: c.id } as any);
-        }}><span className="emo">{c.emoji}</span>{c.nameTh}<b>{locked ? `🔒 Lv${c.minLevel}` : owned ? (on ? 'ใส่อยู่' : 'ใส่') : `🪙${c.price}`}</b></button>;
+          setSure(false);
+          if (owned) { const base = trial ? trial.prev : value; setTrial(null); setFocus(c.price > 0 && !isMgr ? c.id : null); return onChange({ ...base, [c.slot]: on && !trying ? undefined : c.id } as any); }
+          const base = trial ? trial.prev : value; setFocus(null);
+          setTrial({ id: c.id, prev: base }); onChange({ ...base, [c.slot]: c.id } as any); // try it on first
+        }}><span className="emo">{c.emoji}</span>{c.nameTh}<b>{trying ? '👀 กำลังลอง' : locked ? `🔒 Lv${c.minLevel} · ลองได้` : owned ? (on ? 'ใส่อยู่' : 'ใส่') : `👀 ลอง · 🪙${c.price}`}</b></button>;
       })}
     </div>
   );
@@ -40,6 +67,11 @@ export function AvatarEditor({ user, value, onChange, toast }: { user: User; val
       <div className="avatar-box"><Suspense fallback={null}><AvatarPreview avatar={value} color={dept.color} pet={me.pet} /></Suspense><span className="coins-tag">🪙 {fmt(coins)}</span></div>
       <div className="cat-tabs">{TABS.map(t => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
       <div className="opt-title">เลือก{tab === 'ตัว' ? 'รูปร่างและสีผิว' : tab}</div>
+      {trialDef && <div className="try-bar"><span>👀 ลองใส่ <b>{trialDef.emoji} {trialDef.nameTh}</b></span>
+        {!isMgr && lvl < trialDef.minLevel ? <small>🔒 ซื้อได้เมื่อถึง Lv{trialDef.minLevel}</small> : <button className="primary sm" onClick={buyTrial}>✅ ซื้อ 🪙{trialDef.price}</button>}
+        <button className="sm" onClick={cancelTrial}>ถอดออก</button></div>}
+      {!trialDef && focusDef && me.owned.includes(focusDef.id) && <div className="try-bar"><span>{focusDef.emoji} {focusDef.nameTh}</span>
+        <button className={'sm ' + (sure ? 'danger' : '')} onClick={sell}>{sure ? `ยืนยันขาย 🪙${focusDef.price}?` : `💰 ขายคืน 🪙${focusDef.price}`}</button></div>}
       {tab === 'ตัว' && <>
         <div className="chips opts">{BODIES.map(([k, t]) => <button key={k} className={value.body === k ? 'on' : ''} onClick={() => set({ body: k })}>{t}</button>)}</div>
         {opt(FACE_SHAPES, value.shape, 'shape')}
@@ -61,7 +93,7 @@ export function AvatarEditor({ user, value, onChange, toast }: { user: User; val
           if (on) return;
           const e = store.dispatch({ type: 'setPet', userId: user.id, pet: p.id, at: nowIso() }); e ? toast(e) : toast(`${p.emoji} ${p.nameTh} จะเดินตามคุณทุกที่แล้ว!`, true);
         }}><span className="emo">{p.emoji}</span>{p.nameTh}<b>{locked ? `🔒 Lv${PET_LEVEL}` : on ? 'ตัวของฉัน' : cost ? `เปลี่ยน 🪙${cost}` : 'เลือกฟรี'}</b></button>; })}</div>}
-      <p className="hint">{isMgr ? '👑 Manager ใช้ชุดได้ทุกแบบ' : `ตัวละคร Lv${lvl}/15 · ชุดพิเศษปลดล็อกตามเลเวล แล้วแลกด้วยเหรียญ 🪙 จากภารกิจประจำวัน`}</p>
+      <p className="hint">{isMgr ? '👑 Manager ใช้ชุดได้ทุกแบบ' : `ตัวละคร Lv${lvl}/15 · ชุดพิเศษลองใส่ได้ก่อนซื้อ ปลดล็อกตามเลเวล แลกด้วยเหรียญ 🪙 และขายคืนได้ราคาเดิม`}</p>
     </div>
   );
 }

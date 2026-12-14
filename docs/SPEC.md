@@ -366,3 +366,8 @@ Target running time: ≤15 minutes, with a timer on screen.
 ## §33 v0.22.2 — Manager team grant (compensation), Assets 14 Dec 2026 (Dew)
 - New Manager-only action `grantTeam {deptId, fund, bricks, reason}`: one ledger line for the department (not scaled by team size), shown in its history with the reason.
 - Applied for Assets (system fault 14 Dec): fund so the head can upgrade from Lv11 to Lv20 (cost 1,350, team already had 84.5 → +1,266) and 500 bricks for lost decorations (Dew chose 500). Reason: "ชดเชยความผิดพลาดระบบ".
+
+## §34 v0.23.0 — Try before you buy + costume sell-back (Dew, 2026-12-14)
+- Costumes: tapping an unbought costume puts it on the preview first ("👀 กำลังลอง"), with a bar to ✅ buy or take it off. Level-locked costumes can be tried too (buy unlocks at the level). Saving a look strips anything only being tried on.
+- Costume sell-back: tapping an owned paid costume shows "💰 ขายคืน" (two-step confirm); `sellCosmetic` refunds exactly the price, removes it from owned and takes it off the avatar. Manager items and free items cannot be sold.
+- Team decorations: tapping a shop item shows it as a ghost on the zone floor at the first free spot; tap green tiles to move it; ✅ buy places it where it was tried (or into storage if the zone is full). Items the team can't afford yet can still be tried.

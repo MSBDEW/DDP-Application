@@ -106,6 +106,7 @@ export type Action =
   | { type: 'setAvatar'; userId: string; avatar: Avatar }
   | { type: 'logLm'; userId: string; lmId: string; value?: number; at: string; comp?: boolean }
   | { type: 'compensateLm'; by: string; day: string; at: string }
+  | { type: 'sellCosmetic'; userId: string; itemId: string; at?: string }
   | { type: 'grantTeam'; by: string; deptId: DeptId; fund?: number; bricks?: number; reason: string; at: string }
   | { type: 'buyDecoration'; userId: string; decoId: string; at: string }
   | { type: 'placeDecoration'; userId: string; instId: string; gx: number; gz: number; at?: string }
@@ -392,6 +393,14 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (playerLevel(s, u.id).level < c.minLevel) return fail(`ปลดล็อกที่ Lv${c.minLevel}`);
       if (coinsOf(s, u.id) < c.price) return fail('เหรียญไม่พอ');
       return ok({ spentCoins: { ...s.spentCoins, [u.id]: (s.spentCoins[u.id] ?? 0) + c.price }, users: s.users.map(x => (x.id === u.id ? { ...x, owned: [...x.owned, c.id] } : x)) });
+    }
+    case 'sellCosmetic': { // v0.23 (Dew): sell a bought costume back for exactly its price
+      const u = userById(s, a.userId); const c = COSMETICS.find(x => x.id === a.itemId);
+      if (!u || !c) return fail('ไม่พบไอเทม');
+      if (u.role === 'manager' || c.price <= 0 || !u.owned.includes(c.id)) return fail('ขายคืนได้เฉพาะชุดที่ซื้อด้วยเหรียญ');
+      const av = { ...u.avatar } as any; if (av[c.slot] === c.id) delete av[c.slot];
+      return ok({ spentCoins: { ...s.spentCoins, [u.id]: (s.spentCoins[u.id] ?? 0) - c.price },
+        users: s.users.map(x => (x.id === u.id ? { ...x, owned: x.owned.filter(o => o !== c.id), avatar: av } : x)) });
     }
     case 'setAvatar': {
       const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');

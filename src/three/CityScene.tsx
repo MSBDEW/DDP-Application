@@ -14,7 +14,7 @@ import { Decoration } from './Decorations';
 import { Festive } from './Festive';
 import { palette, World } from './World';
 import { ManagerHQ } from './ManagerHQ';
-import { useSky, usePlacing, useLevelPreview, stopPlacing, Placing, selectDeco, useDecoSel } from '../ui/hooks';
+import { useSky, usePlacing, useLevelPreview, stopPlacing, Placing, selectDeco, useDecoSel, useDecoTrial, setDecoTrial, DecoTrial } from '../ui/hooks';
 import { BIG_DECOS } from '../game/catalog';
 import { decoPos, layoutZone, plazaSpots, standSpot, ZONE_CAPACITY, zoneHalf, zoneSize } from '../game/zoneGrid';
 import { floorsOf, House } from './House';
@@ -225,7 +225,7 @@ function PlaceTiles({ cells, big, onPick }: { cells: [number, number][]; big: bo
   </mesh>)}</group>;
 }
 
-function District({ dept, s, now, members, onClick, me, night, placing, preview, onPlace, decor, sel }: { dept: DeptId; s: GameState; now: Date; members: User[]; onClick: () => void; me: string; night: boolean; placing: Placing; preview: number; onPlace: (instId: string, gx: number, gz: number) => void; decor?: boolean; sel?: string | null }) {
+function District({ dept, s, now, members, onClick, me, night, placing, preview, onPlace, trial, decor, sel }: { dept: DeptId; s: GameState; now: Date; members: User[]; onClick: () => void; me: string; night: boolean; placing: Placing; preview: number; onPlace: (instId: string, gx: number, gz: number) => void; trial?: DecoTrial; decor?: boolean; sel?: string | null }) {
   const d = deptById(dept); const p = DISTRICT_POS[dept]; const sc = deptScore(s, dept, now);
   const wig = s.wigActual[dept]; const onTrack = wig == null ? null : d.wig.better === 'lower' ? wig <= d.wig.to + (d.wig.from - d.wig.to) * 0.5 : wig >= d.wig.from + (d.wig.to - d.wig.from) * 0.5;
   const weather = onTrack == null ? '' : onTrack ? ' ☀️' : ' ⛅';
@@ -234,6 +234,10 @@ function District({ dept, s, now, members, onClick, me, night, placing, preview,
   const lay = useMemo(() => layoutZone(s.decorations.filter(x => x.deptId === dept && x.id !== (placing?.deptId === dept ? placing.instId : '')), st), [s.decorations, tl, placing]);
   const moving = placing?.deptId === dept ? s.decorations.find(x => x.id === placing.instId) : undefined;
   const free = useMemo(() => (moving ? lay.free(moving.decoId) : []), [lay, moving]);
+  // v0.23: try-before-buy ghost — first free spot by default, tap a green tile to move it
+  const tri = trial && trial.deptId === dept && decor ? trial : null;
+  const triFree = useMemo(() => (tri ? lay.free(tri.decoId) : []), [lay, tri?.decoId]);
+  const triPos = tri ? (tri.gx != null ? [tri.gx, tri.gz!] as [number, number] : triFree[0]) : undefined;
   const floors = floorsOf(st); const roofTop = 0.1 + floors * 1.25 + 1.2 + (st >= 6 ? 1.4 : 0);
   const name = useMemo(() => textTexture(`${d.nameTh} · LM ${sc.pct}% · ⭐${teamTitle(tl)} Lv${tl}${weather}`, d.color, 'rgba(11,18,48,0.85)', 56), [sc.pct, weather, tl]);
   return (
@@ -255,6 +259,13 @@ function District({ dept, s, now, members, onClick, me, night, placing, preview,
           {decor && <mesh position={[px, 0.125, pz]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={big ? [1.9, 1.9] : [0.92, 0.92]} /><meshBasicMaterial color={sel === x.id ? '#fde047' : '#22d3ee'} transparent opacity={sel === x.id ? 0.75 : 0.22} depthWrite={false} toneMapped={false} /></mesh>}
         </group>; })}
       {moving && <PlaceTiles cells={free} big={BIG_DECOS.has(moving.decoId)} onPick={(gx, gz) => onPlace(moving.id, gx, gz)} />}
+      {tri && !moving && <>
+        <PlaceTiles cells={triFree} big={BIG_DECOS.has(tri.decoId)} onPick={(gx, gz) => setDecoTrial({ ...tri, gx, gz })} />
+        {triPos && (() => { const [px, pz] = decoPos(tri.decoId, triPos[0], triPos[1]); const big = BIG_DECOS.has(tri.decoId); return <group>
+          <Decoration id={tri.decoId} color={d.color} position={[px, 0.1, pz]} />
+          <mesh position={[px, 0.135, pz]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={big ? [1.9, 1.9] : [0.92, 0.92]} /><meshBasicMaterial color="#fde047" transparent opacity={0.6} depthWrite={false} toneMapped={false} /></mesh>
+        </group>; })()}
+      </>}
       {!decor && members.slice(0, ZONE_CAPACITY).map((m, i) => { const [x, z] = standSpot(i); return <Person key={m.id} s={s} u={m} me={me} color={d.color} position={[x, 0.1, z]} />; })}
       {!decor && <Label tex={name} position={[0, roofTop + 1.1, -1]} height={0.9} />}
       {st >= 8 && <mesh position={[0, 0.13, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[half * 1.414 + 0.5, half * 1.414 + 0.9, 4, 1, Math.PI / 4]} /><meshBasicMaterial color={d.color} transparent opacity={0.85} toneMapped={false} /></mesh>}
@@ -382,7 +393,7 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
 const emptyClick = () => window.dispatchEvent(new Event('ddp:empty-click'));
 
 export default function CityScene({ view, onView, me }: { view: View; onView: (v: View) => void; me: string }) {
-  const s = useGame(); const now = useNow(1000); const sky = useSky(now); const store = useStore(); const placing = usePlacing(); const preview = useLevelPreview(); const sel = useDecoSel();
+  const s = useGame(); const now = useNow(1000); const sky = useSky(now); const store = useStore(); const placing = usePlacing(); const preview = useLevelPreview(); const sel = useDecoSel(); const trial = useDecoTrial();
   const night = !sky.isDay;
   const onPlace = (instId: string, gx: number, gz: number) => {
     const err = store.dispatch({ type: 'placeDecoration', userId: me, instId, gx, gz, at: new Date().toISOString() });
@@ -412,7 +423,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
       <ProfitTower profit={s.profitActual} flags={DEPARTMENTS.filter(d => teamStage(preview || teamLevel(s, d.id, now).level) >= 4).map(d => d.color)} />
       <Billboard s={s} now={now} />
       <ClockTower now={now} night={night} position={[-10, 0, -19]} />
-      {DEPARTMENTS.map(d => <District key={d.id} dept={d.id} s={s} now={now} members={membersByDept[d.id]} me={me} night={night} placing={placing} preview={preview} onPlace={onPlace} decor={view.kind === 'decor' && view.dept === d.id} sel={sel} onClick={() => (view.kind === 'decor' || (view.kind === 'zone' && view.dept === d.id) ? emptyClick() : onView({ kind: 'zone', dept: d.id }))} />)}
+      {DEPARTMENTS.map(d => <District key={d.id} dept={d.id} s={s} now={now} members={membersByDept[d.id]} me={me} night={night} placing={placing} preview={preview} onPlace={onPlace} trial={trial} decor={view.kind === 'decor' && view.dept === d.id} sel={sel} onClick={() => (view.kind === 'decor' || (view.kind === 'zone' && view.dept === d.id) ? emptyClick() : onView({ kind: 'zone', dept: d.id }))} />)}
       <Plaza s={s} now={now} me={me} night={night} shiftUsers={shiftUsers} />
       {(() => { const mgr = s.users.filter(u => u.role === 'manager' && u.status === 'approved'); const on = mgr.filter(u => isOnline(s, u.id, now));
         return <ManagerHQ onClick={() => onView({ kind: 'hq' })} position={HQ_POS} online={on.length > 0} night={night} name={on[0]?.gameName ?? 'Manager'}>

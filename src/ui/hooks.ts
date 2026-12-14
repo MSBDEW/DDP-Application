@@ -73,6 +73,15 @@ export function useLevelPreview() {
   return v;
 }
 
+/** v0.23: try a shop decoration on the zone floor before buying (this device only). */
+export type DecoTrial = { decoId: string; deptId: string; gx?: number; gz?: number } | null;
+let trialNow: DecoTrial = null;
+export function setDecoTrial(t: DecoTrial) { trialNow = t; window.dispatchEvent(new Event('ddp:trial')); }
+export function useDecoTrial(): DecoTrial {
+  const [t, setT] = useState<DecoTrial>(trialNow);
+  useEffect(() => { const h = () => setT(trialNow); window.addEventListener('ddp:trial', h); return () => window.removeEventListener('ddp:trial', h); }, []);
+  return t;
+}
 /** Decoration mode: which placed item is selected (tapped on the zone floor). */
 export function selectDeco(instId: string | null) { window.dispatchEvent(new CustomEvent('ddp:decor-sel', { detail: instId })); }
 export function useDecoSel(): string | null {

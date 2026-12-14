@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { minLmsFor } from '../game/catalog';
 import type { Avatar, User } from '../game/economy';
 import { useGame, useStore } from './hooks';
-import { AvatarEditor } from './AvatarEditor';
+import { AvatarEditor, ownedOnly } from './AvatarEditor';
 import { LmPicker } from './LmPicker';
 
 export function SetupScreen({ user }: { user: User }) {
@@ -11,7 +11,7 @@ export function SetupScreen({ user }: { user: User }) {
   const [lms, setLms] = useState<string[]>([]);
   const [err, setErr] = useState('');
   const save = () => {
-    const e = store.dispatch({ type: 'setAvatar', userId: user.id, avatar: av }) || store.dispatch({ type: 'setActiveLms', userId: user.id, lmIds: lms });
+    const e = store.dispatch({ type: 'setAvatar', userId: user.id, avatar: ownedOnly(av, user)[0] }) || store.dispatch({ type: 'setActiveLms', userId: user.id, lmIds: lms });
     if (e) setErr(e);
   };
   return (

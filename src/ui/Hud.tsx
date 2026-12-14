@@ -17,7 +17,7 @@ import { ZonePanel } from './ZonePanel';
 import { MeetingPanel } from './MeetingPanel';
 import { ManagerPanel } from './ManagerPanel';
 import { MenuPanel } from './MenuPanel';
-import { AvatarEditor } from './AvatarEditor';
+import { AvatarEditor, ownedOnly } from './AvatarEditor';
 import { LmPicker } from './LmPicker';
 import { BoardPage } from './BoardPage';
 import { NewsCenter } from './NewsCenter';
@@ -230,7 +230,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         <aside className="sheet tall">
           <div className="sheet-head"><h3>🧑‍🎤 แต่งตัวละคร</h3><button className="x" onClick={() => setSheet(null)}>✕</button></div>
           <AvatarEditor user={user} value={draftAv} onChange={setDraftAv} toast={show} />
-          <button className="primary big" onClick={() => { const e = store.dispatch({ type: 'setAvatar', userId: user.id, avatar: draftAv }); e ? show(e) : (show('บันทึกลุคใหม่แล้ว ✨', true), setSheet(null)); }}>บันทึกลุคนี้</button>
+          <button className="primary big" onClick={() => { const me = s.users.find(u => u.id === user.id) ?? user; const [av, cut] = ownedOnly(draftAv, me); const e = store.dispatch({ type: 'setAvatar', userId: user.id, avatar: av }); if (e) return show(e); setDraftAv(av); show(cut ? 'บันทึกแล้ว ✨ ของที่ลองแต่ยังไม่ได้ซื้อถูกถอดออก' : 'บันทึกลุคใหม่แล้ว ✨', true); setSheet(null); }}>บันทึกลุคนี้</button>
         </aside>
       )}
       {sheet === 'lms' && (
