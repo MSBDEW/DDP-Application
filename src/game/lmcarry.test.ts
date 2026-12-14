@@ -67,3 +67,18 @@ test('v0.22: from 14 Dec 2026 a full day is 100 ÷ 6; earlier days keep the Mon�
   expect(day('2026-12-15')).toBe(17); // Mon–Sat week
   expect(day('2026-12-19')).toBe(17); // Saturday now counts
 });
+
+test('v0.22.1: Manager compensation ticks today\'s missing daily LMs only for staff who entered the game today, labelled', () => {
+  let s = run(emptyState(), reg('m', 'solution', 'manager'), reg('a', 'inventory'), reg('b', 'inventory'), reg('c', 'asset'),
+    ...['a', 'b', 'c'].map(u => ({ type: 'approveUser', by: 'm', userId: u } as any)));
+  const at = '2026-12-14T08:30:00Z';
+  s = run(s, { type: 'logLm', userId: 'a', lmId: 'inv-1', at: '2026-12-14T02:00:00Z' } as any, { type: 'playTick', userId: 'c', at: '2026-12-14T03:00:00Z' } as any);
+  expect(applyAction(s, { type: 'compensateLm', by: 'a', day: '2026-12-14', at } as any).error).toBe('เฉพาะ Manager');
+  expect(applyAction(s, { type: 'logLm', userId: 'b', lmId: 'inv-1', at, comp: true } as any).error).toBe('เฉพาะ Manager');
+  const r = applyAction(s, { type: 'compensateLm', by: 'm', day: '2026-12-14', at } as any); expect(r.error).toBeUndefined(); s = r.state;
+  const comp = s.logs.filter(l => l.comp).map(l => `${l.userId}:${l.lmId}`).sort();
+  expect(comp).toEqual(['a:inv-2', 'c:ast-1']); // b never entered today → untouched; a's own inv-1 stays a real log
+  expect(s.ledger.filter(e => e.reason.includes('ชดเชยระบบขัดข้อง')).length).toBe(2);
+  expect((s as any).__compBy).toBeUndefined();
+  expect(applyAction(s, { type: 'compensateLm', by: 'm', day: '2026-12-14', at } as any).error).toBe('ไม่มี LM ที่ต้องชดเชย');
+});

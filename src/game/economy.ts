@@ -24,7 +24,8 @@ export interface User {
   /** Set when the dept head (or Manager) assigned this member's LMs; the member can no longer change them. */
   lmSetBy?: string; lmSetAt?: string;
 }
-export interface LmLog { key: string; userId: string; lmId: string; deptId: DeptId; occ: string; dateKey: string; value?: number; at: string }
+export interface LmLog { key: string; userId: string; lmId: string; deptId: DeptId; occ: string; dateKey: string; value?: number; at: string;
+  /** v0.22.1: ticked by the Manager as compensation for a system fault, not reported by the person. */ comp?: boolean }
 export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; bricks: number; reason: string; at: string; gift?: boolean;
   /** v0.19: team-fund points from a donation (coins × headcount factor); fair = bricks already headcount-adjusted. */ fund?: number; fair?: boolean;
   /** v0.20.2: exact (unrounded) LM pay [coins, bricks] before rounding; whole-number pay carries the remainder within the week. */ lmExact?: [number, number];
@@ -103,7 +104,8 @@ export type Action =
   | { type: 'setActiveLms'; userId: string; lmIds: string[] }
   | { type: 'buyCosmetic'; userId: string; itemId: string }
   | { type: 'setAvatar'; userId: string; avatar: Avatar }
-  | { type: 'logLm'; userId: string; lmId: string; value?: number; at: string }
+  | { type: 'logLm'; userId: string; lmId: string; value?: number; at: string; comp?: boolean }
+  | { type: 'compensateLm'; by: string; day: string; at: string }
   | { type: 'buyDecoration'; userId: string; decoId: string; at: string }
   | { type: 'placeDecoration'; userId: string; instId: string; gx: number; gz: number; at?: string }
   | { type: 'storeDecoration'; userId: string; instId: string }
@@ -403,11 +405,12 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const u = userById(s, a.userId);
       if (!u || u.status !== 'approved') return fail('บัญชีรอ Manager อนุมัติ');
       const lm = u.activeLmIds.includes(a.lmId) ? lmById(a.lmId) : undefined; if (!lm) return fail('LM นี้ไม่ได้อยู่ในภารกิจของคุณ');
-      if (lm.kind === 'quantity' && (a.value === undefined || !(a.value >= 0))) return fail('กรอกจำนวนให้ถูกต้อง');
+      if (a.comp && (s as any).__compBy !== true) return fail('เฉพาะ Manager');
+      if (!a.comp && lm.kind === 'quantity' && (a.value === undefined || !(a.value >= 0))) return fail('กรอกจำนวนให้ถูกต้อง');
       const now = new Date(a.at); const occ = occurrenceKey(lm.frequency, now);
       const key = `${u.id}|${lm.id}|${occ}`;
       if (s.logs.some(l => l.key === key)) return fail('บันทึกแล้วสำหรับรอบนี้');
-      const logs = [...s.logs, { key, userId: u.id, lmId: lm.id, deptId: u.deptId, occ, dateKey: bkkDateKey(now), value: a.value, at: a.at }];
+      const logs = [...s.logs, { key, userId: u.id, lmId: lm.id, deptId: u.deptId, occ, dateKey: bkkDateKey(now), value: a.comp ? undefined : a.value, at: a.at, ...(a.comp ? { comp: true } : {}) }];
       const mult = levelMult(s, u.deptId, now);
       const share = lmShare(u, bkkDateKey(now)); const late = lm.frequency === 'weekly' && !beforeFridayMeeting(now) ? REWARD.lmWeeklyLate / REWARD.lmWeeklyOnTime : 1;
       const base = lm.frequency === 'event' ? REWARD.lmDaily : REWARD.lmDaily * share * late;
@@ -418,7 +421,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       for (const e of s.ledger) if (e.lmExact && e.userId === u.id && isoWeekKey(new Date(e.at)) === wk) { sumC += e.lmExact[0]; sumB += e.lmExact[1]; sumBase += e.lmBase ?? 0; }
       const allowed = Math.max(0, Math.min(base, LM_WEEK_CAP - sumBase)); const ratio = base > 0 ? allowed / base : 0; const capped = allowed < base - 1e-9;
       const exC = allowed * mult; const exB = REWARD.lmBricks * (lm.frequency === 'event' ? 1 : share) * ratio * mult;
-      const ledger = [...s.ledger, { userId: u.id, deptId: u.deptId, coins: carryRound(sumC + exC) - carryRound(sumC), bricks: carryRound(sumB + exB) - carryRound(sumB), lmExact: [exC, exB] as [number, number], lmBase: allowed, reason: `LM ${lm.code}${mult > 1 ? ` ×${mult}` : ''}${capped ? ' (ครบเพดาน LM สัปดาห์นี้)' : ''}`, at: a.at }];
+      const ledger = [...s.ledger, { userId: u.id, deptId: u.deptId, coins: carryRound(sumC + exC) - carryRound(sumC), bricks: carryRound(sumB + exB) - carryRound(sumB), lmExact: [exC, exB] as [number, number], lmBase: allowed, reason: `LM ${lm.code}${mult > 1 ? ` ×${mult}` : ''}${a.comp ? ' (ชดเชยระบบขัดข้อง)' : ''}${capped ? ' (ครบเพดาน LM สัปดาห์นี้)' : ''}`, at: a.at }];
       const after2 = { ...s, logs };
       if (lm.frequency === 'daily') {
         const before = streakOf(s, u.id, now); const after = streakOf(after2, u.id, now);
@@ -640,6 +643,17 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (coinsOf(s, u.id) < c) return fail('เหรียญไม่พอ');
       const fund = round1(c * headcountFactor(s, u.deptId));
       return ok({ ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: -c, bricks: 0, fund, reason: `บริจาคให้ทีม ${c} เหรียญ`, at: a.at }] });
+    }
+    case 'compensateLm': { // v0.22.1 (Dew): system fault on 14 Dec 2026 — tick today's missing daily LMs for staff who entered the game that day
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      if (bkkDateKey(new Date(a.at)) !== a.day) return fail('ชดเชยได้เฉพาะวันนี้');
+      let st: GameState = { ...s, __compBy: true } as any; let n = 0;
+      for (const u of s.users.filter(x => x.role === 'player' && x.status === 'approved' && activeOn(s, x.id, a.day)))
+        for (const lmId of pendingDailyLms(st, u.id, a.day)) {
+          const r = applyActionInner(st, { type: 'logLm', userId: u.id, lmId, at: a.at, comp: true }); if (!r.error) { st = r.state; n++; }
+        }
+      if (!n) return fail('ไม่มี LM ที่ต้องชดเชย');
+      delete (st as any).__compBy; return { state: st };
     }
     case 'teamLevelUp': {
       if (s.deptHead?.[a.deptId] !== a.by && !isManager(s, a.by)) return fail('เฉพาะหัวหน้าแผนก');

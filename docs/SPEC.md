@@ -358,3 +358,7 @@ Target running time: ≤15 minutes, with a timer on screen.
 - From 14 Dec 2026 (`MON_SAT_FROM`): daily LM share = 100 ÷ (daily LMs × 6 + weekly LMs) (a full day ≈ 16.67, carried to exactly 100/week); LM EXP per day = weekly EXP ÷ 6; LM %, GOOD/BAD stamps, monthly/season summaries, weekly round "play days" and the 10-day strip count Mon–Sat; board week columns show จ.–ส.; streak bonus every 6 work days in a row; LM reminders also on Saturday.
 - Sunday (from 14 Dec 2026): logLm, readBoard, answerQuiz, nudge and logCases are refused with a rest-day message; the 15-minute play reward and the read-all-news reward are not paid; people can still walk around, chat and decorate. HUD shows a rest-day banner (not for the Manager).
 - Days before 14 Dec keep the old Mon–Fri rule, so past history and scores are never re-judged.
+
+## §32 v0.22.1 — LM compensation for the 14 Dec 2026 system fault (Dew)
+- Dew chose: for today only, tick every missing daily LM for staff who entered the game today, labelled as compensation.
+- Manager-only action `compensateLm {day}` (day must be today in BKK): for each approved player active that day, logs each pending daily LM with `comp: true` (quantity value left empty) and pays as normal with the ledger reason "(ชดเชยระบบขัดข้อง)". Counts toward LM %, GOOD/BAD and the trial-week team gift. Players cannot send `comp` themselves. Staff who did not enter the game that day are untouched.
