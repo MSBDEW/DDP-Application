@@ -123,6 +123,7 @@ export type Action =
   | { type: 'claimGift'; userId: string; at: string }
   | { type: 'changeDept'; by: string; userId: string; deptId: DeptId; at: string }
   | { type: 'setUserRole'; by: string; userId: string; role: 'player' | 'observer'; at: string }
+  | { type: 'removeUser'; by: string; userId: string; at: string; reason?: string }
   | { type: 'requestPwReset'; id: string; username: string; firstName: string; lastName: string; newHash: string; at: string }
   | { type: 'decidePwReset'; by: string; reqId: string; approve: boolean; at: string }
   | { type: 'requestLm'; req: Omit<LmRequest, 'status' | 'decidedBy' | 'decidedAt' | 'note' | 'resultLmId' | 'before'> }
@@ -722,6 +723,24 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const deptHead = { ...(s.deptHead ?? {}) }; if (a.role === 'observer' && deptHead[u.deptId] === u.id) delete deptHead[u.deptId];
       const users = s.users.map(x => (x.id === u.id ? { ...x, role: a.role, activeLmIds: a.role === 'observer' ? [] : x.activeLmIds, lmSetBy: undefined } : x));
       return ok({ users, deptHead, userLog: [...(s.userLog ?? []), { by: a.by, userId: u.id, at: a.at, what: a.role === 'observer' ? 'เปลี่ยนเป็นผู้สังเกตการณ์' : 'เปลี่ยนเป็นพนักงาน' }] });
+    }
+    case 'removeUser': { // v0.24.2 (Dew): Manager removes a wrongly created account and everything recorded for it
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const u = userById(s, a.userId); if (!u || u.role === 'manager' || u.id === a.by) return fail('ลบบัญชีนี้ไม่ได้');
+      const id = u.id;
+      const dropKey = <T,>(m?: Record<string, T>) => { if (!m || !(id in m)) return m; const c = { ...m }; delete c[id]; return c; };
+      const perDay = <T,>(m?: Record<string, Record<string, T>>) => m && Object.fromEntries(Object.entries(m).map(([k, v]) => [k, dropKey(v)!]));
+      const deptHead = { ...(s.deptHead ?? {}) }; for (const k of Object.keys(deptHead) as DeptId[]) if (deptHead[k] === id) delete deptHead[k];
+      return ok({
+        users: s.users.filter(x => x.id !== id),
+        logs: s.logs.filter(l => l.userId !== id),
+        ledger: s.ledger.filter(l => l.userId !== id), // its coins and the team bricks it earned go with it
+        spentCoins: dropKey(s.spentCoins)!, attendance: perDay(s.attendance)!, shifts: perDay(s.shifts), daily: dropKey(s.daily),
+        inMeeting: s.inMeeting.filter(x => x !== id), seen: dropKey(s.seen), bonusXp: dropKey(s.bonusXp), deptHead,
+        nudges: s.nudges?.filter(n => n.from !== id && n.to !== id),
+        pwResets: s.pwResets?.filter(r => r.userId !== id),
+        userLog: [...(s.userLog ?? []), { by: a.by, userId: id, at: a.at, what: `ลบบัญชี ${u.username} (${u.firstName} ${u.lastName})${a.reason ? ` — ${a.reason}` : ''}` }],
+      });
     }
     case 'requestPwReset': { // from the login page, no old password: name must match, then the Manager confirms
       const u = s.users.find(x => x.username.toLowerCase() === a.username.trim().toLowerCase());

@@ -20,6 +20,7 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
   const players = s.users.filter(u => u.status === 'approved' && u.role === 'player');
   const [q, setQ] = useState({ title: '', dept: 'all' as DeptId | 'all', coins: 50, bricks: 30 });
   const [award, setAward] = useState({ quest: '', player: '' });
+  const [delId, setDelId] = useState<string | null>(null);
   const [profit, setProfit] = useState(s.profitActual == null ? '' : String(s.profitActual));
   const [wig, setWig] = useState<Record<string, string>>(Object.fromEntries(DEPARTMENTS.map(d => [d.id, s.wigActual[d.id] == null ? '' : String(s.wigActual[d.id])])));
   const att = s.attendance[bkkDateKey(now)] ?? {};
@@ -54,7 +55,10 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
         <span>{u.role === 'player' && <select value={u.deptId} onChange={e => d(store.dispatch({ type: 'changeDept', by: user.id, userId: u.id, deptId: e.target.value as DeptId, at: nowIso() }), `ย้าย ${u.gameName} ไป ${deptById(e.target.value as DeptId).nameTh} แล้ว (ได้ LM ครบชุดของแผนกใหม่)`)}>
           {DEPARTMENTS.map(x => <option key={x.id} value={x.id}>{x.nameTh}</option>)}</select>}
           <select value={u.role} onChange={e => d(store.dispatch({ type: 'setUserRole', by: user.id, userId: u.id, role: e.target.value as 'player' | 'observer', at: nowIso() }), 'เปลี่ยนบทบาทแล้ว')}>
-            <option value="player">พนักงาน</option><option value="observer">👁 ผู้สังเกตการณ์</option></select></span></li>)}
+            <option value="player">พนักงาน</option><option value="observer">👁 ผู้สังเกตการณ์</option></select>
+          {delId === u.id
+            ? <><button className="sm danger" onClick={() => { d(store.dispatch({ type: 'removeUser', by: user.id, userId: u.id, at: nowIso(), reason: 'Manager ลบบัญชี' }), `ลบบัญชี ${u.username} แล้ว`); setDelId(null); }}>ยืนยันลบถาวร</button> <button className="sm" onClick={() => setDelId(null)}>ยกเลิก</button></>
+            : <button className="sm" title="ลบบัญชีที่สมัครผิด/ซ้ำ" onClick={() => setDelId(u.id)}>🗑️</button>}</span></li>)}
         {!others.length && <li className="muted">ยังไม่มีผู้ใช้</li>}</ul>
       <small className="muted">ย้ายแผนก: ได้ LM ครบชุดของแผนกใหม่ คะแนนเดิมยังอยู่กับตัวคน · ถ้าเป็นหัวหน้าแผนกเดิมจะถูกถอดออก</small>
       <h4>📊 ภาพรวมแผนก + หัวหน้าแผนก</h4>

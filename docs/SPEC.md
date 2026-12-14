@@ -383,3 +383,8 @@ Audit: Supabase Realtime is on for `ddp_docs` (publication supabase_realtime, re
 - Phone asleep / app in background / signal back: reload immediately on visibilitychange (visible), focus and online; channel (re)join triggers a catch-up load. Polling 4 s while the live channel is down, 15 s safety net while up; each poll first compares only path+updated_at and downloads data only when changed (keeps egress low).
 - Compaction race: actions deleted by compaction before this device received the new snapshot stay applied (no momentary rollback) and a reload is requested (rate-limited 3 s).
 - Tests: 3 new SharedStore tests (network drop + auto resend, outbox after reopen, compaction without snapshot message); 113 total.
+
+## §37 v0.24.2 — Manager removes a wrongly created account (Dew, 2026-12-14)
+- New action `removeUser {by, userId, at, reason?}` (Manager only; never the Manager account). Removes the user and what was recorded for them: LM logs, ledger entries (their coins and the team bricks those entries gave), spent coins, daily records, shift marks and attendance, seen, bonus XP, nudges, password requests, dept-head seat. A line is kept in `userLog`.
+- Manager page → จัดการผู้ใช้: 🗑️ button with a second "ยืนยันลบถาวร" step.
+- First use: duplicate System Admin account Cc0951912543 (A.), Dew said it was signed up by mistake; the person's real account (Chananda) is kept.

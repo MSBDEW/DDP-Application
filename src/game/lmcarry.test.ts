@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { applyAction, bricksOf, carryRound, coinsOf, emptyState, fundOf, GameState, Action } from './economy';
 import { COSMETICS } from './catalog';
+import { seedState } from '../data/seed';
 
 const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => applyAction(st, a).state, s);
 const reg = (id: string, deptId: any, role?: any): Action => ({ type: 'register', user: { id, username: id, passHash: 'x', firstName: id, lastName: id, gameName: id, deptId, avatar: { body: 'n', hair: 0, skin: '#fff' }, ...(role ? { role } : {}) } } as any);
@@ -114,4 +115,29 @@ test('v0.24: decorations rotate 4 ways (team members only), place keeps a chosen
   expect(s.decorations[0].rot).toBe(1); // 5 quarter turns = 1
   s = run(s, { type: 'placeDecoration', userId: 'a', instId: 'd1', gx: -3, gz: -3, rot: 7 } as any);
   expect(s.decorations[0].rot).toBe(3);
+});
+
+describe('v0.24.2 Manager removes a wrongly created account', () => {
+  it('removes the user and everything recorded for them; others untouched; only Manager', () => {
+    let s = seedState(new Date('2027-01-11T03:00:00Z'));
+    const mgr = s.users.find(u => u.role === 'manager')!;
+    const victim = s.users.find(u => u.role === 'player' && u.status === 'approved')!;
+    const other = s.users.find(u => u.role === 'player' && u.status === 'approved' && u.id !== victim.id)!;
+    const day = '2027-01-15';
+    s = { ...s, shifts: { [day]: { [victim.id]: mgr.id, [other.id]: mgr.id } }, attendance: { ...s.attendance, [day]: { [victim.id]: 'shift', [other.id]: 'shift' } } as any,
+      ledger: [...s.ledger, { at: '2027-01-11T03:00:00Z', userId: victim.id, deptId: victim.deptId, coins: 10, bricks: 3, reason: 'x' } as any], seen: { [victim.id]: 'x', [other.id]: 'y' } };
+    const before = s.users.length;
+    expect(applyAction(s, { type: 'removeUser', by: other.id, userId: victim.id, at: '2027-01-11T04:00:00Z' }).error).toBeTruthy();
+    expect(applyAction(s, { type: 'removeUser', by: mgr.id, userId: mgr.id, at: '2027-01-11T04:00:00Z' }).error).toBeTruthy();
+    const r = applyAction(s, { type: 'removeUser', by: mgr.id, userId: victim.id, at: '2027-01-11T04:00:00Z' });
+    expect(r.error).toBeUndefined();
+    const t = r.state;
+    expect(t.users.length).toBe(before - 1);
+    expect(t.users.some(u => u.id === victim.id)).toBe(false);
+    expect(t.ledger.some(l => l.userId === victim.id)).toBe(false);
+    expect(t.shifts![day][victim.id]).toBeUndefined(); expect(t.shifts![day][other.id]).toBe(mgr.id);
+    expect((t.attendance as any)[day][victim.id]).toBeUndefined(); expect((t.attendance as any)[day][other.id]).toBe('shift');
+    expect(t.seen![victim.id]).toBeUndefined(); expect(t.seen![other.id]).toBe('y');
+    expect(t.userLog![t.userLog!.length - 1].what).toContain(victim.username);
+  });
 });
