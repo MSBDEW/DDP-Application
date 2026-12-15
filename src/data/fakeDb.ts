@@ -10,6 +10,16 @@ export class FakeDb implements Db {
   /** v0.24.1 tests: collections whose live updates are not delivered (missed realtime message) */
   mute = new Set<string>();
   resyncs = 0;
+  /** v0.26: same rules as the database trigger `ddp_guard` (supabase/schema.sql). */
+  guard = true;
+  private check(op: 'set' | 'delete', path: string, d?: any) {
+    if (!this.guard) return;
+    const head = this.docs.get('snap/head');
+    if (op === 'set' && /^snap\/p\d+$/.test(path)) throw { code: 'unavailable', message: 'legacy snapshot path refused' };
+    if (op === 'set' && path === 'snap/head' && head && d?.prev !== head.ver) throw { code: 'unavailable', message: 'stale snapshot refused' };
+    if (op === 'delete' && path.startsWith('acts/') && !this.docs.has('meta/arch-' + path.slice(5))) throw { code: 'unavailable', message: 'delete without archive refused' };
+    if (op === 'delete' && path.startsWith('snap/') && head && this.docs.get(path)?.ver === head.ver) throw { code: 'unavailable', message: 'live snapshot part' };
+  }
   writes = 0;
   private snapOf(col: string): QSnap {
     const docs: Snap[] = [...this.docs.entries()].filter(([p]) => p.startsWith(col + '/') && p.split('/').length === col.split('/').length + 1)
@@ -25,8 +35,8 @@ export class FakeDb implements Db {
   doc(path: string) {
     return {
       get: async () => { const v = this.docs.get(path); return { id: path.split('/').pop()!, exists: v !== undefined, data: () => v, metadata: { fromCache: false, hasPendingWrites: false } }; },
-      set: async (d: any) => { if (!this.network) throw { code: 'unavailable' }; if (this.denyWrites) throw { code: 'invalid_argument' }; this.writes++; this.docs.set(path, JSON.parse(JSON.stringify(d))); this.notify(path); },
-      delete: async () => { this.docs.delete(path); this.notify(path); },
+      set: async (d: any) => { if (!this.network) throw { code: 'unavailable' }; this.check('set', path, d); if (this.denyWrites) throw { code: 'invalid_argument' }; this.writes++; this.docs.set(path, JSON.parse(JSON.stringify(d))); this.notify(path); },
+      delete: async () => { this.check('delete', path); this.docs.delete(path); this.notify(path); },
       acquire: async ({ holder, ttlMs = 30000 }: { holder: string; ttlMs?: number }) => {
         const l = this.leases.get(path); const now = Date.now();
         if (l && l.until > now && l.holder !== holder) return { acquired: false };

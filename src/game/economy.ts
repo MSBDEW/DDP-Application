@@ -164,6 +164,8 @@ export type Action =
   | { type: 'openMeeting'; by: string; at: string }
   | { type: 'closeMeeting'; by: string; at: string; id: string }
   | { type: 'revealTop'; by: string; at: string }
+  | { type: 'restoreTeamLv'; by: string; deptId: DeptId; level: number; reason: string; at: string }
+  | { type: 'restoreItems'; by: string; userId: string; itemIds: string[]; reason: string; at: string }
   | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
 
 const zeroDept = <T,>(v: T) => Object.fromEntries(DEPARTMENTS.map(d => [d.id, v])) as Record<DeptId, T>;
@@ -696,6 +698,20 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
         }
       if (!n) return fail('ไม่มี LM ที่ต้องชดเชย');
       delete (st as any).__compBy; return { state: st };
+    }
+    case 'restoreTeamLv': { // v0.26 (Dew 2026-12-15): give back team levels lost by the stale-tab overwrite, free (fund untouched)
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      if (!a.reason?.trim()) return fail('ใส่เหตุผล');
+      const lv = Math.min(TEAM_MAX_LEVEL, Math.floor(a.level)); const cur = teamLevel(s, a.deptId).level;
+      if (!(lv > cur)) return ok({});
+      return ok({ teamLv: { ...(s.teamLv ?? {}), [a.deptId]: lv }, userLog: [...(s.userLog ?? []), { by: a.by, userId: '', at: a.at, what: `คืนเลเวลทีม ${deptById(a.deptId).nameTh} Lv${cur} → Lv${lv} (${a.reason.trim()})` }] });
+    }
+    case 'restoreItems': { // v0.26: give back costumes a player had bought (lost by the overwrite), free
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      const add = [...new Set(a.itemIds)].filter(id => COSMETICS.some(c => c.id === id) && !u.owned.includes(id));
+      if (!add.length) return ok({});
+      return ok({ users: s.users.map(x => (x.id === u.id ? { ...x, owned: [...x.owned, ...add] } : x)), userLog: [...(s.userLog ?? []), { by: a.by, userId: u.id, at: a.at, what: `คืนของ ${add.join(', ')} (${a.reason})` }] });
     }
     case 'grantTeam': { // v0.22.2 (Dew): Manager compensation to a department's level fund and/or bricks, shown in its history
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');

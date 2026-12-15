@@ -184,3 +184,20 @@ describe('v0.25 weekly top 3 revealed by the Manager in the meeting', () => {
     expect(applyAction(closed, { type: 'revealTop', by: mgr.id, at: '2027-01-15T10:05:00Z' }).error).toBeTruthy();
   });
 });
+
+describe('v0.26 Manager restores what the stale-tab overwrite lost', () => {
+  it('restoreTeamLv raises the team level for free, never lowers it, Manager only; restoreItems gives back costumes once', () => {
+    const s = seedState(new Date('2027-01-11T03:00:00Z'));
+    const mgr = s.users.find(u => u.role === 'manager')!; const p = s.users.find(u => u.role === 'player' && u.status === 'approved')!;
+    const at = '2027-01-11T04:00:00Z';
+    expect(applyAction(s, { type: 'restoreTeamLv', by: p.id, deptId: 'asset', level: 27, reason: 'x', at }).error).toBeTruthy();
+    const r = applyAction(s, { type: 'restoreTeamLv', by: mgr.id, deptId: 'asset', level: 27, reason: 'คืนจากระบบขัดข้อง', at });
+    expect(r.error).toBeUndefined(); expect(r.state.teamLv!.asset).toBe(27);
+    expect(r.state.fundSpent?.asset ?? 0).toBe(s.fundSpent?.asset ?? 0);
+    expect(applyAction(r.state, { type: 'restoreTeamLv', by: mgr.id, deptId: 'asset', level: 5, reason: 'x', at }).state.teamLv!.asset).toBe(27);
+    const item = COSMETICS.find(c => c.price > 0 && !p.owned.includes(c.id))!;
+    const g = applyAction(s, { type: 'restoreItems', by: mgr.id, userId: p.id, itemIds: [item.id, item.id], reason: 'คืน', at });
+    expect(g.state.users.find(u => u.id === p.id)!.owned.filter(x => x === item.id).length).toBe(1);
+    expect(coinsOf(g.state, p.id)).toBe(coinsOf(s, p.id));
+  });
+});

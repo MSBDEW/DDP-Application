@@ -6,6 +6,6 @@ export interface DataStore {
   reset(): void;
   /** 'shared' = one city for every device (artifact database); 'local' = this browser only. */
   mode?: 'shared' | 'local';
-  status?: 'loading' | 'live' | 'slow' | 'readonly' | 'error';
+  status?: 'loading' | 'live' | 'slow' | 'readonly' | 'error' | 'outdated';
   ready?: boolean;
 }

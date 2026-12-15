@@ -1,3 +1,4 @@
+import { Lab } from './Lab';
 import { emptyState } from '../game/economy';
 import { session } from '../data/safeStorage';
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
@@ -42,6 +43,7 @@ export const MAINTENANCE = true;
 const inMaintenance = () => MAINTENANCE && !new URLSearchParams(location.search).has('local');
 
 export function App() {
+  if (inMaintenance() && new URLSearchParams(location.search).has('lab')) return <Lab />;
   if (inMaintenance()) return <div className="screen center"><div className="card sync-card">
     <h2>🛠️ ปิดปรับปรุงชั่วคราว</h2>
     <p>HAVI Solution DDP City กำลังตรวจสอบและแก้ไขระบบข้อมูลอย่างละเอียด</p>

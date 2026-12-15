@@ -152,3 +152,57 @@ describe('SharedStore (one city for every device)', () => {
     expect(strip(late.getState())).toBe(before);
   });
 });
+
+describe('v0.26 a tab left open on an old version can never write old data over the city', () => {
+  beforeEach(() => { local.removeItem('ddpcity.shared.outbox'); local.removeItem('ddpcity.shared.cache'); });
+  it('an old-style snapshot write (legacy part paths, head without prev) is refused and the city is unchanged', async () => {
+    const db = new FakeDb(); let t = Date.now();
+    const a = new SharedStore(db, { compact: false, now: () => t }); await settle(10);
+    a.dispatch({ type: 'setActuals', by: 'dew', profit: 111 }); await settle();
+    t += 10; await a.compact(true); await settle(10);
+    const head = JSON.stringify(db.docs.get('snap/head'));
+    await expect(db.doc('snap/p0').set({ ver: 'old', i: 0, s: '{}' })).rejects.toBeTruthy();
+    await expect(db.doc('snap/head').set({ ver: 'old', upto: '9', parts: 1 })).rejects.toBeTruthy();
+    a.dispatch({ type: 'setActuals', by: 'dew', profit: 222 }); await settle();
+    const id = [...db.docs.keys()].find(k => k.startsWith('acts/'))!;
+    await expect(db.doc(id).delete()).rejects.toBeTruthy();     // deleting an action without its archive copy is refused
+    expect(JSON.stringify(db.docs.get('snap/head'))).toBe(head);
+    const fresh = new SharedStore(db, { compact: false }); await settle(10);
+    expect(fresh.getState().profitActual).toBe(222);
+  });
+  it('a device that missed the newest snapshot is refused by the server even if its own check passes', async () => {
+    const db = new FakeDb(); let t = Date.now();
+    const a = new SharedStore(db, { compact: false, now: () => t }); const b = new SharedStore(db, { compact: false, now: () => t }); await settle(10);
+    a.dispatch({ type: 'setActuals', by: 'dew', profit: 1 }); await settle();
+    t += 10; await a.compact(true); await settle(10);
+    a.dispatch({ type: 'setActuals', by: 'dew', profit: 2 }); await settle();
+    t += 10; await a.compact(true); await settle(10);
+    const head = JSON.stringify(db.docs.get('snap/head'));
+    (b as any).baseVer = 'stale-ver'; (db as any).leases.clear();   // b thinks an older snapshot is live
+    (b as any).writeBase((b as any).base, '99999999999999').catch(() => {}); await settle(10);
+    expect(JSON.stringify(db.docs.get('snap/head'))).toBe(head);
+    expect([...db.docs.keys()].filter(k => k.startsWith('snap/x-')).every(k => db.docs.get(k).ver === JSON.parse(head).ver)).toBe(true); // no orphan parts
+  });
+  it('when a newer version has written the city, an older tab stops writing and asks for a refresh', async () => {
+    const db = new FakeDb(); let t = Date.now();
+    const a = new SharedStore(db, { compact: false, now: () => t }); await settle(10);
+    const h = db.docs.get('snap/head'); db.docs.set('snap/head', { ...h, minBuild: 9999 });
+    db.resync(); await settle(10);
+    expect(a.status).toBe('outdated');
+    expect(a.dispatch({ type: 'setActuals', by: 'dew', profit: 5 })).toContain('รีเฟรช');
+    expect([...db.docs.keys()].some(k => k.startsWith('acts/'))).toBe(false);
+  });
+  it('compaction stores the build number and removes the previous snapshot parts', async () => {
+    const db = new FakeDb(); let t = Date.now();
+    const a = new SharedStore(db, { compact: false, now: () => t }); await settle(10);
+    a.dispatch({ type: 'setActuals', by: 'dew', profit: 3 }); await settle();
+    t += 10; await a.compact(true); await settle(10);
+    a.dispatch({ type: 'setActuals', by: 'dew', profit: 4 }); await settle();
+    t += 10; await a.compact(true); await settle(10);
+    const head = db.docs.get('snap/head');
+    expect(head.minBuild).toBeGreaterThanOrEqual(26);
+    const parts = [...db.docs.keys()].filter(k => k.startsWith('snap/') && k !== 'snap/head');
+    expect(parts.every(k => db.docs.get(k).ver === head.ver)).toBe(true);
+    expect(a.getState().profitActual).toBe(4);
+  });
+});

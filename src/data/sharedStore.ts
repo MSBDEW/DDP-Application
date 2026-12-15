@@ -2,6 +2,7 @@ import { Action, applyAction, GameState } from '../game/economy';
 import { seedState } from './seed';
 import { local } from './safeStorage';
 import type { DataStore } from './store';
+import { BUILD } from '../version';
 
 /** Minimal shape of the artifact `db` capability that this store uses (also implemented by the test fake). */
 export type Snap = { id: string; exists: boolean; data(): any; metadata: { fromCache: boolean; hasPendingWrites: boolean } };
@@ -10,7 +11,7 @@ export interface DocRef { get(): Promise<Snap>; set(d: any): Promise<void>; dele
 export interface ColRef { doc(id: string): DocRef; onSnapshot(next: (q: QSnap) => void, err?: (e: { code: string }) => void): () => void }
 export interface Db { doc(path: string): DocRef; collection(path: string): ColRef; /** reload everything now (optional) */ resync?(): void }
 
-export type SyncStatus = 'loading' | 'live' | 'slow' | 'readonly' | 'error';
+export type SyncStatus = 'loading' | 'live' | 'slow' | 'readonly' | 'error' | 'outdated';
 type Act = { id: string; a: Action; ts: number };
 
 const CHUNK = 60_000;          // characters per snapshot part (Thai text ≤ 3 bytes/char → < 256 KiB)
@@ -76,8 +77,12 @@ export class SharedStore implements DataStore {
   private onSnap(q: QSnap) {
     const head = q.docs.find(d => d.id === 'head' && d.exists)?.data();
     if (!head) { if (!q.metadata.fromCache) this.initEmpty(); return; }
+    // v0.26: a newer version is live: this tab must refresh before it may write anything
+    if (Number(head.minBuild ?? 0) > BUILD) { if (this.status !== 'outdated') { this.status = 'outdated'; this.emit(); } }
+    this.minBuild = Math.max(this.minBuild, Number(head.minBuild ?? 0));
     if (head.ver === this.baseVer) return;
-    const parts = q.docs.filter(d => d.id.startsWith('p') && d.exists && d.data()?.ver === head.ver).map(d => d.data());
+    this.partIds = q.docs.filter(d => d.id !== 'head' && d.exists).map(d => d.id);
+    const parts = q.docs.filter(d => d.id !== 'head' && d.exists && d.data()?.ver === head.ver).map(d => d.data());
     if (parts.length < head.parts) return; // still being written — the next delivery completes it
     const json = parts.sort((x: any, y: any) => x.i - y.i).map((p: any) => p.s).join('');
     const st = safeParse(json); if (!st) return;
@@ -109,13 +114,14 @@ export class SharedStore implements DataStore {
     for (let i = start; i < ids.length; i++) st = safeApply(st, all.get(ids[i])!.a);
     if (st !== this.state || !prefixOk) { this.state = st; }
     this.applied = ids;
-    if (this.ready && this.status !== 'readonly') this.status = 'live';
+    if (this.ready && this.status !== 'readonly' && this.status !== 'outdated') this.status = 'live';
     local.setItem(CACHE, JSON.stringify(this.state));
     this.emit();
   }
   private unfolded(id: string) { return id > this.upto || (!!this.folded && !this.folded.has(id)); }
   dispatch(a: Action) {
     if (this.status === 'readonly') return 'บัญชีนี้ดูได้อย่างเดียว (ขอสิทธิ์แก้ไขจาก Manager)';
+    if (this.status === 'outdated') return 'มีเกมเวอร์ชันใหม่ กรุณารีเฟรชหน้าเว็บก่อนเล่นต่อ';
     if (!this.ready) return 'กำลังโหลดข้อมูลเมือง ลองใหม่อีกครั้งนะ';
     let r; try { r = applyAction(this.state, a); } catch { return 'ข้อมูลไม่ถูกต้อง'; } if (r.error) return r.error;
     // v0.21.1: never write an id below the snapshot point, even if this device's clock is behind
@@ -150,7 +156,7 @@ export class SharedStore implements DataStore {
   }
   /** Re-send every unconfirmed action (oldest first). */
   flush() {
-    if (this.status === 'readonly') return;
+    if (this.status === 'readonly' || this.status === 'outdated') return;
     const list = [...this.pending.values()].sort((x, y) => (x.id < y.id ? -1 : 1));
     if (!list.length) { this.offline = false; this.emit(); return; }
     for (const act of list) this.send(act);
@@ -176,16 +182,27 @@ export class SharedStore implements DataStore {
   /** Manager: start over from the demo city for everyone. */
   /** Start state: demo seed for previews, an empty city for the real release (first sign-up becomes Manager). */
   private initial(now: Date) { return (this.opts.initial ?? seedState)(now); }
-  reset() { void this.writeBase(this.initial(new Date(this.now())), this.maxId()); }
+  reset() { this.writeBase(this.initial(new Date(this.now())), this.maxId()).catch(() => this.onError?.('รีเซ็ตไม่สำเร็จ ลองใหม่อีกครั้ง')); }
   setReadonly() { this.status = 'readonly'; this.emit(); }
 
   private maxId() { const ids = [...this.acts.keys(), ...this.pending.keys()].sort(); return ids.length ? ids[ids.length - 1] : this.upto; }
-  private async writeBase(st: GameState, upto: string, folded?: string[]) {
+  /** v0.26: parts go to their own paths (snap/x-<ver>-<i>) so a snapshot never overwrites the live one's parts;
+   *  the head names the snapshot it replaces (`prev`) and the server refuses it unless that is still the live one. */
+  private async writeBase(st: GameState, upto: string, folded?: string[], prev: string | null = this.baseVer || null) {
+    // prev is fixed before the first await: a snapshot arriving meanwhile must not make a stale write look current
     const json = JSON.stringify(st); const ver = `${pad(this.now())}-${this.client}`;
     const n = Math.max(1, Math.ceil(json.length / CHUNK));
-    for (let i = 0; i < n; i++) await this.db.doc(`snap/p${i}`).set({ ver, i, s: json.slice(i * CHUNK, (i + 1) * CHUNK) });
-    await this.db.doc('snap/head').set({ ver, upto, parts: n, at: new Date(this.now()).toISOString(), ...(folded ? { folded } : {}) });
+    for (let i = 0; i < n; i++) await this.db.doc(`snap/x-${ver}-${i}`).set({ ver, i, s: json.slice(i * CHUNK, (i + 1) * CHUNK) });
+    try {
+      await this.db.doc('snap/head').set({ ver, upto, parts: n, at: new Date(this.now()).toISOString(), prev, minBuild: Math.max(BUILD, this.minBuild), ...(folded ? { folded } : {}) });
+    } catch (e) {
+      for (let i = 0; i < n; i++) await this.db.doc(`snap/x-${ver}-${i}`).delete().catch(() => {}); // refused: remove our orphan parts
+      throw e;
+    }
+    for (const id of this.partIds) if (!id.startsWith(`x-${ver}-`)) await this.db.doc(`snap/${id}`).delete().catch(() => {}); // old snapshot's parts
   }
+  private partIds: string[] = [];
+  private minBuild = 0;
   private initing = false;
   private async initEmpty() {
     if (this.initing) return; this.initing = true;
@@ -193,13 +210,13 @@ export class SharedStore implements DataStore {
       const lock = await this.db.doc('meta/lock').acquire({ holder: this.client, ttlMs: 30_000 });
       if (!lock.acquired) return;
       if ((await this.db.doc('snap/head').get()).exists) return;
-      await this.writeBase(this.initial(new Date(this.now())), '0');
+      await this.writeBase(this.initial(new Date(this.now())), '0', undefined, null);
     } catch (e: any) { if (e?.code === 'invalid_argument') this.setReadonly(); }
     finally { this.initing = false; }
   }
   /** Fold actions older than COMPACT_AGE into a new snapshot, then delete them. */
   async compact(force = false) {
-    if (!this.ready || this.status === 'readonly' || !this.base) return;
+    if (!this.ready || this.status === 'readonly' || this.status === 'outdated' || !this.base) return;
     // v0.21.1: judge "old" by the newest action seen, not only this device's clock (a fast clock folded brand-new actions)
     const ref = this.lastTs ? Math.min(this.now(), this.lastTs) : this.now();
     const cutoff = force ? Infinity : ref - COMPACT_AGE;
@@ -216,7 +233,7 @@ export class SharedStore implements DataStore {
     let st = this.base;
     for (const id of [...this.acts.keys()].filter(id => this.unfolded(id) && id <= newUpto).sort()) st = safeApply(st, this.acts.get(id)!.a);
     const folded = [...this.acts.keys()].filter(id => id <= newUpto).sort();
-    await this.writeBase(st, newUpto, folded);
+    try { await this.writeBase(st, newUpto, folded, h.ver); } catch { return; } // v0.26: server refused (not the live snapshot): delete nothing
     await new Promise(r => setTimeout(r, force ? 0 : 3000));
     for (const id of old) {
       const x = this.acts.get(id);
