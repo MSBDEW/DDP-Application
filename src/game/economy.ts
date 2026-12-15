@@ -165,6 +165,7 @@ export type Action =
   | { type: 'closeMeeting'; by: string; at: string; id: string }
   | { type: 'revealTop'; by: string; at: string }
   | { type: 'restoreTeamLv'; by: string; deptId: DeptId; level: number; reason: string; at: string }
+  | { type: 'grantCoinsAll'; by: string; id: string; coins: number; reason: string; at: string }
   | { type: 'restoreItems'; by: string; userId: string; itemIds: string[]; reason: string; at: string }
   | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
 
@@ -705,6 +706,13 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const lv = Math.min(TEAM_MAX_LEVEL, Math.floor(a.level)); const cur = teamLevel(s, a.deptId).level;
       if (!(lv > cur)) return ok({});
       return ok({ teamLv: { ...(s.teamLv ?? {}), [a.deptId]: lv }, userLog: [...(s.userLog ?? []), { by: a.by, userId: '', at: a.at, what: `คืนเลเวลทีม ${deptById(a.deptId).nameTh} Lv${cur} → Lv${lv} (${a.reason.trim()})` }] });
+    }
+    case 'grantCoinsAll': { // v0.26 (Dew 2026-12-15): the same coin compensation to every approved player, once per id
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const coins = Math.max(0, Math.round(a.coins)); if (!coins || !a.reason?.trim()) return fail('ใส่จำนวนเหรียญและเหตุผล');
+      const tag = `[${a.id}]`; if (s.ledger.some(e => e.reason.endsWith(tag))) return fail('แจกรายการนี้ไปแล้ว');
+      const got = s.users.filter(u => u.status === 'approved' && u.role === 'player');
+      return ok({ ledger: [...s.ledger, ...got.map(u => ({ userId: u.id, deptId: u.deptId, coins, bricks: 0, gift: true, reason: `${a.reason.trim()} ${tag}`, at: a.at }))] });
     }
     case 'restoreItems': { // v0.26: give back costumes a player had bought (lost by the overwrite), free
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');

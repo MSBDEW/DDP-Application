@@ -40,7 +40,7 @@ async function pickStore(): Promise<DataStore> {
 }
 
 /** Maintenance switch (Dew 2026-12-15): while true the live game opens no data connection at all. Local preview (?local) still works. */
-export const MAINTENANCE = true;
+export const MAINTENANCE = false;
 const inMaintenance = () => MAINTENANCE && !new URLSearchParams(location.search).has('local') && !isPreview();
 /** ?preview during maintenance: Dew checks the restored city read-only before it reopens (nothing can be written). */
 const isPreview = () => MAINTENANCE && new URLSearchParams(location.search).has('preview');

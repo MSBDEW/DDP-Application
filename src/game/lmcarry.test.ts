@@ -201,3 +201,14 @@ describe('v0.26 Manager restores what the stale-tab overwrite lost', () => {
     expect(coinsOf(g.state, p.id)).toBe(coinsOf(s, p.id));
   });
 });
+
+test('v0.26 grantCoinsAll gives every approved player the same coins once', () => {
+  const s = seedState(new Date('2027-01-11T03:00:00Z'));
+  const mgr = s.users.find(u => u.role === 'manager')!; const ps = s.users.filter(u => u.role === 'player' && u.status === 'approved');
+  const at = '2027-01-11T04:00:00Z';
+  const r = applyAction(s, { type: 'grantCoinsAll', by: mgr.id, id: 'comp-1', coins: 400, reason: 'ชดเชย', at });
+  expect(r.error).toBeUndefined();
+  for (const p of ps) expect(coinsOf(r.state, p.id) - coinsOf(s, p.id)).toBe(400);
+  expect(applyAction(r.state, { type: 'grantCoinsAll', by: mgr.id, id: 'comp-1', coins: 400, reason: 'ชดเชย', at }).error).toBeTruthy();
+  expect(applyAction(s, { type: 'grantCoinsAll', by: ps[0].id, id: 'x', coins: 400, reason: 'x', at }).error).toBeTruthy();
+});
