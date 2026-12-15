@@ -25,6 +25,7 @@ async function pickStore(): Promise<DataStore> {
     const { SupabaseDb } = await import('../data/supabaseDb');
     const st = new SharedStore(new SupabaseDb(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY), { initial: () => emptyState() });
     st.onError = text => window.dispatchEvent(new CustomEvent('ddp:toast', { detail: { text } }));
+    if (isPreview()) st.setReadonly();
     return st;
   }
   for (let i = 0; i < 15 && !w.claude?.use; i++) await new Promise(r => setTimeout(r, 100));
@@ -40,7 +41,9 @@ async function pickStore(): Promise<DataStore> {
 
 /** Maintenance switch (Dew 2026-12-15): while true the live game opens no data connection at all. Local preview (?local) still works. */
 export const MAINTENANCE = true;
-const inMaintenance = () => MAINTENANCE && !new URLSearchParams(location.search).has('local');
+const inMaintenance = () => MAINTENANCE && !new URLSearchParams(location.search).has('local') && !isPreview();
+/** ?preview during maintenance: Dew checks the restored city read-only before it reopens (nothing can be written). */
+const isPreview = () => MAINTENANCE && new URLSearchParams(location.search).has('preview');
 
 export function App() {
   if (inMaintenance() && new URLSearchParams(location.search).has('lab')) return <Lab />;
