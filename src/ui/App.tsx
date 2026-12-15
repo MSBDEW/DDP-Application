@@ -37,7 +37,19 @@ async function pickStore(): Promise<DataStore> {
   return st;
 }
 
+/** Maintenance switch (Dew 2026-12-15): while true the live game opens no data connection at all. Local preview (?local) still works. */
+export const MAINTENANCE = true;
+const inMaintenance = () => MAINTENANCE && !new URLSearchParams(location.search).has('local');
+
 export function App() {
+  if (inMaintenance()) return <div className="screen center"><div className="card sync-card">
+    <h2>🛠️ ปิดปรับปรุงชั่วคราว</h2>
+    <p>HAVI Solution DDP City กำลังตรวจสอบและแก้ไขระบบข้อมูลอย่างละเอียด</p>
+    <p>ข้อมูลทุกอย่างถูกเก็บไว้ปลอดภัย ระหว่างนี้ยังเข้าเกมไม่ได้ เปิดให้เล่นอีกครั้งเมื่อ Manager ประกาศ ขอบคุณที่รอครับ 🙏</p>
+  </div></div>;
+  return <AppInner />;
+}
+function AppInner() {
   const [store, setStore] = useState<DataStore | null>(null);
   useEffect(() => { pickStore().then(setStore); }, []);
   useEffect(() => { if (store) (window as any).__ddp = store; }, [store]);
