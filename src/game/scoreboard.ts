@@ -45,6 +45,8 @@ export function deptStamp(s: GameState, deptId: DeptId, day: string, today: stri
   return { stamp: cases ? 'bad' : st.includes('pending') ? 'pending' : 'good', cases, lmCases, workCases };
 }
 
+/** v0.26.2 (Dew): the overview total counts only reported work cases ("เพิ่มปัญหา"); missed LMs show as BAD stamps only. */
+export const weekWorkCases = (days: { workCases: number }[]) => days.reduce((a, d) => a + d.workCases, 0);
 export function weekBoard(s: GameState, monday: string, today: string) {
   const days = weekDays(monday);
   return DEPARTMENTS.map(d => ({ dept: d, days: days.map(day => deptStamp(s, d.id, day, today)),

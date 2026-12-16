@@ -1,5 +1,5 @@
 import { applyAction, emptyState, GameState, Action } from './economy';
-import { deptStamp, personStamp, seasonTally, weekMonday, weekDays } from './scoreboard';
+import { deptStamp, personStamp, seasonTally, weekMonday, weekDays, weekBoard, weekWorkCases } from './scoreboard';
 
 const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => applyAction(st, a).state, s);
 const user = (id: string) => ({ type: 'register', user: { id, username: id, passHash: 'x', firstName: id, lastName: id, gameName: id, deptId: 'admin', avatar: { body: 'f', hair: 0, skin: '#fff' } } } as Action);
@@ -68,4 +68,12 @@ test('v0.26.1: only the Manager can set a join day; a second approval keeps the 
   s = run(s, { type: 'setJoinedOn', by: 'm', userId: 'b', day: '2026-12-16' }, { type: 'approveUser', by: 'm', userId: 'b', day: '2026-12-20' });
   expect(s.users.find(u => u.id === 'b')!.joinedOn).toBe('2026-12-16');
   expect(applyAction(s, { type: 'setJoinedOn', by: 'm', userId: 'b', day: '16/12' }).error).toBeTruthy();
+});
+
+test('v0.26.2: overview total counts only reported work cases, not missed LMs', () => {
+  const s = s0(); const today = '2026-12-18';
+  const admin = weekBoard(s, '2026-12-14', today).find(b => b.dept.id === 'admin')!;
+  expect(admin.days.some(d => d.stamp === 'bad')).toBe(true); // nobody logged → BAD stamps
+  expect(weekWorkCases(admin.days)).toBe(0);
+  expect(weekWorkCases([{ workCases: 2 }, { workCases: 0 }, { workCases: 1 }])).toBe(3);
 });

@@ -410,3 +410,6 @@ Dew asked what the "เคสรวม" numbers are and to show them neatly cent
 - Layout: 6 day columns (Mon–Sat) + a separate total column with a divider; header range now ends on Saturday; per-person total shows `x/6`.
 - Fairness fix: `User.joinedOn` (Bangkok day of approval, set by `approveUser {day}`); board days before it are 'none', and the approval day itself counts only if done. Manager-only `setJoinedOn {by,userId,day}`. Applied to Neverdai (registered 15 Dec 20:52, approved 16 Dec) → joinedOn 2026-12-16, so Assets' wrong 14–15 Dec cases are removed.
 - BUILD=27.
+
+## §41 v0.26.2 — Overview total = reported work cases only (16 Dec 2026)
+Dew: the number column should show only cases staff added with "เพิ่มปัญหา"; a team where someone missed LMs is just stamped BAD, and details are checked on the per-person view (less confusing). Overview header renamed "เคสงาน", total = `weekWorkCases(days)` (sum of workCases). Stamps unchanged: BAD if anyone missed daily LMs or a work case was logged.

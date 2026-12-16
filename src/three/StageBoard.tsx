@@ -4,7 +4,7 @@ import type { Group } from 'three';
 import { DEPARTMENTS, deptById, DeptId, PROFIT_TARGET } from '../game/catalog';
 import { GameState, newsItems, teamLevel, unreadNews } from '../game/economy';
 import { allDeptSummary, rangeOf } from '../game/summary';
-import { DAY_TH, Stamp, weekBoard, weekDays, weekMonday } from '../game/scoreboard';
+import { DAY_TH, Stamp, weekBoard, weekDays, weekMonday, weekWorkCases } from '../game/scoreboard';
 import { bkkDateKey } from '../game/time';
 import { FONT, makeTexture, textTexture } from './labels';
 
@@ -48,7 +48,7 @@ export function drawScoreboard(c: CanvasRenderingContext2D, s: GameState, now: D
   type Row = { label: string; color: string; days: Stamp[]; extra: number; work?: number[] };
   const dv = board.find(b => b.dept.id === view);
   const rowsData: Row[] = view === 'overview'
-    ? board.map(b => ({ label: b.dept.nameTh, color: b.dept.color, days: b.days.map(d => d.stamp), extra: b.days.reduce((a, d) => a + d.cases, 0), work: b.days.map(d => d.workCases) }))
+    ? board.map(b => ({ label: b.dept.nameTh, color: b.dept.color, days: b.days.map(d => d.stamp), extra: weekWorkCases(b.days), work: b.days.map(d => d.workCases) }))
     : [...(dv?.people ?? []).map(p => ({ label: p.user.gameName, color: deptById(view as DeptId).color, days: p.days, extra: -1 })),
        ...(dv ? [{ label: '📌 เคสงาน', color: '#f87171', days: dv.days.map(d => (d.stamp === 'future' ? 'future' : d.workCases ? 'bad' : d.stamp === 'none' ? 'none' : 'good') as Stamp), extra: dv.days.reduce((a, d) => a + d.workCases, 0), work: dv.days.map(d => d.workCases) }] : [])];
   const title = view === 'overview' ? 'ภาพรวมทุกแผนก (ไม่มีคนพลาด LM และไม่มีเคสงาน = GOOD · 🔴 = เคสงาน)' : `${deptById(view as DeptId).nameTh} · รายคน (ทำ LM รายวันครบ = GOOD)`;
@@ -60,7 +60,7 @@ export function drawScoreboard(c: CanvasRenderingContext2D, s: GameState, now: D
   while (widest() > nameMaxW && nameFs > 14) nameFs -= 1;
   c.fillStyle = '#94a3b8'; c.font = `700 28px ${FONT}`; c.textAlign = 'center';
   days.forEach((d, i) => c.fillText(`${DAY_TH[i]} ${Number(d.slice(8))}`, colX + colW * (i + 0.5), top + rowH * 0.3));
-  c.fillText(view === 'overview' ? 'เคสรวม' : 'GOOD', totX, top + rowH * 0.3); c.textAlign = 'left';
+  c.fillText(view === 'overview' ? 'เคสงาน' : 'GOOD', totX, top + rowH * 0.3); c.textAlign = 'left';
   // v0.26.1: the total sits in its own column, divided from the 6 day columns
   c.strokeStyle = 'rgba(148,163,184,0.35)'; c.lineWidth = 2; c.beginPath(); c.moveTo(W - 20 - TOT_W, top); c.lineTo(W - 20 - TOT_W, top + rowH * (n + 0.6)); c.stroke();
   rowsData.forEach((r, ri) => {
