@@ -29,7 +29,9 @@ export function personStamp(s: GameState, userId: string, day: string, today: st
   if (day > today) return 'future';
   const u = s.users.find(x => x.id === userId); if (!u) return 'none';
   const daily = u.activeLmIds.filter(id => lmById(id)?.frequency === 'daily'); if (!daily.length) return 'none';
+  if (u.joinedOn && day < u.joinedOn) return 'none'; // v0.26.1: not a member yet that day
   const done = daily.every(id => hasLog(s, userId, id, day));
+  if (u.joinedOn && day === u.joinedOn && !done && day !== today) return 'none'; // approval day counts only if they did it
   return done ? 'good' : day === today ? 'pending' : 'bad';
 }
 

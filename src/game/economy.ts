@@ -23,6 +23,8 @@ export interface User {
   deptId: DeptId; role: 'manager' | 'player' | 'observer'; status: 'pending' | 'approved'; activeLmIds: string[]; owned: string[]; avatar: Avatar; demo?: boolean; pet?: string;
   /** Set when the dept head (or Manager) assigned this member's LMs; the member can no longer change them. */
   lmSetBy?: string; lmSetAt?: string;
+  /** v0.26.1: Bangkok day the Manager approved this player. Board days before it are not counted (no BAD before joining). */
+  joinedOn?: string;
 }
 export interface LmLog { key: string; userId: string; lmId: string; deptId: DeptId; occ: string; dateKey: string; value?: number; at: string;
   /** v0.22.1: ticked by the Manager as compensation for a system fault, not reported by the person. */ comp?: boolean }
@@ -104,7 +106,8 @@ export function chatBubbleOf(s: GameState, userId: string, nowMs: number): ChatM
 
 export type Action =
   | { type: 'register'; user: Omit<User, 'status' | 'role' | 'activeLmIds' | 'owned'> & { role?: User['role'] } }
-  | { type: 'approveUser'; by: string; userId: string }
+  | { type: 'approveUser'; by: string; userId: string; day?: string }
+  | { type: 'setJoinedOn'; by: string; userId: string; day: string }
   | { type: 'setActiveLms'; userId: string; lmIds: string[] }
   | { type: 'buyCosmetic'; userId: string; itemId: string }
   | { type: 'setAvatar'; userId: string; avatar: Avatar }
@@ -378,7 +381,13 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
     }
     case 'approveUser':
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
-      return ok({ users: s.users.map(u => (u.id === a.userId ? { ...u, status: 'approved' } : u)) });
+      return ok({ users: s.users.map(u => (u.id === a.userId ? { ...u, status: 'approved', ...(a.day && !u.joinedOn ? { joinedOn: a.day } : {}) } : u)) });
+    case 'setJoinedOn': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(a.day)) return fail('วันที่ไม่ถูกต้อง');
+      if (!userById(s, a.userId)) return fail('ไม่พบผู้ใช้');
+      return ok({ users: s.users.map(u => (u.id === a.userId ? { ...u, joinedOn: a.day } : u)) });
+    }
     case 'setActiveLms': {
       const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
       if (u.lmSetBy) return fail('หัวหน้าแผนกกำหนด LM ให้แล้ว ขอเปลี่ยนได้ที่หัวหน้า');

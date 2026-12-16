@@ -36,6 +36,7 @@ export const screenViewOf = (s: GameState): ScreenView => {
 };
 
 /** The stage screen: weekly Good/Bad scoreboard — overview per department or one department's people. */
+const TOT_W = 180; // width of the weekly total column
 export function drawScoreboard(c: CanvasRenderingContext2D, s: GameState, now: Date, opts: { week?: string; view?: ScreenView } = {}, W = 1280, H = 720) {
   const today = bkkDateKey(now); const monday = opts.week || s.meeting.screenWeek || weekMonday(now); const days = weekDays(monday);
   const view = opts.view ?? screenViewOf(s); const board = weekBoard(s, monday, today);
@@ -43,7 +44,7 @@ export function drawScoreboard(c: CanvasRenderingContext2D, s: GameState, now: D
   c.textBaseline = 'middle';
   c.fillStyle = '#22d3ee'; c.font = `800 46px ${FONT}`; c.fillText('📋 DDP Scoreboard', 36, 50);
   c.fillStyle = '#e2e8f0'; c.font = `600 34px ${FONT}`; c.textAlign = 'right';
-  c.fillText(`สัปดาห์ ${thDate(days[0])} – ${thDate(days[4])}`, W - 36, 50); c.textAlign = 'left';
+  c.fillText(`สัปดาห์ ${thDate(days[0])} – ${thDate(days[days.length - 1])}`, W - 36, 50); c.textAlign = 'left';
   type Row = { label: string; color: string; days: Stamp[]; extra: number; work?: number[] };
   const dv = board.find(b => b.dept.id === view);
   const rowsData: Row[] = view === 'overview'
@@ -52,14 +53,16 @@ export function drawScoreboard(c: CanvasRenderingContext2D, s: GameState, now: D
        ...(dv ? [{ label: '📌 เคสงาน', color: '#f87171', days: dv.days.map(d => (d.stamp === 'future' ? 'future' : d.workCases ? 'bad' : d.stamp === 'none' ? 'none' : 'good') as Stamp), extra: dv.days.reduce((a, d) => a + d.workCases, 0), work: dv.days.map(d => d.workCases) }] : [])];
   const title = view === 'overview' ? 'ภาพรวมทุกแผนก (ไม่มีคนพลาด LM และไม่มีเคสงาน = GOOD · 🔴 = เคสงาน)' : `${deptById(view as DeptId).nameTh} · รายคน (ทำ LM รายวันครบ = GOOD)`;
   c.fillStyle = view === 'overview' ? '#fde68a' : deptById(view as DeptId).color; c.font = `700 32px ${FONT}`; c.fillText(title, 36, 108);
-  const top = 140, colX = 380, colW = (W - colX - 200) / 5; const n = Math.max(1, rowsData.length); const rowH = Math.min(140, (H - top - 20) / (n + 0.6));
+  const top = 140, colX = 380, colW = (W - colX - TOT_W - 20) / days.length; const totX = W - 20 - TOT_W / 2; const n = Math.max(1, rowsData.length); const rowH = Math.min(140, (H - top - 20) / (n + 0.6));
   // one name size for every row, small enough that the longest name never reaches the first stamp
   const nameMaxW = colX - Math.min(rowH * 0.44, colW * 0.4) - 74; let nameFs = Math.min(40, rowH * 0.36);
   const widest = () => { c.font = `800 ${nameFs}px ${FONT}`; return Math.max(0, ...rowsData.map((r: any) => c.measureText(r.label).width)); };
   while (widest() > nameMaxW && nameFs > 14) nameFs -= 1;
   c.fillStyle = '#94a3b8'; c.font = `700 28px ${FONT}`; c.textAlign = 'center';
   days.forEach((d, i) => c.fillText(`${DAY_TH[i]} ${Number(d.slice(8))}`, colX + colW * (i + 0.5), top + rowH * 0.3));
-  c.fillText(view === 'overview' ? 'เคสรวม' : 'GOOD', W - 100, top + rowH * 0.3); c.textAlign = 'left';
+  c.fillText(view === 'overview' ? 'เคสรวม' : 'GOOD', totX, top + rowH * 0.3); c.textAlign = 'left';
+  // v0.26.1: the total sits in its own column, divided from the 6 day columns
+  c.strokeStyle = 'rgba(148,163,184,0.35)'; c.lineWidth = 2; c.beginPath(); c.moveTo(W - 20 - TOT_W, top); c.lineTo(W - 20 - TOT_W, top + rowH * (n + 0.6)); c.stroke();
   rowsData.forEach((r, ri) => {
     const y = top + rowH * (ri + 1.1);
     if (ri % 2 === 0) { c.fillStyle = 'rgba(255,255,255,0.04)'; c.fillRect(20, y - rowH / 2, W - 40, rowH); }
@@ -72,8 +75,8 @@ export function drawScoreboard(c: CanvasRenderingContext2D, s: GameState, now: D
         c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = `900 ${rr * 0.42}px ${FONT}`; c.fillText(String(w), cx + rr * 0.85, y - rr * 0.68); c.textAlign = 'left'; }
     });
     c.textAlign = 'center'; c.font = `800 ${Math.min(42, rowH * 0.38)}px ${FONT}`;
-    if (r.extra >= 0 || r.work) { c.fillStyle = r.extra ? '#f87171' : '#4ade80'; c.fillText(String(r.extra), W - 100, y); }
-    else { const gd = r.days.filter(x => x === 'good').length; c.fillStyle = '#4ade80'; c.fillText(`${gd}/5`, W - 100, y); }
+    if (r.extra >= 0 || r.work) { c.fillStyle = r.extra ? '#f87171' : '#4ade80'; c.fillText(String(r.extra), totX, y); }
+    else { const gd = r.days.filter(x => x === 'good').length; c.fillStyle = '#4ade80'; c.fillText(`${gd}/${days.length}`, totX, y); }
     c.textAlign = 'left';
   });
   if (!rowsData.length) { c.fillStyle = '#94a3b8'; c.font = `600 34px ${FONT}`; c.fillText('ยังไม่มีสมาชิกในแผนกนี้', colX, top + 120); }

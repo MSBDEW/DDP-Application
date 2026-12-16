@@ -44,7 +44,7 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
       <EngagementPanel s={s} now={now} />
       <h4>รออนุมัติ ({pending.length})</h4>
       <ul className="members">{pending.map(p => <li key={p.id}><span><b>{p.gameName}</b> <small>{p.firstName} {p.lastName} · {p.role === 'observer' ? '👁 ผู้สังเกตการณ์' : deptById(p.deptId).nameTh}</small></span>
-        <button className="primary sm" onClick={() => d(store.dispatch({ type: 'approveUser', by: user.id, userId: p.id }), 'อนุมัติแล้ว')}>อนุมัติ</button></li>)}
+        <button className="primary sm" onClick={() => d(store.dispatch({ type: 'approveUser', by: user.id, userId: p.id, day: bkkDateKey(new Date()) }), 'อนุมัติแล้ว')}>อนุมัติ</button></li>)}
         {!pending.length && <li className="muted">ไม่มีคำขอ</li>}</ul>
       <h4>🔑 คำขอตั้งรหัสผ่านใหม่ ({resets.length})</h4>
       <ul className="members">{resets.map(r => { const u = s.users.find(x => x.id === r.userId); return <li key={r.id}><span><b>{u?.gameName}</b> <small>{u?.firstName} {u?.lastName} · {u?.username} · ขอเมื่อ {new Date(r.at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Bangkok' })}</small></span>

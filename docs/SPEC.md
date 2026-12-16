@@ -403,3 +403,10 @@ Fix:
 - DB trigger `ddp_guard` (supabase/guard.sql): refuses writes to legacy part paths `snap/p<i>`, a `snap/head` whose `prev` is not the live head's `ver`, deleting `snap/head`, deleting `acts/<id>` without `meta/arch-<id>`, deleting live snapshot parts. Old bundles can no longer overwrite anything.
 - Client (BUILD=26, src/version.ts): parts at `snap/x-<ver>-<i>`; head carries `prev` (fixed before any await) and `minBuild`; older builds see head.minBuild > BUILD → status 'outdated' → no dispatch/compaction, refresh prompt; refused head → own parts removed, nothing deleted.
 Restore (Dew chose full plan): replayed 613 archived actions (19:02 BKK 14 Dec → 07:18 BKK 15 Dec) as new acts `evirst`; re-granted fund 1,266 + 500 bricks to all 4 teams; `restoreTeamLv` Asset → Lv27 (free); `compensateLm` 14 Dec (nothing missing). New Manager actions: `restoreTeamLv`, `restoreItems`, `grantCoinsAll` (400 coins to every approved player, Dew). Reopened with notice 'reopen-1512'.
+
+## §40 v0.26.1 — Scoreboard: Mon–Sat layout + no BAD before joining (16 Dec 2026)
+Dew asked what the "เคสรวม" numbers are and to show them neatly centred.
+- "เคสรวม" (overview) = for each dept, the week's sum of (members who missed a daily LM that day + work cases logged). Weekly LMs (e.g. Solution LM2) and event LMs (Assets LM2/LM3) never count.
+- Layout: 6 day columns (Mon–Sat) + a separate total column with a divider; header range now ends on Saturday; per-person total shows `x/6`.
+- Fairness fix: `User.joinedOn` (Bangkok day of approval, set by `approveUser {day}`); board days before it are 'none', and the approval day itself counts only if done. Manager-only `setJoinedOn {by,userId,day}`. Applied to Neverdai (registered 15 Dec 20:52, approved 16 Dec) → joinedOn 2026-12-16, so Assets' wrong 14–15 Dec cases are removed.
+- BUILD=27.

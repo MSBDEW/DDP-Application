@@ -48,3 +48,24 @@ test('owning up to a case with a fix pays once per person per case-day', () => {
     { type: 'logCases', by: 'a', deptId: 'admin', day: '2026-12-07', n: 2, note: 'x', fix: 'y', at: '2026-12-07T09:02:00Z' });
   expect(s.ledger.filter(e => e.userId === 'a' && e.reason.startsWith('บันทึกเคสงาน')).reduce((t, e) => t + e.coins, 0)).toBe(5);
 });
+
+test('v0.26.1: days before a player joined are not BAD; approval day counts only if done', () => {
+  let s = run(s0(), user('n'), { type: 'approveUser', by: 'm', userId: 'n', day: '2026-12-16' }, { type: 'setActiveLms', userId: 'n', lmIds: ['adm-1'] });
+  expect(s.users.find(u => u.id === 'n')!.joinedOn).toBe('2026-12-16');
+  const today = '2026-12-18';
+  expect(personStamp(s, 'n', '2026-12-14', today)).toBe('none');
+  expect(personStamp(s, 'n', '2026-12-16', today)).toBe('none'); // approval day, not done
+  expect(personStamp(s, 'n', '2026-12-17', today)).toBe('bad');
+  expect(personStamp(s, 'n', '2026-12-16', '2026-12-16')).toBe('pending');
+  s = run(s, ...s.users.find(u => u.id === 'n')!.activeLmIds.map(lmId => ({ type: 'logLm', userId: 'n', lmId, at: '2026-12-16T05:00:00Z' } as Action)));
+  expect(personStamp(s, 'n', '2026-12-16', today)).toBe('good');
+  expect(deptStamp(s, 'admin', '2026-12-14', today).lmCases).toBe(deptStamp(s0(), 'admin', '2026-12-14', today).lmCases);
+});
+
+test('v0.26.1: only the Manager can set a join day; a second approval keeps the first day', () => {
+  let s = run(s0(), { type: 'setJoinedOn', by: 'a', userId: 'b', day: '2026-12-16' });
+  expect(s.users.find(u => u.id === 'b')!.joinedOn).toBeUndefined();
+  s = run(s, { type: 'setJoinedOn', by: 'm', userId: 'b', day: '2026-12-16' }, { type: 'approveUser', by: 'm', userId: 'b', day: '2026-12-20' });
+  expect(s.users.find(u => u.id === 'b')!.joinedOn).toBe('2026-12-16');
+  expect(applyAction(s, { type: 'setJoinedOn', by: 'm', userId: 'b', day: '16/12' }).error).toBeTruthy();
+});
