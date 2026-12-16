@@ -154,6 +154,18 @@ describe('launch gift on 14 Dec 2026', () => {
     expect(bricksOf(s, 'admin') - b0).toBe(400); // team bricks only once
     expect(ranking(s, () => true)[0].points).toBe(0);
   });
+  test('v0.26.3: Manager restores a wiped gift once (coins + XP, no team bricks again)', () => {
+    let s = run(base(), pre);
+    const xp0 = playerLevel(s, 'a').xp, c0 = coinsOf(s, 'a'), b0 = bricksOf(s, 'admin');
+    expect(applyAction(s, { type: 'restoreGift', by: 'a', userId: 'a', xp: 1570, at: '2026-12-16T11:00:00Z' } as Action).error).toBeTruthy();
+    s = run(s, { type: 'restoreGift', by: 'm', userId: 'a', xp: 1570, at: '2026-12-16T11:00:00Z' } as Action);
+    expect(playerLevel(s, 'a').xp - xp0).toBe(1570);
+    expect(coinsOf(s, 'a') - c0).toBe(400);
+    expect(bricksOf(s, 'admin')).toBe(b0);
+    expect(applyAction(s, { type: 'restoreGift', by: 'm', userId: 'a', xp: 1570, at: '2026-12-16T11:01:00Z' } as Action).error).toBeTruthy();
+    expect(applyAction(s, { type: 'claimGift', userId: 'a', at: '2026-12-14T03:00:00Z' } as Action).error).toBeTruthy();
+    expect(applyAction(run(base()), { type: 'restoreGift', by: 'm', userId: 'a', xp: 1570, at: '2026-12-16T11:00:00Z' } as Action).error).toBeTruthy(); // never entered before 14 Dec
+  });
   test('players who never entered before 14 Dec cannot claim', () => {
     expect(applyAction(base(), { type: 'claimGift', userId: 'a', at: '2026-12-14T02:00:00Z' } as Action).error).toBeTruthy();
   });

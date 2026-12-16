@@ -127,6 +127,8 @@ export type Action =
   | { type: 'goOffline'; userId: string; at: string }
   | { type: 'setDeptHead'; by: string; deptId: DeptId; userId: string }
   | { type: 'claimGift'; userId: string; at: string }
+  /** v0.26.3: Manager gives back a launch gift whose claim was wiped by the 14 Dec data fault (xp = what peers received). */
+  | { type: 'restoreGift'; by: string; userId: string; xp: number; at: string }
   | { type: 'changeDept'; by: string; userId: string; deptId: DeptId; at: string }
   | { type: 'setUserRole'; by: string; userId: string; role: 'player' | 'observer'; at: string }
   | { type: 'removeUser'; by: string; userId: string; at: string; reason?: string }
@@ -764,6 +766,17 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (teamFirst) ledger.push({ userId: '', deptId: u.deptId, coins: 0, bricks: LAUNCH_GIFT.teamBricks, reason: '🎁 ของขวัญเปิดเกม (ทีม)', at: a.at, gift: true });
       return ok({ ledger, bonusXp: { ...(s.bonusXp ?? {}), [u.id]: (s.bonusXp?.[u.id] ?? 0) + xp },
         gifts: { ...(s.gifts ?? {}), [LAUNCH_GIFT.id]: { users: { ...g.users, [u.id]: a.at }, depts: teamFirst ? { ...g.depts, [u.deptId]: a.at } : g.depts } } });
+    }
+    case 'restoreGift': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      if (!giftEligible(s, u.id)) return fail('ของขวัญนี้สำหรับพนักงานที่เข้าเกมก่อนวันที่ 14/12');
+      if (giftClaimed(s, u.id)) return fail('รับของขวัญไปแล้ว');
+      if (!(a.xp > 0 && a.xp <= 3000)) return fail('XP ไม่ถูกต้อง');
+      const g = s.gifts?.[LAUNCH_GIFT.id] ?? { users: {}, depts: {} };
+      const ledger = [...s.ledger, { userId: u.id, deptId: u.deptId, coins: LAUNCH_GIFT.coins, bricks: 0, reason: '🎁 ของขวัญเปิดเกม (คืนจากระบบขัดข้อง)', at: a.at, gift: true }];
+      return ok({ ledger, bonusXp: { ...(s.bonusXp ?? {}), [u.id]: (s.bonusXp?.[u.id] ?? 0) + Math.round(a.xp) },
+        gifts: { ...(s.gifts ?? {}), [LAUNCH_GIFT.id]: { users: { ...g.users, [u.id]: a.at }, depts: g.depts } } });
     }
     case 'changeDept': { // Manager moves a staff member: they get the new department's full LM set and stop being head of the old one
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');

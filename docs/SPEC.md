@@ -413,3 +413,6 @@ Dew asked what the "เคสรวม" numbers are and to show them neatly cent
 
 ## §41 v0.26.2 — Overview total = reported work cases only (16 Dec 2026)
 Dew: the number column should show only cases staff added with "เพิ่มปัญหา"; a team where someone missed LMs is just stamped BAD, and details are checked on the per-person view (less confusing). Overview header renamed "เคสงาน", total = `weekWorkCases(days)` (sum of workCases). Stamps unchanged: BAD if anyone missed daily LMs or a work case was logged.
+
+## §42 v0.26.3 — Give back personal levels lost in the 14 Dec fault (16 Dec 2026)
+Dew asked to return personal Lv lost while the system had problems. Findings: all 16 recorded launch-gift claims still carry their bonus XP; the 15 Dec rollback was fully replayed. The one gap is YIE (Assets): eligible (played 9–12 Dec), in the game 07:34 and 10:17 on 14 Dec, but no gift claim survived — the claim fell in the 10:30–12:48 window wiped on 14 Dec. New Manager-only `restoreGift {by,userId,xp,at}`: +xp bonus (1,570 = what Assets peers Preaw/Ying got) + 400 coins, no second team brick gift; refuses if already claimed or not eligible. Applied to YIE.
