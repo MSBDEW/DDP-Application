@@ -5,7 +5,7 @@ import { bkkDateKey, nextMeetingDay } from '../game/time';
 import { zoneSize } from '../game/zoneGrid';
 import { fmt, fmtInt, nowIso, uid, useGame, useNow, useStore } from './hooks';
 
-export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHead, toast }: { user: User; dept: DeptId; onClose: () => void; onSwitch: (d: DeptId) => void; onDecor: () => void; onHead: () => void; toast: (t: string, g?: boolean) => void }) {
+export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHead, onDuel, toast }: { user: User; dept: DeptId; onClose: () => void; onSwitch: (d: DeptId) => void; onDecor: () => void; onHead: () => void; onDuel?: (userId: string) => void; toast: (t: string, g?: boolean) => void }) {
   const s = useGame(); const store = useStore(); const now = useNow(10000);
   const dept = deptById(deptId); const mine = deptId === user.deptId && user.role === 'player';
   const isMgr = user.role === 'manager'; const headId = s.deptHead?.[deptId]; const isHead = headId === user.id;
@@ -101,7 +101,7 @@ export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHe
         : <button className="ghost" onClick={() => setForm(true)}>⚠️ แจ้งปัญหา + แนวทางแก้ไข</button>)}
       <h4>สมาชิก ({members.length}) <small className="muted">· สะกิดเพื่อนที่ยังไม่ทำ LM วันนี้ ช่วยกันให้ทีมขึ้นเลเวล</small></h4>
       <ul className="members">
-        {members.map(m => <li key={m.id}><span>{isOnline(s, m.id, now) && <i className="on-dot" title="ออนไลน์อยู่ในเกม" />}<b>{m.gameName}</b>{m.id === headId && ' 👔'}{canNudge(m) && <button className="sm nudge" onClick={() => nudge(m)}>🔔 สะกิด</button>} <small className="lv">Lv{playerLevel(s, m.id).level}</small> <small>{m.activeLmIds.map(id => { const l = lmById(id)!; return `${lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'}${l.code}`; }).join('  ')}</small></span><span>🔥{streakOf(s, m.id, now)}</span></li>)}
+        {members.map(m => <li key={m.id}><span>{isOnline(s, m.id, now) && <i className="on-dot" title="ออนไลน์อยู่ในเกม" />}<b>{m.gameName}</b>{m.id === headId && ' 👔'}{canNudge(m) && <button className="sm nudge" onClick={() => nudge(m)}>🔔 สะกิด</button>}{onDuel && user.role === 'player' && m.deptId !== user.deptId && <button className="sm nudge" onClick={() => onDuel(m.id)}>⚔️ ท้า</button>} <small className="lv">Lv{playerLevel(s, m.id).level}</small> <small>{m.activeLmIds.map(id => { const l = lmById(id)!; return `${lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'}${l.code}`; }).join('  ')}</small></span><span>🔥{streakOf(s, m.id, now)}</span></li>)}
       </ul>
       {(mine || isMgr) && <>
         <h4>🏡 ของตกแต่งในโซน <small className="muted">· วางแล้ว {decos.filter(x => !x.stored).length} · ในคลัง {decos.filter(x => x.stored).length} · พื้นที่ {zoneSize(team.stage)}×{zoneSize(team.stage)} ช่อง</small></h4>
