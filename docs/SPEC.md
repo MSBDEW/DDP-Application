@@ -421,4 +421,5 @@ Dew asked to return personal Lv lost while the system had problems. Findings: al
 Dew: in the meeting view, signs and text must not cover the main board (season sign + weekly scoreboard screen + podium).
 - The camera measures the space the overlays leave free (below the meeting bar, above the emoji bar, left of the side panel on PC / above the bottom sheet on phones) and frames the board inside it (`src/three/meetingFrame.ts`). Hiding the panel (tap empty space) gives the board the larger space.
 - The "waiting for RUN" sign is smaller and floats over the empty podium; it no longer draws over everything nor covers the Manager's name.
+- Meeting bar is now a small pill in the top-right corner (timer or clock, 👥 count, attendance icon, ออก); full text on hover. On phones the profit card hides during the meeting (the meeting panel already shows profit) and the pill takes its place. Only overlays reaching into the middle of the free column push the board down.
 - Phone bottom sheet is at most 32% of the screen (was 38%), its tabs stay visible while the body scrolls.

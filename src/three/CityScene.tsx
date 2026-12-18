@@ -63,7 +63,7 @@ function CameraRig({ view }: { view: View }) {
     if (!meeting) { setFree(null); return; }
     let last = '';
     const measure = () => {
-      const f = meetingFreeRect(size.width, size.height, { top: rectOf('.meet-top'), panel: rectOf('.meet-panel'), bar: rectOf('.react-bar') });
+      const f = meetingFreeRect(size.width, size.height, { tops: [rectOf('.topbar .who'), rectOf('.profit-hero'), rectOf('.meet-top')], panel: rectOf('.meet-panel'), bar: rectOf('.react-bar') });
       const key = [f.x, f.y, f.w, f.h].map(n => Math.round(n / 4)).join(',');
       if (key !== last) { last = key; setFree(f); }
     };

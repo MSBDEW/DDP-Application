@@ -5,17 +5,17 @@ const r = (left: number, top: number, w: number, h: number) => ({ left, top, wid
 const BOARD = { w: 9.4, h: 10.4 };
 
 describe('meeting view keeps the main board clear of the overlays (Dew 18 Dec)', () => {
-  it('PC: side panel on the right frees the area to its left, below the top bar and above the emoji bar', () => {
-    const f = meetingFreeRect(1440, 900, { top: r(10, 120, 1420, 36), panel: r(1010, 150, 420, 660), bar: r(0, 836, 1440, 56) });
-    expect(f).toEqual({ x: 0, y: 164, w: 1002, h: 664 });
+  it('PC: profit card pushes the board down, the corner pill does not; side panel frees the left', () => {
+    const f = meetingFreeRect(1440, 900, { tops: [r(12, 10, 180, 46), r(16, 64, 360, 52), r(1290, 64, 140, 34)], panel: r(1010, 150, 420, 660), bar: r(0, 836, 1440, 56) });
+    expect(f).toEqual({ x: 0, y: 124, w: 1002, h: 704 });
   });
-  it('phone: bottom sheet frees the area above it', () => {
-    const f = meetingFreeRect(390, 844, { top: r(10, 120, 370, 40), panel: r(10, 500, 370, 270), bar: r(0, 780, 390, 56) });
-    expect(f).toEqual({ x: 0, y: 168, w: 390, h: 324 });
+  it('phone: a corner pill in the middle column pushes the board down; bottom sheet frees the area above it', () => {
+    const f = meetingFreeRect(390, 844, { tops: [r(12, 10, 180, 46), r(230, 60, 150, 34)], panel: r(10, 500, 370, 270), bar: r(0, 780, 390, 56) });
+    expect(f).toEqual({ x: 0, y: 102, w: 390, h: 390 });
   });
   it('hidden panel gives the board the whole space between the bars', () => {
-    const f = meetingFreeRect(390, 844, { top: r(10, 120, 370, 40), panel: null, bar: r(0, 780, 390, 56) });
-    expect(f.h).toBe(772 - 168);
+    const f = meetingFreeRect(390, 844, { tops: [r(12, 10, 180, 46)], panel: null, bar: r(0, 780, 390, 56) });
+    expect(f).toEqual({ x: 0, y: 64, w: 390, h: 772 - 64 });
   });
   it('board fits inside the free area and is centred in it', () => {
     const W = 1440, H = 900, fov = 45; const free = { x: 0, y: 164, w: 1002, h: 664 };

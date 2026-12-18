@@ -34,9 +34,11 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
 
   return (
     <>
-      <div className="meet-top">
-        <span>🎤 ประชุม WIG · {clock} {elapsed > 0 && <b className={elapsed > 15 ? 'warn' : ''}>⏱ {elapsed}/15 นาที</b>}</span>
-        <span>👥 {s.inMeeting.length} คน · {ST[att[user.id]] ?? ''}</span>
+      {/* v0.26.4 (Dew): a small corner pill instead of a full-width bar, so nothing covers the main board */}
+      <div className="meet-top" title={`ประชุม WIG · ${clock}${elapsed > 0 ? ` · ${elapsed}/15 นาที` : ''} · ${s.inMeeting.length} คนในประชุม${ST[att[user.id]] ? ' · ' + ST[att[user.id]] : ''}`}>
+        {elapsed > 0 ? <b className={elapsed > 15 ? 'warn' : ''}>⏱ {elapsed}/15</b> : <span>🎤 {clock}</span>}
+        <span>👥 {s.inMeeting.length}</span>
+        {ST[att[user.id]] && <span>{ST[att[user.id]].split(' ')[0]}</span>}
         <button className="ghost sm" onClick={onLeave}>ออก</button>
       </div>
       {cur && <div className="spot-banner" style={{ borderColor: cur.color }}>กำลังนำเสนอ <b style={{ color: cur.color }}>{cur.nameTh}</b> ({s.meeting.current + 1}/4)</div>}

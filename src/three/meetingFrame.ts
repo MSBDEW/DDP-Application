@@ -1,13 +1,18 @@
 /** Screen area (CSS px) that the meeting overlays leave free for the main board. */
 export type FreeRect = { x: number; y: number; w: number; h: number };
-/** v0.26.4: top bar on top, emoji bar at the bottom; a side panel (wide screens) or a bottom sheet (phones). */
-export function meetingFreeRect(W: number, H: number, el: { top?: DOMRect | null; panel?: DOMRect | null; bar?: DOMRect | null }): FreeRect {
-  const pad = 8; let top = el.top ? el.top.bottom + pad : 0; let left = 0; let right = W; let bottom = el.bar ? el.bar.top - pad : H;
+/** v0.26.4: overlays along the top (HUD, profit card, meeting pill) push the board down only when they reach
+ *  into the middle of the free column; a corner pill does not. Emoji bar at the bottom; a side panel (wide
+ *  screens) or a bottom sheet (phones). */
+export function meetingFreeRect(W: number, H: number, el: { tops?: (DOMRect | null | undefined)[]; panel?: DOMRect | null; bar?: DOMRect | null }): FreeRect {
+  const pad = 8; const left = 0; let right = W; let bottom = el.bar ? el.bar.top - pad : H;
   const p = el.panel;
   if (p && p.width > 0) {
     // side panel (wide screens) frees the area to its left; a bottom sheet (phones) frees the area above it
     if (p.left > W * 0.4) right = p.left - pad; else bottom = Math.min(bottom, p.top - pad);
   }
+  const midL = left + (right - left) * 0.2, midR = right - (right - left) * 0.2;
+  let top = 0;
+  for (const t of el.tops ?? []) if (t && t.width > 0 && t.right > midL && t.left < midR) top = Math.max(top, t.bottom + pad);
   if (bottom - top < H * 0.25) { top = 0; bottom = H; } // never squeeze the board into a sliver
   return { x: left, y: top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) };
 }

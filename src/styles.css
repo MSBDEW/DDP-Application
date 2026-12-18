@@ -64,8 +64,9 @@ small { font-size:12px; } .muted { color:var(--muted); }
 .toast { position:absolute; left:50%; top:45%; transform:translate(-50%,-50%); background:#0f172aee; border:1px solid var(--line); padding:12px 18px; border-radius:14px; font-weight:700; z-index:9; animation:pop .3s; text-align:center; }
 .toast.good { background:linear-gradient(135deg,#0891b2,#7c3aed); font-size:18px; }
 @keyframes pop { from { transform:translate(-50%,-50%) scale(.6); opacity:0; } }
-.meet-top { position:absolute; top:calc(env(safe-area-inset-top) + 116px); left:10px; right:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:6px 10px; font-size:13px; flex-wrap:wrap; }
-.meet-top .ghost { width:auto; margin:0; } .warn { color:#fca5a5; }
+.meet-top { position:absolute; top:calc(env(safe-area-inset-top) + 60px); right:10px; display:flex; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px 4px 3px 12px; font-size:13px; white-space:nowrap; z-index:2; }
+@media (min-width:900px) { .meet-top { top:calc(env(safe-area-inset-top) + 64px); } }
+.meet-top .ghost { width:auto; margin:0; padding:4px 12px; border-radius:999px; } .warn { color:#fca5a5; }
 .meet-panel { position:absolute; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom) + 70px); max-height:32%; display:flex; flex-direction:column; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:8px; }
 @media (min-width:900px) { .meet-panel { left:auto; width:420px; top:150px; max-height:none; bottom:90px; } }
 .meet-panel > .tabs { flex-shrink:0; }
@@ -121,6 +122,7 @@ small { font-size:12px; } .muted { color:var(--muted); }
 .spot { border:2px solid; border-radius:14px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; } .spot h4 { margin:0; font-size:18px; }
 .order-row { display:flex; flex-wrap:wrap; gap:6px; } .order-row button, .pill { font-size:12px; padding:5px 10px; border-width:0 0 3px; border-style:solid; border-radius:10px; background:rgba(255,255,255,.06); }
 
+@media (max-width:899px) { .profit-hero.in-meeting { display:none; } } /* phones: meeting panel already shows profit; the corner pill takes this spot */
 .profit-hero .wx { font-style:normal; font-size:11px; background:rgba(0,0,0,.25); border-radius:999px; padding:1px 8px; margin-left:auto; white-space:nowrap; }
 .profit-hero > div:first-child { align-items:center; }
 
