@@ -173,8 +173,9 @@ export const LEVEL_MULT = Array.from({ length: TEAM_MAX_LEVEL + 1 }, (_, i) => (
 export const TEAM_MAX_STAGE = 16;
 /** House and zone grow one stage every 5 team levels: 1–10 up to Lv50, v0.27 adds stages 11–16 for Lv51–80. */
 export const teamStage = (level: number) => Math.min(TEAM_MAX_STAGE, Math.max(1, Math.ceil(level / 5)));
-/** Team fund (donated coins, headcount-adjusted) needed to go from level L to L+1 — same formula all the way: Lv1→50 = 9,800, Lv50→80 = 11,925 more. */
-export const teamLevelCost = (level: number) => 80 + 5 * (level - 1);
+/** Team fund (donated coins, headcount-adjusted) needed to go from level L to L+1. Lv1→50 unchanged: 80 + 5×(L−1) = 9,800.
+ *  v0.27 (Dew 2026-12-18): Lv50→80 = 325 + 18×(L−49) (343 … 865, 18,120 in total) so a team whose members donate ~50–60% of their coins reaches Lv80 around July 2027. */
+export const teamLevelCost = (level: number) => (level < 50 ? 80 + 5 * (level - 1) : 325 + 18 * (level - 49));
 export interface Pet { id: string; nameTh: string; emoji: string; price: number; minLevel: number; added?: string }
 /** v0.27 (Dew 2026-12-18): pets are bought with coins from character Lv20; each pet has its own price and level. A bought pet is kept,
  *  switching between owned pets is free. Anyone who already had a pet before v0.27 keeps it free. */

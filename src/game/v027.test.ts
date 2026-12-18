@@ -4,11 +4,15 @@ import { emptyState, TEAM_PERKS, teamLevel, teamTitle } from './economy';
 import { layoutZone, zoneShift, zoneSize } from './zoneGrid';
 
 describe('v0.27 (Dew 2026-12-18): team Lv80, character Lv30, more items and pets', () => {
-  test('team levels go to 80 with the same cost formula; fund for Lv1→50 unchanged', () => {
+  test('team levels go to 80; Lv1→50 unchanged, Lv50→80 = 325 + 18×(L−49) whole numbers → ~July 2027 at 50–60% donation', () => {
     expect(TEAM_MAX_LEVEL).toBe(80);
-    let to50 = 0, to80 = 0; for (let l = 1; l < 80; l++) { to80 += teamLevelCost(l); if (l < 50) to50 += teamLevelCost(l); }
-    expect(to50).toBe(9800); expect(to80 - to50).toBe(11925);
-    expect(teamLevelCost(50)).toBe(325); expect(teamLevelCost(79)).toBe(470);
+    let to50 = 0, to80 = 0; for (let l = 1; l < 80; l++) { to80 += teamLevelCost(l); if (l < 50) to50 += teamLevelCost(l); expect(Number.isInteger(teamLevelCost(l))).toBe(true); }
+    expect(to50).toBe(9800); expect(to80 - to50).toBe(18120); expect(to80).toBe(27920);
+    expect(teamLevelCost(49)).toBe(320); expect(teamLevelCost(50)).toBe(343); expect(teamLevelCost(79)).toBe(865);
+    const perMonth30 = 9800 / 5; // v0.19 estimate: 30% donation → Lv50 in ~5 months
+    const months = (pct: number) => to80 / (perMonth30 * pct / 0.3);
+    expect(months(0.55)).toBeGreaterThan(7); expect(months(0.55)).toBeLessThan(8.5); // Dec 2026 + ~7.8 months ≈ late July 2027
+    expect(months(0.6)).toBeGreaterThan(6.5); expect(months(0.5)).toBeLessThan(9);
     const s = { ...emptyState(), teamLv: { solution: 99 } } as any;
     expect(teamLevel(s, 'solution')).toMatchObject({ level: 80, max: true, need: 0 });
   });
