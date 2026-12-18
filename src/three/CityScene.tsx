@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { MapControls } from '@react-three/drei';
 import { BufferAttribute, BufferGeometry, Color, Points, PointsMaterial, Sprite, Texture, Vector3 } from 'three';
-import { DEPARTMENTS, deptById, DeptId, PROFIT_TARGET, teamStage } from '../game/catalog';
+import { DEPARTMENTS, deptById, DeptId, PROFIT_TARGET, SEASON_START, teamStage } from '../game/catalog';
 import { PetMesh } from './Pets';
 import { deptScore, disciplinedPlayers, FxEvent, GameState, playerLevel, ranking, teamLevel, teamTitle, weekFilter, User } from '../game/economy';
 import { getOffset, nowIso, useGame, useNow, useStore } from '../ui/hooks';
@@ -27,7 +27,8 @@ import { hidingSpot } from '../game/quiz';
 import { isOnline, specialOf } from '../game/economy';
 import { FONT, makeTexture, textTexture } from './labels';
 import { ChatBubble } from './ChatBubble';
-import { chatBubbleOf, ROUND_PRIZE } from '../game/economy';
+import { chatBubbleOf, resignedUsers, ROUND_PRIZE } from '../game/economy';
+import { ThankYouGarden, type Farewell } from './ThankYouGarden';
 
 const DOT = makeTexture(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
 export const DISTRICT_POS: Record<DeptId, [number, number, number]> = {
@@ -41,11 +42,26 @@ const PLAZA: [number, number, number] = [0, 0, 11];
 const TOWER: [number, number, number] = [0, 0, -13];
 /** Manager HQ lighthouse: in the far-left tree area, beside Assets Control, clear of every zone. */
 export const HQ_POS: [number, number, number] = [-30, 0, 3];
+/** v0.27 Thank-you Station mirrors the HQ at the far right of the map (?tydemo adds sample name cards). */
+export const THANKS_POS: [number, number, number] = [30, 0, 3];
+/** '2026-12-18…' → 'ธ.ค. 69' (Buddhist year, 2 digits). */
+const thMonth = (iso: string) => { const y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)); return y && m ? `${TH_MON[m - 1]} ${String(y + 543).slice(2)}` : ''; };
+const TY_DEMO: Farewell[] = [
+  { id: 'f1', name: 'สมชาย ใจดี', gameName: 'Somchai', deptId: 'asset', from: 'ธ.ค. 69', to: 'ม.ค. 70' },
+  { id: 'f2', name: 'วรรณา สุขใจ', gameName: 'Wanna', deptId: 'admin', from: 'ธ.ค. 69', to: 'มี.ค. 70' },
+  { id: 'f3', name: 'ปิยะ รักงาน', gameName: 'Piya', deptId: 'inventory', from: 'ธ.ค. 69', to: 'พ.ค. 70' },
+];
 
 function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   // portrait phones need the camera further back to keep the 80M tower top in frame
   const k = aspect < 1 ? Math.min(1.9, 0.85 / aspect) : 1;
   const at = (target: Vector3, offset: Vector3) => ({ target, pos: target.clone().add(offset.multiplyScalar(k)) });
+  const tc = new URLSearchParams(location.search).get('tycam');
+  if (tc === 'close') return at(new Vector3(THANKS_POS[0] + 0.6, 2.6, THANKS_POS[2] - 2), new Vector3(-4, 4.2, 15));
+  if (tc === 'fly') return at(new Vector3(THANKS_POS[0] + 6, 4, THANKS_POS[2]), new Vector3(-12, 6, 24));
+  if (tc === 'plane') return at(new Vector3(27, 1, 6.8), new Vector3(-3.5, 3.6, 8.5));
+  if (tc === 'wide') return at(new Vector3(18, 0, 2), new Vector3(-6, 22, 34));
+  if (v.kind === 'thanks') return aspect < 1 ? at(new Vector3(THANKS_POS[0], 3, THANKS_POS[2]), new Vector3(-5, 8, 20)) : at(new Vector3(THANKS_POS[0] + 0.6, 2.6, THANKS_POS[2] - 1.5), new Vector3(-4.5, 5, 16));
   if (v.kind === 'hq') return aspect < 1 ? at(new Vector3(HQ_POS[0], 9.5, HQ_POS[2]), new Vector3(7, 1, 15)) : at(new Vector3(HQ_POS[0] + 1, 8, HQ_POS[2]), new Vector3(10, 3, 22));
   if (v.kind === 'decor') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], 0, p[2] + 2.6), new Vector3(0, 13.5, 6.5)) : at(new Vector3(p[0], 0, p[2] + 2.2), new Vector3(0, 13, 7)); }
   if (v.kind === 'zone') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], -2.5, p[2]), new Vector3(p[0] * 0.1, 8, 10)) : at(new Vector3(p[0] + 3, 2, p[2]), new Vector3(p[0] * 0.15, 9, 12)); }
@@ -470,6 +486,8 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
     const err = store.dispatch({ type: 'claimSanta', userId: me, at: nowIso() });
     window.dispatchEvent(new CustomEvent('ddp:toast', { detail: err ? { text: err } : { text: `🎅 โฮ่ โฮ่ โฮ่! ซานต้าให้อิฐฟรี ${SANTA_BRICKS} ก้อนกับทีมคุณ`, good: true } }));
   };
+  const farewells = useMemo<Farewell[]>(() => [...(new URLSearchParams(location.search).has('tydemo') ? TY_DEMO : []), ...resignedUsers(s).map(u => ({
+    id: u.id, name: `${u.firstName} ${u.lastName}`, gameName: u.gameName, deptId: u.deptId, from: thMonth(u.joinedOn ?? SEASON_START), to: thMonth(u.resignedAt ?? '') }))], [s]);
   const meetDay = nextMeetingDay(now);
   const shiftUsers = useMemo(() => Object.keys(s.shifts?.[meetDay] ?? {}).map(id => s.users.find(u => u.id === id)).filter(Boolean) as User[], [s, meetDay]);
   const membersByDept = useMemo(() => Object.fromEntries(DEPARTMENTS.map(d => [d.id, s.users.filter(u => u.deptId === d.id && u.status === 'approved' && u.role === 'player' && !s.inMeeting.includes(u.id) && !shiftUsers.some(x => x.id === u.id))])), [s, shiftUsers]);
@@ -502,6 +520,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
           {shiftUsers.slice(0, 12).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color={deptById(u.deptId).color} position={[-3 + (i % 6) * 1.2, 0, 1.6 + Math.floor(i / 6) * 1.1]} scale={0.8} />)}
         </ShiftDepot>
       </group>; })()}
+      <ThankYouGarden position={THANKS_POS} night={night} demoFlight={new URLSearchParams(location.search).has('tyfly')} list={farewells} onClick={() => onView({ kind: 'thanks' })} />
       {hunt && <HiddenPallet position={hunt.pos} onFind={onFind} />}
       <Festive festival={festivalOf(now)} plaza={PLAZA} onSanta={onSanta} />
       <MapControls makeDefault maxPolarAngle={1.3} minDistance={8} maxDistance={110} enableDamping />

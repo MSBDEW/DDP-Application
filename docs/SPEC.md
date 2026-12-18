@@ -434,3 +434,11 @@ Dew asked: team max Lv80, character max Lv30, more realistic and interesting out
 - Pets: 18 (6 old + 12 new), each with a price (200–800) and level (20–30). Bought pets are kept in `User.pets` and switch free; `setPet ''` puts the pet away. A pet picked before v0.27 stays owned free (even below Lv20).
 - BUILD=28 (older tabs must refresh before writing, as the reducer rules changed).
 - Preview: `preview-v027.html?sec=costumes|decor|pets|stages|zone80` (dev only).
+
+## §45 v0.29.0 (built as v0.27.0) — Resignation + Thank-you Station (18 Dec 2026)
+Dew: when someone leaves, the dept head presses it; a cheerful "thanks for the journey" zone at the far right of the map (mirror of Manager HQ). Must never feel like a memorial.
+- `resignUser {by,userId,passHash,at}`: dept head of that team or Manager, confirmed with the presser's OWN password (no Manager approval). Not yourself. Effective at once: `status:'resigned'`, `resignedAt/By`; all personal coins → team fund **1:1, whole coins** (ledger entry coins −c, fund +c); leaves the head seat if they held it; out of the meeting. History (logs, ledger) kept, unlike `removeUser`.
+- Because every team calc filters `status==='approved'`: headcount factor, team LM % (whole period, Dew OK for fairness), BAD stamps, rankings and team size update immediately. Actions by a resigned account are refused (`CLOSED_MSG`); login shows the closed message.
+- UI: HeadPanel ✈️ per member → summary → password step. City: `ThankYouGarden` at THANKS_POS [30,0,3] — one Wall-of-Thanks board of name cards (team colour, "ร่วมทาง <joined> – <left>", "🚀 ขอให้ก้าวต่อไปอย่างสดใส"), balloons, bunting, signpost; nav pill "✈️ Thank-you" (view `thanks`).
+- Hourly gimmick: on the hour the open-top plane taxis (6–13 s) and flies off east (to 42 s), a new one lands at 1:50–2:00. Riders = `flightCrew(hour)`: 2–4 random made-up characters, same for every device in that hour (Dew: not the people who left).
+- BUILD=28.

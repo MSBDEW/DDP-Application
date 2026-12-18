@@ -22,12 +22,14 @@ export interface Avatar {
 }
 export interface User {
   id: string; username: string; passHash: string; firstName: string; lastName: string; gameName: string;
-  deptId: DeptId; role: 'manager' | 'player' | 'observer'; status: 'pending' | 'approved'; activeLmIds: string[]; owned: string[]; avatar: Avatar; demo?: boolean; pet?: string;
+  deptId: DeptId; role: 'manager' | 'player' | 'observer'; status: 'pending' | 'approved' | 'resigned'; activeLmIds: string[]; owned: string[]; avatar: Avatar; demo?: boolean; pet?: string;
   /** v0.27: pets bought with coins (kept forever; switching between them is free). */ pets?: string[];
   /** Set when the dept head (or Manager) assigned this member's LMs; the member can no longer change them. */
   lmSetBy?: string; lmSetAt?: string;
   /** v0.26.1: Bangkok day the Manager approved this player. Board days before it are not counted (no BAD before joining). */
   joinedOn?: string;
+  /** v0.27 (Dew 2026-12-18): the dept head (or Manager) closed the account when the person left the company. History is kept. */
+  resignedAt?: string; resignedBy?: string;
 }
 export interface LmLog { key: string; userId: string; lmId: string; deptId: DeptId; occ: string; dateKey: string; value?: number; at: string;
   /** v0.22.1: ticked by the Manager as compensation for a system fault, not reported by the person. */ comp?: boolean }
@@ -138,6 +140,7 @@ export type Action =
   | { type: 'changeDept'; by: string; userId: string; deptId: DeptId; at: string }
   | { type: 'setUserRole'; by: string; userId: string; role: 'player' | 'observer'; at: string }
   | { type: 'removeUser'; by: string; userId: string; at: string; reason?: string }
+  | { type: 'resignUser'; by: string; userId: string; passHash: string; at: string }
   | { type: 'requestPwReset'; id: string; username: string; firstName: string; lastName: string; newHash: string; at: string }
   | { type: 'decidePwReset'; by: string; reqId: string; approve: boolean; at: string }
   | { type: 'requestLm'; req: Omit<LmRequest, 'status' | 'decidedBy' | 'decidedAt' | 'note' | 'resultLmId' | 'before'> }
@@ -334,6 +337,10 @@ const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setA
 /** v0.22: Sunday is a rest day — no LMs and no daily-mission rewards (weekly totals are spread over Mon–Sat). */
 export const REST_MSG = 'วันอาทิตย์เป็นวันพัก 😴 ไม่ต้องทำ LM หรือภารกิจ พรุ่งนี้ค่อยลุยกันใหม่';
 const REST_BLOCKED = new Set<Action['type']>(['logLm', 'readBoard', 'answerQuiz', 'nudge', 'logCases', 'duel']);
+export const CLOSED_MSG = 'บัญชีนี้ปิดแล้ว (ลาออก) ขอบคุณที่ร่วมเดินทางกับ HAVI Solution ✈️';
+const RESIGNED_OK = new Set<Action['type']>(['goOffline', 'removeUser']);
+/** v0.27: people who left, oldest first: their name cards on the Thank-you Station board. */
+export const resignedUsers = (s: GameState) => s.users.filter(u => u.status === 'resigned').sort((a, b) => (a.resignedAt ?? '').localeCompare(b.resignedAt ?? ''));
 const actorOf = (a: Action): string | undefined => (a as any).userId ?? (a as any).by ?? (a as any).from ?? (a as any).issue?.by;
 /** In the city right now: the game was open within the last 2.5 minutes (ticks every minute while visible). */
 export const isOnline = (s: GameState, userId: string, now: Date) => { const t = s.seen?.[userId]; return !!t && now.getTime() - Date.parse(t) < 150_000; };
@@ -342,6 +349,7 @@ export function applyAction(s: GameState, a: Action): { state: GameState; error?
   setLmRegistry(s.lmCustom);
   if (OBSERVER_BLOCKED.has(a.type) && isObserver(s, actorOf(a))) return { state: s, error: 'ผู้สังเกตการณ์ดูได้อย่างเดียว ไม่ต้องทำ LM หรือใช้อิฐทีม' };
   if (REST_BLOCKED.has(a.type) && (a as any).at && isRestDay(new Date((a as any).at))) return { state: s, error: REST_MSG };
+  if (!RESIGNED_OK.has(a.type) && userById(s, actorOf(a) ?? '')?.status === 'resigned') return { state: s, error: CLOSED_MSG };
   const r = applyActionInner(s, a);
   return r.error ? r : { state: teamGiftCheck(withFullLmSets(fairBricks(s, r.state)), a) };
 }
@@ -807,6 +815,21 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const deptHead = { ...(s.deptHead ?? {}) }; if (a.role === 'observer' && deptHead[u.deptId] === u.id) delete deptHead[u.deptId];
       const users = s.users.map(x => (x.id === u.id ? { ...x, role: a.role, activeLmIds: a.role === 'observer' ? [] : x.activeLmIds, lmSetBy: undefined } : x));
       return ok({ users, deptHead, userLog: [...(s.userLog ?? []), { by: a.by, userId: u.id, at: a.at, what: a.role === 'observer' ? 'เปลี่ยนเป็นผู้สังเกตการณ์' : 'เปลี่ยนเป็นพนักงาน' }] });
+    }
+    case 'resignUser': { // v0.27 (Dew 2026-12-18): head presses, confirms with OWN password; effective at once
+      const by = userById(s, a.by); const u = userById(s, a.userId);
+      if (!by || !u || u.role !== 'player' || u.status !== 'approved') return fail('ไม่พบพนักงาน');
+      if (u.id === by.id) return fail('แจ้งลาออกให้ตัวเองไม่ได้ ให้ Manager เป็นผู้กด');
+      if (by.role !== 'manager' && s.deptHead?.[u.deptId] !== by.id) return fail('เฉพาะหัวหน้าแผนกนั้นหรือ Manager');
+      if (by.passHash !== a.passHash) return fail('รหัสผ่านไม่ถูกต้อง');
+      const c = Math.max(0, Math.floor(coinsOf(s, u.id))); // Dew: straight 1 coin = 1 fund point, no decimals
+      const deptHead = { ...(s.deptHead ?? {}) }; if (deptHead[u.deptId] === u.id) delete deptHead[u.deptId];
+      return ok({
+        users: s.users.map(x => (x.id === u.id ? { ...x, status: 'resigned' as const, resignedAt: a.at, resignedBy: by.id } : x)),
+        ledger: c ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins: -c, bricks: 0, fund: c, reason: `ลาออก: โอนเหรียญเข้ากองทุนทีม ${c} เหรียญ`, at: a.at }] : s.ledger,
+        deptHead, inMeeting: s.inMeeting.filter(x => x !== u.id),
+        userLog: [...(s.userLog ?? []), { by: by.id, userId: u.id, at: a.at, what: `แจ้งลาออก ${u.gameName} (${u.firstName} ${u.lastName}) · โอน ${c} เหรียญเข้าทีม` }],
+      });
     }
     case 'removeUser': { // v0.24.2 (Dew): Manager removes a wrongly created account and everything recorded for it
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
