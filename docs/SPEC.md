@@ -454,3 +454,9 @@ Dew: the app feels a bit laggy after opening. Measured at night: ~1,490 draw cal
 - The city (zones, HQ, billboard, clock, profit tower) re-renders once a minute or when game data changes, not every second; `District` is memoised with stable click handlers. Plaza effects keep the 1 s tick.
 - Lights that used to appear/disappear (news-board ❗ glow, HQ spotlight when the Manager is online, Santa hit glow) stay mounted with intensity 0, so the GPU no longer recompiles every shader when they toggle.
 - No gameplay or data change; BUILD stays 28.
+
+## §48 v0.29.2 — Fewer real lights at night (18 Dec 2026)
+Dew (Windows notebook, Chrome): laggy when panning right after opening; OK to lower lights but not too dark; keep the Thank-you animation (it costs little).
+- Night scene went from ~23 real lights to ~8: decorative point lights removed (zone warm light, team-colour zone light, profit tower, billboard, HQ ×2, news board, Thank-you Station, Christmas star, Santa). Kept: hemisphere/sun/ambient, the two plaza spotlight towers, the stage spotlight, ceremony/podium spotlights, HQ online spotlight.
+- Replaced with cheap additive ground glows (warm on zones and Thank-you Station; team colour by WIG on/off track, same brightness cue). Night ambient/hemisphere raised (hemi 0.7→0.85, amb 0.25→0.38, moon 0.35→0.45) so the city is not darker.
+- `<Preload all />` compiles shaders and uploads textures at start, so the first pans don't stutter.

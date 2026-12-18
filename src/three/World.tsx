@@ -10,7 +10,7 @@ const rng = (seed: number) => () => ((seed = (seed * 9301 + 49297) % 233280) / 2
 const DOT = makeTexture(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.5, 'rgba(255,255,255,.7)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
 
 export function palette(sky: SkyState) {
-  if (!sky.isDay) return { bg: '#070b22', fog: '#070b22', hemiTop: '#8b5cf6', hemiBottom: '#0b1230', hemi: 0.7, sun: 0.35, sunColor: '#a5b4fc', amb: 0.25, ground: '#0b1230', cloud: '#334155' };
+  if (!sky.isDay) return { bg: '#070b22', fog: '#070b22', hemiTop: '#8b5cf6', hemiBottom: '#0b1230', hemi: 0.85, sun: 0.45, sunColor: '#a5b4fc', amb: 0.38, ground: '#0b1230', cloud: '#334155' };
   if (sky.season === 'rainy') return { bg: '#64748b', fog: '#64748b', hemiTop: '#cbd5e1', hemiBottom: '#334155', hemi: 0.9, sun: 0.6, sunColor: '#e2e8f0', amb: 0.45, ground: '#2b3a55', cloud: '#94a3b8' };
   if (sky.season === 'hot') return { bg: '#7cc4f5', fog: '#a7d8f7', hemiTop: '#fff7ed', hemiBottom: '#3b4a6b', hemi: 1.0, sun: 1.6, sunColor: '#ffd7a0', amb: 0.45, ground: '#33466e', cloud: '#ffffff' };
   return { bg: '#9cc7ec', fog: '#c7dcf0', hemiTop: '#f8fafc', hemiBottom: '#3b4a6b', hemi: 1.0, sun: 1.1, sunColor: '#fff', amb: 0.5, ground: '#3a4d74', cloud: '#ffffff' };

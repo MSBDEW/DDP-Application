@@ -12,11 +12,12 @@ export function StreetLamp({ position, night, h = 2.4 }: { position: [number, nu
   </group>;
 }
 
-/** Four corner lamps for a zone + one shared warm light at night (cheap on phones). */
+/** Four corner lamps for a zone + a warm ground glow at night (no real light, v0.29.2). */
 export function ZoneLamps({ half, night }: { half: number; night: boolean }) {
   return <group>
     {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => <StreetLamp key={`${sx}${sz}`} night={night} position={[sx * half, 0.1, sz * half]} />)}
-    {night && <pointLight position={[0, 3.2, half * 0.4]} intensity={18} distance={half * 3} color="#fcd34d" />}
+    {/* v0.29.2 perf: warm glow painted on the ground instead of a real light (every real light costs every pixel on screen) */}
+    {night && <mesh position={[0, 0.115, half * 0.4]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[half * 0.9, 32]} /><meshBasicMaterial color="#fcd34d" transparent opacity={0.1} blending={AdditiveBlending} depthWrite={false} /></mesh>}
   </group>;
 }
 

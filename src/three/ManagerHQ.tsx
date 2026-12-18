@@ -60,7 +60,6 @@ export function ManagerHQ({ position, online, night, name, children, onClick }: 
       <mesh><cylinderGeometry args={[0.16, 0.18, 0.12, 12]} /><meshStandardMaterial color="#e0f2fe" emissive={CYAN} emissiveIntensity={night ? 3 * glow + 0.6 : 0.4 + glow} toneMapped={false} /></mesh>
       {night && <mesh position={[0, 0.9, 0]}><cylinderGeometry args={[0.05, 0.22, 1.8, 10, 1, true]} /><meshBasicMaterial color={CYAN} transparent opacity={0.12 + 0.18 * glow} blending={AdditiveBlending} depthWrite={false} side={DoubleSide} /></mesh>}
     </group>; })}
-    {night && <pointLight position={[0, 2.5, 3]} intensity={22} distance={12} color="#fcd34d" />}
     {/* tower: tapered white body with glowing glass bands */}
     <mesh position={[0, 4.8, 0]}><cylinderGeometry args={[0.95, 1.6, 9.3, 24]} /><meshStandardMaterial color="#f1f5f9" metalness={0.35} roughness={0.3} /></mesh>
     {bands.map((y, i) => { const r = 1.6 - (y / 9.3) * 0.65 + 0.02; return <mesh key={y} position={[0, y, 0]}><cylinderGeometry args={[r, r + 0.04, 0.32, 24, 1, true]} /><meshStandardMaterial color={i % 2 ? VIOLET : CYAN} emissive={i % 2 ? VIOLET : CYAN} emissiveIntensity={0.3 + 1.6 * glow} toneMapped={false} side={DoubleSide} /></mesh>; })}
@@ -78,7 +77,6 @@ export function ManagerHQ({ position, online, night, name, children, onClick }: 
     {/* rotating lighthouse beams (only when the Manager is in the city) */}
     {online && <group ref={beam} position={[0, 10.5, 0]}>
       {[0, Math.PI].map(r => <mesh key={r} rotation={[0, r, Math.PI / 2]} position={[Math.cos(r) * 7, 0, -Math.sin(r) * 7]}><coneGeometry args={[1.4, 14, 24, 1, true]} /><meshBasicMaterial color="#fef08a" transparent opacity={night ? 0.16 : 0.08} blending={AdditiveBlending} depthWrite={false} side={DoubleSide} /></mesh>)}
-      <pointLight intensity={night ? 40 : 15} distance={30} color="#fef08a" />
     </group>}
     {/* holographic AI ring orbiting the tower */}
     <group ref={holo} position={[0, 7.2, 0]}>

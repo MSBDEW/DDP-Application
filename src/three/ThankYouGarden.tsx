@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useState } from 'react';
-import { Group, Sprite } from 'three';
+import { AdditiveBlending, Group, Sprite } from 'three';
 import { deptById } from '../game/catalog';
 import { FONT, makeTexture } from './labels';
 import { StreetLamp } from './Lights';
@@ -148,6 +148,7 @@ export function ThankYouGarden({ position, list, night, demoFlight, onClick }: {
   return <group position={position} rotation={[0, -0.35, 0]} onClick={e => { e.stopPropagation(); if (e.delta < 8) onClick?.(); }}>
     {/* bright paved plaza with a cyan edge */}
     <mesh position={[0, 0, 0]}><cylinderGeometry args={[6.6, 6.9, 0.3, 40]} /><meshStandardMaterial color="#e7dcc8" /></mesh>
+    {night && <mesh position={[0, 0.158, 1]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[5.2, 40]} /><meshBasicMaterial color="#fde68a" transparent opacity={0.16} blending={AdditiveBlending} depthWrite={false} /></mesh>}{/* v0.29.2: warm glow instead of a real light */}
     <mesh position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[6.3, 6.6, 64]} /><meshBasicMaterial color="#22d3ee" transparent opacity={night ? 0.9 : 0.7} toneMapped={false} /></mesh>
     {/* the Wall of Thanks */}
     <group position={[0, 0.15, -2.6]}>
@@ -157,7 +158,6 @@ export function ThankYouGarden({ position, list, night, demoFlight, onClick }: {
       {list.map((f, i) => <NameCard key={f.id} f={f} position={[(i % cols - (cols - 1) / 2) * 1.9, 0.6 + boardH - 0.25 - 0.62 - Math.floor(i / cols) * 1.25, 0.02]} />)}
       {/* empty slots wait for the next names */}
       {Array.from({ length: rowsN * cols - list.length }, (_, k) => { const i = list.length + k; return <mesh key={'e' + i} position={[(i % cols - (cols - 1) / 2) * 1.9, 0.6 + boardH - 0.25 - 0.62 - Math.floor(i / cols) * 1.25, 0.01]}><planeGeometry args={[1.58, 0.99]} /><meshBasicMaterial color="#3b5bb5" transparent opacity={0.5} /></mesh>; })}
-      {night && <pointLight position={[0, 2.5, 2.5]} intensity={20} distance={9} color="#fde68a" />}
     </group>
     {/* gate arch with the THANK YOU sign, behind the wall */}
     {[-4.2, 4.2].map(x => <mesh key={x} position={[x, 2.6, -4.8]}><cylinderGeometry args={[0.24, 0.28, 5.2, 12]} /><meshStandardMaterial color="#f8fafc" /></mesh>)}
