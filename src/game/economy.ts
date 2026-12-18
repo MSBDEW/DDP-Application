@@ -1,4 +1,4 @@
-import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREWORKS_COST, LeadMeasure, LEVEL_MULT, lmById, LMS, minLmsFor, nextLmCode, PET_CHANGE_COST, PET_LEVEL, PETS, SEASON_START, setLmRegistry, TEAM_MAX_LEVEL, teamLevelCost, teamStage } from './catalog';
+import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREWORKS_COST, LeadMeasure, LEVEL_MULT, lmById, LMS, minLmsFor, nextLmCode, PET_LEVEL, PETS, SEASON_START, setLmRegistry, TEAM_MAX_LEVEL, teamLevelCost, teamStage } from './catalog';
 import { dailyQuiz, specialQuiz } from './quiz';
 import { layoutZone } from './zoneGrid';
 import { festivalOf, SANTA_BRICKS } from './festival';
@@ -22,6 +22,7 @@ export interface Avatar {
 export interface User {
   id: string; username: string; passHash: string; firstName: string; lastName: string; gameName: string;
   deptId: DeptId; role: 'manager' | 'player' | 'observer'; status: 'pending' | 'approved'; activeLmIds: string[]; owned: string[]; avatar: Avatar; demo?: boolean; pet?: string;
+  /** v0.27: pets bought with coins (kept forever; switching between them is free). */ pets?: string[];
   /** Set when the dept head (or Manager) assigned this member's LMs; the member can no longer change them. */
   lmSetBy?: string; lmSetAt?: string;
   /** v0.26.1: Bangkok day the Manager approved this player. Board days before it are not counted (no BAD before joining). */
@@ -79,7 +80,7 @@ export interface GameState {
   /** One-off login gifts: who claimed (user → at) and which teams already got their bricks; bonusXp lifts a player's level only. */
   gifts?: Record<string, { users: Record<string, string>; depts: Partial<Record<DeptId, string>> }>;
   bonusXp?: Record<string, number>;
-  /** v0.19 team levels 1–50: bought by the dept head from the team fund (members' donations). */
+  /** Team levels 1–80 (v0.27): bought by the dept head from the team fund (members' donations). */
   teamLv?: Partial<Record<DeptId, number>>;
   /** v0.21: trial-week free team levels — days (YYYY-MM-DD) each dept earned +1 Lv. */ teamGiftDays?: Partial<Record<DeptId, string[]>>; fundSpent?: Partial<Record<DeptId, number>>;
   userLog?: { by: string; userId: string; at: string; what: string }[];
@@ -746,13 +747,18 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (fundOf(s, a.deptId) < t.need) return fail('กองทุนทีมยังไม่พอ');
       return ok({ teamLv: { ...(s.teamLv ?? {}), [a.deptId]: t.level + 1 }, fundSpent: { ...(s.fundSpent ?? {}), [a.deptId]: (s.fundSpent?.[a.deptId] ?? 0) + t.need } });
     }
-    case 'setPet': {
-      const u = userById(s, a.userId); if (!u || !PETS.some(p => p.id === a.pet)) return fail('ไม่พบสัตว์เลี้ยง');
+    case 'setPet': { // v0.27 (Dew 2026-12-18): buy from Lv20 at each pet's price; owned pets switch free; '' puts the pet away
+      const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      // the pet being left (even one picked before v0.27) is written into `pets` so it stays owned
+      const setPet = (extra: Partial<User> = {}, cost = 0) => ok({ users: s.users.map(x => (x.id === u.id ? { ...x, pet: a.pet || undefined, ...(u.role === 'manager' ? {} : { pets: petsOwned(u) }), ...extra } : x)), ...(cost ? { spentCoins: { ...s.spentCoins, [u.id]: (s.spentCoins[u.id] ?? 0) + cost } } : {}) });
+      if (!a.pet) return u.pet ? setPet() : ok({});
+      const p = PETS.find(x => x.id === a.pet); if (!p) return fail('ไม่พบสัตว์เลี้ยง');
       if (u.pet === a.pet) return ok({});
-      if (u.role !== 'manager' && playerLevel(s, u.id).level < PET_LEVEL) return fail(`ปลดล็อกที่ Lv${PET_LEVEL}`);
-      const cost = u.pet && u.role !== 'manager' ? PET_CHANGE_COST : 0;
-      if (cost && coinsOf(s, u.id) < cost) return fail('เหรียญไม่พอ');
-      return ok({ users: s.users.map(x => (x.id === u.id ? { ...x, pet: a.pet } : x)), spentCoins: cost ? { ...s.spentCoins, [u.id]: (s.spentCoins[u.id] ?? 0) + cost } : s.spentCoins });
+      if (u.role === 'manager' || petsOwned(u).includes(p.id)) return setPet();
+      const lv = playerLevel(s, u.id).level; const need = Math.max(PET_LEVEL, p.minLevel);
+      if (lv < need) return fail(`ปลดล็อกที่ Lv${need}`);
+      if (coinsOf(s, u.id) < p.price) return fail('เหรียญไม่พอ');
+      return setPet({ pets: [...petsOwned(u), p.id] }, p.price);
     }
     case 'claimGift': {
       const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
@@ -964,6 +970,8 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
 export const ALL_LMS = LMS;
 
 // ---------- daily list ----------
+/** v0.27: pets a player owns — bought ones plus the pet picked before v0.27 (kept free). */
+export const petsOwned = (u: User): string[] => [...new Set([...(u.pets ?? []), ...(u.pet ? [u.pet] : [])])];
 export const dailyOf = (s: GameState, userId: string, day: string): DailyRec => s.daily?.[userId]?.[day] ?? {};
 const setDaily = (s: GameState, userId: string, day: string, patch: DailyRec) =>
   ({ ...(s.daily ?? {}), [userId]: { ...(s.daily?.[userId] ?? {}), [day]: { ...dailyOf(s, userId, day), ...patch } } });
@@ -974,7 +982,7 @@ export const specialOf = (s: GameState, now: Date) => (s.specials ?? []).find(x 
 /**
  * EXP is earned from the daily list, so it is fair whatever LMs or team size:
  * LMs give 200 EXP per perfect week split across the player's LMs, + board 5, daily question 10/5, 15 min in game 10,
- * meeting 20/15/5, monthly special 30, monthly award 50. A steady player (~90%) reaches Lv15 around Aug 2027.
+ * meeting 20/15/5, monthly special 30, monthly award 50. Max character level is 30 (v0.27).
  */
 export const XP = {
   lmWeek: 200, eventEach: 5, eventCapDay: 10, board: 5, quizRight: 10, quizWrong: 5, play: 10,
@@ -982,7 +990,12 @@ export const XP = {
   weekRank: [60, 40, 25, 10], meetFull: 40, meetAllOnTime: 10, meetMost: 20, meetHalf: 5,
 };
 const curve = (max: number, levels: number, pow: number) => Array.from({ length: levels }, (_, i) => (i === 0 ? 0 : Math.round((max * Math.pow(i / (levels - 1), pow)) / 10) * 10));
-export const PLAYER_LEVELS = curve(5400, 15, 1.35); // v0.19: cumulative EXP for Lv1..15 — doing every daily task (~340 EXP/week) reaches Lv15 in ~16 weeks
+/** v0.19 Lv1–15 unchanged (doing every daily task, ~340 EXP/week, reaches Lv15 in ~16 weeks);
+ *  v0.27 (Dew 2026-12-18) adds Lv16–30 at a flat 500 EXP each → Lv30 = 12,900 EXP, ~38 weeks of full effort (late Aug 2027). */
+export const PLAYER_XP_STEP_V27 = 500;
+export const PLAYER_MAX_LEVEL = 30;
+const LEVELS_V19 = curve(5400, 15, 1.35);
+export const PLAYER_LEVELS = [...LEVELS_V19, ...Array.from({ length: PLAYER_MAX_LEVEL - 15 }, (_, i) => LEVELS_V19[14] + PLAYER_XP_STEP_V27 * (i + 1))];
 export const TEAM_LEVELS = curve(13500, 10, 1.3);    // cumulative team EXP needed for Lv1..10
 export function levelFromTable(xp: number, table: number[]) {
   let level = 1; while (level < table.length && xp >= table[level]) level++;
@@ -1048,7 +1061,7 @@ export function teamXp(s: GameState, deptId: DeptId, now: Date) {
     return { avgXp, rankXp, firsts, meetXp, fullMeetings, members: members.length, total: avgXp + rankXp + meetXp };
   });
 }
-/** v0.19: team level 1–50 is bought from the team fund by the dept head; `now` kept for call-site compatibility. */
+/** Team level 1–80 (v0.27; 1–50 in v0.19) is bought from the team fund by the dept head; `now` kept for call-site compatibility. */
 export const teamLevel = (s: GameState, deptId: DeptId, _now?: Date) => {
   const level = Math.min(TEAM_MAX_LEVEL, Math.max(1, s.teamLv?.[deptId] ?? 1)); const max = level >= TEAM_MAX_LEVEL;
   const fund = Math.floor(fundOf(s, deptId)); const need = max ? 0 : teamLevelCost(level);
@@ -1074,6 +1087,13 @@ export const TEAM_PERKS = [
   { level: 8, titleTh: 'ทีมเหนือชั้น', perkTh: 'Lv36–40 · วงแสงรอบโซน สายพาน บอลลูน ถ้วยทอง' },
   { level: 9, titleTh: 'ทีมแชมป์', perkTh: 'Lv41–45 · ขยายโซน 13×13 หอเก็บน้ำ AGV ชิงช้าสวรรค์ จรวด' },
   { level: 10, titleTh: 'ทีมตำนาน', perkTh: 'Lv46–50 · มงกุฎทองเหนือโซน ลานเฮลิคอปเตอร์ อนุสาวรีย์ WIG 80M' },
+  // v0.27 (Dew 2026-12-18): team levels 51–80
+  { level: 11, titleTh: 'ทีมระดับประเทศ', perkTh: 'Lv51–55 · รั้วดอกไม้รอบโซน คลังสินค้า AS/RS รถบรรทุก EV สนามฟุตซอล' },
+  { level: 12, titleTh: 'ทีมระดับภูมิภาค', perkTh: 'Lv56–60 · ซุ้มประตูทองหน้าโซน หอนาฬิกา หอควบคุม ต้นจามจุรียักษ์' },
+  { level: 13, titleTh: 'ทีมระดับเอเชีย', perkTh: 'Lv61–65 · ขยายโซน 15×15 ขอบโซนเรืองแสง ประภาคาร สระว่ายน้ำ หัวรถจักร' },
+  { level: 14, titleTh: 'ทีมระดับโลก', perkTh: 'Lv66–70 · ไฟสปอตไลต์ส่องฟ้า ท่าเรือ สวนญี่ปุ่น ฟาร์มโซลาร์' },
+  { level: 15, titleTh: 'ทีมแห่งศตวรรษ', perkTh: 'Lv71–75 · วงแหวนโฮโลแกรม เครื่องบินขนส่ง มาสคอตยักษ์ ศาลาไทย' },
+  { level: 16, titleTh: 'ทีมในตำนาน DDP', perkTh: 'Lv76–80 · มงกุฎเพชรเหนือโซน หอออโรร่า น้ำพุทองคำ รูปปั้นทองทีมตำนาน' },
 ];
 export const teamTitle = (level: number) => TEAM_PERKS[teamStage(level) - 1].titleTh;
 

@@ -16,7 +16,8 @@ import { palette, World } from './World';
 import { ManagerHQ } from './ManagerHQ';
 import { useSky, usePlacing, useLevelPreview, stopPlacing, Placing, selectDeco, useDecoSel, useDecoTrial, setDecoTrial, DecoTrial } from '../ui/hooks';
 import { BIG_DECOS } from '../game/catalog';
-import { decoPos, layoutZone, plazaSpots, standSpot, ZONE_CAPACITY, zoneHalf, zoneSize } from '../game/zoneGrid';
+import { TeamStageV27, DiamondCrown } from './TeamStageV27';
+import { decoPos, layoutZone, plazaSpots, standSpot, ZONE_CAPACITY, zoneHalf, zoneShift, zoneSize } from '../game/zoneGrid';
 import { floorsOf, House } from './House';
 import { PlazaLights, ZoneLamps } from './Lights';
 import { FreeRect, meetingFrame, meetingFreeRect } from './meetingFrame';
@@ -31,6 +32,10 @@ import { chatBubbleOf, ROUND_PRIZE } from '../game/economy';
 const DOT = makeTexture(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
 export const DISTRICT_POS: Record<DeptId, [number, number, number]> = {
   solution: [-14.5, 0, -6.5], admin: [14.5, 0, -6.5], asset: [-14.5, 0, 9.5], inventory: [14.5, 0, 9.5],
+};
+/** v0.27: a 15×15 zone (team Lv61+) sits one unit further out so streets keep their width. */
+export const districtPos = (dept: DeptId, stage: number): [number, number, number] => {
+  const b = DISTRICT_POS[dept]; const k = zoneShift(stage); return [b[0] + Math.sign(b[0]) * k, 0, b[2] + Math.sign(b[2]) * k];
 };
 const PLAZA: [number, number, number] = [0, 0, 11];
 const TOWER: [number, number, number] = [0, 0, -13];
@@ -260,11 +265,12 @@ function PlaceTiles({ cells, big, onPick }: { cells: [number, number][]; big: bo
 }
 
 function District({ dept, s, now, members, onClick, me, night, placing, preview, onPlace, trial, decor, sel }: { dept: DeptId; s: GameState; now: Date; members: User[]; onClick: () => void; me: string; night: boolean; placing: Placing; preview: number; onPlace: (instId: string, gx: number, gz: number) => void; trial?: DecoTrial; decor?: boolean; sel?: string | null }) {
-  const d = deptById(dept); const p = DISTRICT_POS[dept]; const sc = deptScore(s, dept, now);
+  const d = deptById(dept); const sc = deptScore(s, dept, now);
   const wig = s.wigActual[dept]; const onTrack = wig == null ? null : d.wig.better === 'lower' ? wig <= d.wig.to + (d.wig.from - d.wig.to) * 0.5 : wig >= d.wig.from + (d.wig.to - d.wig.from) * 0.5;
   const weather = onTrack == null ? '' : onTrack ? ' ☀️' : ' ⛅';
   const realTl = teamLevel(s, dept, now).level; const tl = preview || realTl; const st = teamStage(tl);
   const S = zoneSize(st), half = zoneHalf(st);
+  const p = districtPos(dept, st);
   const lay = useMemo(() => layoutZone(s.decorations.filter(x => x.deptId === dept && x.id !== (placing?.deptId === dept ? placing.instId : '')), st), [s.decorations, tl, placing]);
   const moving = placing?.deptId === dept ? s.decorations.find(x => x.id === placing.instId) : undefined;
   const free = useMemo(() => (moving ? lay.free(moving.decoId) : []), [lay, moving]);
@@ -303,7 +309,9 @@ function District({ dept, s, now, members, onClick, me, night, placing, preview,
       {!decor && members.slice(0, ZONE_CAPACITY).map((m, i) => { const [x, z] = standSpot(i); return <Person key={m.id} s={s} u={m} me={me} color={d.color} position={[x, 0.1, z]} />; })}
       {!decor && <Label tex={name} position={[0, roofTop + 1.1, -1]} height={0.9} />}
       {st >= 8 && <mesh position={[0, 0.13, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[half * 1.414 + 0.5, half * 1.414 + 0.9, 4, 1, Math.PI / 4]} /><meshBasicMaterial color={d.color} transparent opacity={0.85} toneMapped={false} /></mesh>}
-      {st >= 10 && <Crown color={d.color} y={roofTop + 3.3} />}
+      {st >= 10 && st < 16 && <Crown color={d.color} y={roofTop + 3.3} />}
+      {st >= 16 && <DiamondCrown color={d.color} y={roofTop + 3.3} />}
+      {!decor && <TeamStageV27 st={st} half={half} color={d.color} night={night} roofTop={roofTop} />}
       {!decor && s.issues.some(i => i.deptId === dept && i.status !== 'resolved') && <IssueMarker y={roofTop + 2.2} />}
     </group>
   );
@@ -483,7 +491,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
           {on.filter(u => !s.inMeeting.includes(u.id)).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color="#fde68a" position={[i * 0.9, 0.15, 2.4]} scale={0.95} />)}
         </ManagerHQ>; })()}
       {/* HAVI warehouse zone in front of the Inventory team's house: staff on shift during the meeting stand here */}
-      <group position={[DISTRICT_POS.inventory[0], 0, DISTRICT_POS.inventory[2] + zoneHalf(teamStage(preview || teamLevel(s, 'inventory', now).level)) + 8]}>
+      {(() => { const ist = teamStage(preview || teamLevel(s, 'inventory', now).level); const ip = districtPos('inventory', ist); return <group position={[DISTRICT_POS.inventory[0], 0, ip[2] + zoneHalf(ist) + 8]}>
         <mesh position={[0, -0.05, 0]}><boxGeometry args={[9, 0.3, 7]} /><meshStandardMaterial color="#26324d" emissive="#c8102e" emissiveIntensity={0.05} /></mesh>
         <gridHelper args={[9, 9, '#c8102e', '#334a73']} position={[0, 0.105, 0]} scale={[1, 1, 7 / 9]} />
         <mesh position={[0, 0.11, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0, 0.01, 4]} /><meshBasicMaterial color="#c8102e" /></mesh>
@@ -493,7 +501,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
         <ShiftDepot position={[0, 0.1, -1.4]} count={shiftUsers.length} night={night}>
           {shiftUsers.slice(0, 12).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color={deptById(u.deptId).color} position={[-3 + (i % 6) * 1.2, 0, 1.6 + Math.floor(i / 6) * 1.1]} scale={0.8} />)}
         </ShiftDepot>
-      </group>
+      </group>; })()}
       {hunt && <HiddenPallet position={hunt.pos} onFind={onFind} />}
       <Festive festival={festivalOf(now)} plaza={PLAZA} onSanta={onSanta} />
       <MapControls makeDefault maxPolarAngle={1.3} minDistance={8} maxDistance={110} enableDamping />

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { deptById, DEPARTMENTS, DeptId, LEVEL_MULT, lmById, lmCountOf, minLmsFor } from '../game/catalog';
+import { deptById, DEPARTMENTS, DeptId, LEVEL_MULT, lmById, TEAM_MAX_LEVEL, lmCountOf, minLmsFor } from '../game/catalog';
 import { activeOn, bricksOf, TRIAL_LEVEL_GIFT, whole, deptScore, headcountFactor, isOnline, lmDoneNow, pendingDailyLms, playerLevel, REWARD, streakOf, TEAM_PERKS, teamLevel, teamTitle, User } from '../game/economy';
 import { bkkDateKey, nextMeetingDay } from '../game/time';
 import { zoneSize } from '../game/zoneGrid';
@@ -40,11 +40,11 @@ export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHe
       {(isHead || isMgr) && <button className="primary big head-btn" onClick={onHead}>👔 หน้าหัวหน้า · ติดตามทีม + ขอเปลี่ยน LM{(s.lmRequests ?? []).some(r => r.deptId === deptId && r.status === 'pending') ? ' · 📨 รออนุมัติ' : ''}</button>}
       <div className="kpis">
         <div><small>LM สัปดาห์นี้</small><b>{score.pct}%</b><small>{score.done}/{score.expected} ครั้ง</small></div>
-        <div><small>⭐ ระดับทีม</small><b>{lvl}/50</b><small>คะแนน LM ×{LEVEL_MULT[lvl]}</small></div>
+        <div><small>⭐ ระดับทีม</small><b>{lvl}/{TEAM_MAX_LEVEL}</b><small>คะแนน LM ×{LEVEL_MULT[lvl]}</small></div>
         <div><small>อิฐทีม</small><b>🧱 {fmtInt(bricks)}</b><small>ทุกคนซื้อของแต่งได้</small></div>
       </div>
       <div className="team-lv">
-        <div className="tl-head"><b>⭐ {teamTitle(lvl)} · Lv {lvl}/50</b><small>{team.max ? 'เลเวลสูงสุดแล้ว 🎉 กองทุนยังสะสมต่อได้' : `กองทุน ${fmt(team.fund)}/${fmt(team.need)}`}</small></div>
+        <div className="tl-head"><b>⭐ {teamTitle(lvl)} · Lv {lvl}/{TEAM_MAX_LEVEL}</b><small>{team.max ? 'เลเวลสูงสุดแล้ว 🎉 กองทุนยังสะสมต่อได้' : `กองทุน ${fmt(team.fund)}/${fmt(team.need)}`}</small></div>
         {today >= TRIAL_LEVEL_GIFT.from && today <= TRIAL_LEVEL_GIFT.to && members.length > 0 && (() => {
           const got = (s.teamGiftDays?.[deptId] ?? []).includes(today);
           const left = members.filter(u => !activeOn(s, u.id, today) || pendingDailyLms(s, u.id, today).length > 0).length;

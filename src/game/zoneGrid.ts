@@ -1,7 +1,10 @@
 import { BIG_DECOS } from './catalog';
 
-/** Zone platform grows with team level: 9×9 (Lv1–4), 11×11 (Lv5–8), 13×13 (Lv9–10). One grid cell = 1 unit. */
-export const zoneSize = (level: number) => 9 + 2 * Math.floor((Math.min(10, Math.max(1, level)) - 1) / 4);
+/** Zone platform grows with team stage: 9×9 (stage 1–4), 11×11 (5–8), 13×13 (9–12), v0.27 15×15 from stage 13 (team Lv61+). One grid cell = 1 unit. */
+export const ZONE_BIG_STAGE = 13;
+export const zoneSize = (level: number) => (level >= ZONE_BIG_STAGE ? 15 : 9 + 2 * Math.floor((Math.min(10, Math.max(1, level)) - 1) / 4));
+/** v0.27: a 15×15 zone grows outward (away from the plaza and the other row of zones) so the streets between zones stay as wide as before. */
+export const zoneShift = (level: number) => (level >= ZONE_BIG_STAGE ? 1 : 0);
 export const zoneHalf = (level: number) => (zoneSize(level) - 1) / 2;
 /** House footprint (centered on x=0) grows a little every level. */
 export function houseRect(level: number) {

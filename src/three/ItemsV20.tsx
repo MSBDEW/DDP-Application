@@ -1,6 +1,7 @@
 /** v0.20: meshes for the 30 new personal items (hats, face, back, outfits, hand). */
 import { useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { HatV27, FaceV27, BackV27, HandV27, SuitDetailV27 } from './ItemsV27';
 
 const PI = Math.PI;
 type V3 = [number, number, number];
@@ -19,7 +20,7 @@ export function HatV20({ id, color }: { id?: string; color: string }) {
     case 'viking': return <group position={[0, 1.15, 0]}><M c="#9ca3af" metal={0.8} rough={0.3}><sphereGeometry args={[0.36, 16, 10, 0, PI * 2, 0, PI / 2]} /></M><M c="#6b7280" metal={0.8}><cylinderGeometry args={[0.37, 0.37, 0.06, 20, 1, true]} /></M>{[-1, 1].map(k => <M key={k} p={[k * 0.38, 0.22, 0]} r={[0, 0, -k * 0.6]} c="#fef3c7"><coneGeometry args={[0.07, 0.36, 10]} /></M>)}</group>;
     case 'astronaut': return <group position={[0, 0.98, 0]}><M c="#e0f2fe" op={0.35} metal={0.5} rough={0.05}><sphereGeometry args={[0.46, 20, 16]} /></M><M p={[0, -0.36, 0]} c="#f8fafc"><torusGeometry args={[0.3, 0.07, 8, 20]} /></M><M p={[0.3, 0.32, 0]} c="#ef4444" e="#ef4444"><sphereGeometry args={[0.035, 8, 6]} /></M></group>;
     case 'chada': return <group position={[0, 1.2, 0]}><M c="#fbbf24" metal={0.9} rough={0.2} e="#b45309" ei={0.25}><cylinderGeometry args={[0.24, 0.32, 0.18, 16]} /></M>{[0.15, 0.3, 0.44].map((y, i) => <M key={y} p={[0, y + 0.06, 0]} c="#fbbf24" metal={0.9} rough={0.2} e="#b45309" ei={0.25}><cylinderGeometry args={[0.17 - i * 0.05, 0.22 - i * 0.05, 0.14, 14]} /></M>)}<M p={[0, 0.78, 0]} c="#fbbf24" metal={0.9} rough={0.2} e="#b45309" ei={0.3}><coneGeometry args={[0.06, 0.35, 10]} /></M><M p={[0, 0.06, 0.3]} c="#dc2626" e="#dc2626" ei={0.5}><sphereGeometry args={[0.04, 8, 6]} /></M></group>;
-    default: return null;
+    default: return <HatV27 id={id} color={color} />;
   }
 }
 
@@ -30,7 +31,7 @@ export function FaceV20({ id }: { id?: string }) {
     case 'monocle': return <group position={[0.1, 1.0, 0.31]}><M c="#fbbf24" metal={0.9} rough={0.2}><torusGeometry args={[0.07, 0.012, 8, 18]} /></M><M c="#e0f2fe" op={0.4}><circleGeometry args={[0.065, 16]} /></M><M p={[0.05, -0.15, -0.02]} c="#fbbf24"><cylinderGeometry args={[0.004, 0.004, 0.22, 4]} /></M></group>;
     case 'vr': return <group position={[0, 1.0, 0.3]}><M c="#f8fafc"><boxGeometry args={[0.44, 0.17, 0.14]} /></M><M p={[0, 0, 0.072]} c="#6366f1" e="#818cf8" ei={1.2}><planeGeometry args={[0.38, 0.11]} /></M><M p={[0, 0.02, -0.2]} c="#1f2937"><torusGeometry args={[0.3, 0.025, 6, 22]} /></M></group>;
     case 'starglasses': return <group position={[0, 1.0, 0.31]}>{[-0.11, 0.11].map(x => <M key={x} p={[x, 0, 0]} c="#ec4899" e="#ec4899" ei={0.8}><circleGeometry args={[0.09, 5]} /></M>)}<M c="#ec4899"><boxGeometry args={[0.06, 0.015, 0.01]} /></M></group>;
-    default: return null;
+    default: return <FaceV27 id={id} />;
   }
 }
 
@@ -43,7 +44,7 @@ export function BackV20({ id, color }: { id?: string; color: string }) {
     case 'guitar': return <group position={[0, 0.55, -0.3]} rotation={[0, 0, -0.5]}><M c="#b45309" s={[1, 1.2, 0.35]}><sphereGeometry args={[0.18, 14, 10]} /></M><M p={[0, -0.12, 0]} c="#92400e" s={[1, 1, 0.35]}><sphereGeometry args={[0.21, 14, 10]} /></M><M p={[0, 0.36, 0]} c="#3f2a14"><boxGeometry args={[0.05, 0.42, 0.03]} /></M><M p={[0, 0, -0.07]} c="#1f2937"><circleGeometry args={[0.05, 12]} /></M></group>;
     case 'butterfly': return <group ref={flap} position={[0, 0.62, -0.26]}>{[-1, 1].map(k => <group key={k}><M p={[k * 0.22, 0.08, 0]} s={[1, 1.2, 0.1]} c="#a855f7" e="#c084fc" ei={0.4}><sphereGeometry args={[0.18, 12, 10]} /></M><M p={[k * 0.17, -0.16, 0]} s={[1, 1, 0.1]} c="#f472b6" e="#f472b6" ei={0.3}><sphereGeometry args={[0.12, 12, 10]} /></M></group>)}</group>;
     case 'dragonwings': return <group ref={flap} position={[0, 0.62, -0.26]}>{[-1, 1].map(k => <group key={k}><M p={[k * 0.34, 0.12, 0]} r={[0, 0, k * 0.35]} s={[1.5, 1, 0.08]} c="#7f1d1d" e="#dc2626" ei={0.35}><coneGeometry args={[0.25, 0.55, 3]} /></M><M p={[k * 0.5, 0.36, 0]} r={[0, 0, -k * 0.9]} c="#450a0a"><coneGeometry args={[0.03, 0.14, 6]} /></M></group>)}</group>;
-    default: return null;
+    default: return <BackV27 id={id} color={color} />;
   }
 }
 
@@ -58,7 +59,7 @@ export function HandV20({ id, color }: { id?: string; color: string }) {
     case 'megaphone': return <group position={[0, 0.06, 0.08]} rotation={[PI / 2, 0, 0]}><M c="#f8fafc"><cylinderGeometry args={[0.04, 0.12, 0.25, 14, 1, true]} /></M><M p={[0, -0.09, 0.05]} c="#ef4444"><boxGeometry args={[0.04, 0.04, 0.1]} /></M></group>;
     case 'laptop': return <group position={[0, 0.0, 0.1]}><M c="#9ca3af" metal={0.7} rough={0.3}><boxGeometry args={[0.26, 0.015, 0.18]} /></M><group position={[0, 0.0, -0.09]} rotation={[-1.3, 0, 0]}><M p={[0, 0, -0.09]} c="#9ca3af" metal={0.7}><boxGeometry args={[0.26, 0.012, 0.18]} /></M><M p={[0, 0.008, -0.09]} r={[-PI / 2, 0, 0]} c="#22d3ee" e="#06b6d4" ei={0.9}><planeGeometry args={[0.23, 0.15]} /></M></group></group>;
     case 'neonwand': return <group position={[0, 0.05, 0]}><M p={[0, 0.18, 0]} c="#a855f7" e="#a855f7" ei={1.5}><cylinderGeometry args={[0.012, 0.012, 0.38, 6]} /></M><group ref={g} position={[0, 0.42, 0]}><M c="#fde047" e="#facc15" ei={2}><octahedronGeometry args={[0.07]} /></M><M c="#f0abfc" e="#e879f9" ei={1.5} op={0.7}><torusGeometry args={[0.11, 0.008, 6, 20]} /></M></group></group>;
-    default: return null;
+    default: return <HandV27 id={id} color={color} />;
   }
 }
 
@@ -80,6 +81,6 @@ export function SuitDetailV20({ id, color, w }: { id?: string; color: string; w:
     case 'thaisilk': return <group><M p={[0, 0.48, r * 0.92]} c="#fbbf24" metal={0.8} rough={0.3}><boxGeometry args={[0.04, 0.38, 0.01]} /></M>{[0.35, 0.47, 0.59].map(y => <M key={y} p={[0, y, r * 0.95]} c="#fde68a" metal={0.9} rough={0.2}><sphereGeometry args={[0.018, 8, 6]} /></M>)}<M p={[0, 0.3, 0]} c="#fbbf24" metal={0.8}><cylinderGeometry args={[r + 0.01, r + 0.01, 0.04, 16, 1, true]} /></M></group>;
     case 'santasuit': return <group><M p={[0, 0.32, 0]} c="#111111"><cylinderGeometry args={[r + 0.012, r + 0.012, 0.06, 16, 1, true]} /></M><M p={[0, 0.32, r + 0.015]} c="#fbbf24" metal={0.9}><boxGeometry args={[0.08, 0.06, 0.01]} /></M><M p={[0, 0.48, r * 0.92]} c="#f8fafc"><boxGeometry args={[0.07, 0.3, 0.02]} /></M><M p={[0, 0.69, 0]} r={[PI / 2, 0, 0]} c="#f8fafc"><torusGeometry args={[0.14, 0.04, 6, 16]} /></M></group>;
     case 'astrosuit': return <group><M p={[0, 0.52, r * 0.93]} c="#cbd5e1"><boxGeometry args={[0.2, 0.14, 0.04]} /></M>{['#ef4444', '#22c55e', '#3b82f6'].map((c, i) => <M key={c} p={[-0.06 + i * 0.06, 0.53, r * 0.93 + 0.025]} c={c} e={c} ei={1}><sphereGeometry args={[0.015, 6, 6]} /></M>)}<M p={[-0.12, 0.62, r * 0.88]} c="#1d4ed8"><planeGeometry args={[0.07, 0.05]} /></M><M p={[0, 0.5, -r - 0.06]} c="#e2e8f0"><boxGeometry args={[0.34, 0.4, 0.14]} /></M></group>;
-    default: return null;
+    default: return <SuitDetailV27 id={id} color={color} w={w} />;
   }
 }

@@ -50,8 +50,8 @@ export function activeLms(deptId?: DeptId): LeadMeasure[] {
 }
 export const nextLmCode = (deptId: DeptId) => `LM${Math.max(0, ...[...LMS.map(l => LM_CUSTOM[l.id] ?? l), ...Object.values(LM_CUSTOM)].filter(l => l.deptId === deptId).map(codeNo)) + 1}`;
 
-export interface Decoration { id: string; nameTh: string; cost: number; emoji: string; tier: 'common' | 'rare' | 'landmark' | 'legend'; minLevel: number; added?: string; tree?: boolean }
-/** Zone decorations unlock by TEAM level (1–50, v0.19); bought with team bricks by any member and placed on the zone grid. */
+export interface Decoration { id: string; nameTh: string; cost: number; emoji: string; tier: 'common' | 'rare' | 'landmark' | 'legend' | 'mythic'; minLevel: number; added?: string; tree?: boolean }
+/** Zone decorations unlock by TEAM level (1–80 since v0.27; 1–50 in v0.19); bought with team bricks by any member and placed on the zone grid. */
 export const DECORATIONS: Decoration[] = ([
   { id: 'flowers', nameTh: 'แปลงดอกไม้', cost: 60, emoji: '🌷', tier: 'common', minLevel: 1 },
   { id: 'tree', nameTh: 'ต้นไม้', cost: 60, emoji: '🌳', tier: 'common', minLevel: 1 },
@@ -131,24 +131,75 @@ export const DECORATIONS: Decoration[] = ([
   { id: 't_willow', nameTh: 'ต้นหลิวลู่ลม', cost: 680, emoji: '🍃', tier: 'landmark', minLevel: 32, added: '0.20', tree: true },
   { id: 't_bodhi', nameTh: 'ต้นโพธิ์ใหญ่', cost: 1180, emoji: '🌳', tier: 'landmark', minLevel: 40, added: '0.20', tree: true },
   { id: 't_crystal', nameTh: 'ต้นไม้คริสตัลเรืองแสง', cost: 980, emoji: '💎', tier: 'legend', minLevel: 47, added: '0.20', tree: true },
+  { id: 'asrs', nameTh: 'คลังสินค้าอัตโนมัติ AS/RS', cost: 1500, emoji: '🏭', tier: 'mythic', minLevel: 51, added: '0.27' },
+  { id: 'parcellocker', nameTh: 'ตู้รับพัสดุอัจฉริยะ', cost: 1300, emoji: '🗃️', tier: 'mythic', minLevel: 52, added: '0.27' },
+  { id: 'evtruck', nameTh: 'รถบรรทุกไฟฟ้า EV', cost: 1540, emoji: '🚛', tier: 'mythic', minLevel: 53, added: '0.27' },
+  { id: 'vintagelamp', nameTh: 'โคมไฟถนนวินเทจ', cost: 1320, emoji: '🏮', tier: 'mythic', minLevel: 54, added: '0.27' },
+  { id: 'futsal', nameTh: 'สนามฟุตซอลทีม', cost: 1580, emoji: '⚽', tier: 'mythic', minLevel: 55, added: '0.27' },
+  { id: 'deliverybot', nameTh: 'หุ่นยนต์ส่งพัสดุ', cost: 1360, emoji: '🤖', tier: 'mythic', minLevel: 56, added: '0.27' },
+  { id: 't_chamchuri', nameTh: 'ต้นจามจุรียักษ์', cost: 1620, emoji: '🌳', tier: 'mythic', minLevel: 57, added: '0.27', tree: true },
+  { id: 'tuktuk', nameTh: 'รถตุ๊กตุ๊กทีม', cost: 1400, emoji: '🛺', tier: 'mythic', minLevel: 58, added: '0.27' },
+  { id: 'clocktower', nameTh: 'หอนาฬิกา', cost: 1660, emoji: '🕰️', tier: 'mythic', minLevel: 59, added: '0.27' },
+  { id: 'controltower', nameTh: 'หอควบคุมการขนส่ง', cost: 1700, emoji: '🗼', tier: 'mythic', minLevel: 60, added: '0.27' },
+  { id: 'icecart', nameTh: 'รถเข็นไอศกรีม', cost: 1440, emoji: '🍦', tier: 'mythic', minLevel: 61, added: '0.27' },
+  { id: 'lighthouse', nameTh: 'ประภาคาร', cost: 1740, emoji: '🗼', tier: 'mythic', minLevel: 62, added: '0.27' },
+  { id: 'dronehub', nameTh: 'สถานีชาร์จโดรน', cost: 1480, emoji: '🛸', tier: 'mythic', minLevel: 63, added: '0.27' },
+  { id: 'pool', nameTh: 'สระว่ายน้ำ', cost: 1780, emoji: '🏊', tier: 'mythic', minLevel: 64, added: '0.27' },
+  { id: 'trainloco', nameTh: 'หัวรถจักรรถไฟสินค้า', cost: 1820, emoji: '🚂', tier: 'mythic', minLevel: 65, added: '0.27' },
+  { id: 'basketball', nameTh: 'แป้นบาสเกตบอล', cost: 1520, emoji: '🏀', tier: 'mythic', minLevel: 66, added: '0.27' },
+  { id: 'japangarden', nameTh: 'สวนหินญี่ปุ่น', cost: 1860, emoji: '🎍', tier: 'mythic', minLevel: 67, added: '0.27' },
+  { id: 'cargoship', nameTh: 'ท่าเรือพร้อมเรือขนตู้สินค้า', cost: 1900, emoji: '🚢', tier: 'mythic', minLevel: 68, added: '0.27' },
+  { id: 'gong', nameTh: 'ฆ้องชัยทีม', cost: 1560, emoji: '🥁', tier: 'mythic', minLevel: 69, added: '0.27' },
+  { id: 'solarfarm', nameTh: 'ฟาร์มโซลาร์', cost: 1940, emoji: '☀️', tier: 'mythic', minLevel: 70, added: '0.27' },
+  { id: 'cargoplane', nameTh: 'เครื่องบินขนส่งสินค้า', cost: 1980, emoji: '✈️', tier: 'mythic', minLevel: 71, added: '0.27' },
+  { id: 'glassdome', nameTh: 'โดมกระจกพฤกษศาสตร์', cost: 2020, emoji: '🔮', tier: 'mythic', minLevel: 72, added: '0.27' },
+  { id: 'mascot', nameTh: 'มาสคอตทีมยักษ์', cost: 2060, emoji: '🧸', tier: 'mythic', minLevel: 73, added: '0.27' },
+  { id: 'hologlobe', nameTh: 'ลูกโลกโฮโลแกรม', cost: 1600, emoji: '🌐', tier: 'mythic', minLevel: 74, added: '0.27' },
+  { id: 'thaisala', nameTh: 'ศาลาไทยจัตุรมุข', cost: 2100, emoji: '🛕', tier: 'mythic', minLevel: 75, added: '0.27' },
+  { id: 'bullettrain', nameTh: 'รถไฟความเร็วสูงจำลอง', cost: 2140, emoji: '🚄', tier: 'mythic', minLevel: 76, added: '0.27' },
+  { id: 'auroratower', nameTh: 'หอคอยแสงออโรร่า', cost: 2180, emoji: '🌈', tier: 'mythic', minLevel: 77, added: '0.27' },
+  { id: 'goldfountain', nameTh: 'น้ำพุทองคำ', cost: 2220, emoji: '⛲', tier: 'mythic', minLevel: 78, added: '0.27' },
+  { id: 'diamondtree', nameTh: 'ต้นไม้เพชร', cost: 1700, emoji: '💎', tier: 'mythic', minLevel: 79, added: '0.27' },
+  { id: 'legendstatue', nameTh: 'รูปปั้นทองทีมตำนาน', cost: 2400, emoji: '🏆', tier: 'mythic', minLevel: 80, added: '0.27' },
 ] as Decoration[]).sort((x, y) => x.minLevel - y.minLevel)
 /** Before v0.19: [cost, team level 1–10]. */
 export const DECORATIONS_V18: Record<string, [number, number]> = { flowers: [25, 1], tree: [30, 1], bench: [35, 1], lamp: [40, 2], flag: [60, 2], pallets: [80, 3], kiosk: [110, 3], forklift: [120, 4], arch: [160, 4], neon: [180, 5], fountain: [200, 5], solar: [220, 6], gazebo: [260, 6], drone: [300, 7], truck: [350, 7], statue: [400, 8], windmill: [450, 8], balloon: [500, 9], trophy: [600, 9], ferris: [700, 10], rocket: [800, 10] };
 /** Decorations that take a 2×2 block of grid cells. */
-export const BIG_DECOS = new Set(['balloon', 'billboard', 'busstop', 'container', 'conveyor', 'dock', 'drone', 'ferris', 'fountain', 'gazebo', 'greenhouse', 'helipad', 'racking', 'rocket', 'statue', 'trophy', 'truck', 'watertower', 'wigmonument', 'windmill', 'airship', 'aquarium', 'crane', 'foodtruck', 'goldtruck', 'pavilion', 'playground', 'pond', 'skygarden', 'stage', 'tent', 'tram', 't_bodhi']);
-/** Team level (1–50, v0.19) multiplies every LM coin reward earned by that team: +1% per level, ×1.49 at Lv50. index = level */
-export const LEVEL_MULT = Array.from({ length: 51 }, (_, i) => (i <= 1 ? 1 : Math.round((1 + 0.01 * (i - 1)) * 100) / 100));
-export const TEAM_MAX_LEVEL = 50;
-/** House and zone grow one stage (1–10) every 5 team levels. */
-export const teamStage = (level: number) => Math.min(10, Math.max(1, Math.ceil(level / 5)));
-/** Team fund (donated coins, headcount-adjusted) needed to go from level L to L+1 — Lv1→50 ≈ 9,800 in total. */
-export const teamLevelCost = (level: number) => 80 + 5 * (level - 1);
-/** Pets unlock at character Lv15: the first pick is free, every change after that costs coins. */
-export const PETS = [
-  { id: 'dog', nameTh: 'สุนัข', emoji: '🐕' }, { id: 'cat', nameTh: 'แมว', emoji: '🐈' }, { id: 'bird', nameTh: 'นก', emoji: '🐦' },
-  { id: 'robot', nameTh: 'หุ่นยนต์', emoji: '🤖' }, { id: 'ship', nameTh: 'ยานบิน', emoji: '🛸' }, { id: 'drone', nameTh: 'โดรน', emoji: '🚁' },
-] as const;
-export const PET_LEVEL = 15; export const PET_CHANGE_COST = 150;
+export const BIG_DECOS = new Set(['balloon', 'billboard', 'busstop', 'container', 'conveyor', 'dock', 'drone', 'ferris', 'fountain', 'gazebo', 'greenhouse', 'helipad', 'racking', 'rocket', 'statue', 'trophy', 'truck', 'watertower', 'wigmonument', 'windmill', 'airship', 'aquarium', 'crane', 'foodtruck', 'goldtruck', 'pavilion', 'playground', 'pond', 'skygarden', 'stage', 'tent', 'tram', 't_bodhi', 'asrs', 'evtruck', 'futsal', 't_chamchuri', 'clocktower', 'controltower', 'lighthouse', 'pool', 'trainloco', 'japangarden', 'cargoship', 'solarfarm', 'cargoplane', 'glassdome', 'mascot', 'thaisala', 'bullettrain', 'auroratower', 'goldfountain', 'legendstatue']);
+export const TEAM_MAX_LEVEL = 80;
+/** Team level multiplies every LM coin reward earned by that team: +1% per level up to ×1.49 at Lv50; v0.27 keeps ×1.49 for Lv51–80 (no coin inflation). index = level */
+export const LEVEL_MULT_CAP_LEVEL = 50;
+export const LEVEL_MULT = Array.from({ length: TEAM_MAX_LEVEL + 1 }, (_, i) => (i <= 1 ? 1 : Math.round((1 + 0.01 * (Math.min(i, LEVEL_MULT_CAP_LEVEL) - 1)) * 100) / 100));
+export const TEAM_MAX_STAGE = 16;
+/** House and zone grow one stage every 5 team levels: 1–10 up to Lv50, v0.27 adds stages 11–16 for Lv51–80. */
+export const teamStage = (level: number) => Math.min(TEAM_MAX_STAGE, Math.max(1, Math.ceil(level / 5)));
+/** Team fund (donated coins, headcount-adjusted) needed to go from level L to L+1. Lv1→50 unchanged: 80 + 5×(L−1) = 9,800.
+ *  v0.27 (Dew 2026-12-18): Lv50→80 = 325 + 18×(L−49) (343 … 865, 18,120 in total) so a team whose members donate ~50–60% of their coins reaches Lv80 around July 2027. */
+export const teamLevelCost = (level: number) => (level < 50 ? 80 + 5 * (level - 1) : 325 + 18 * (level - 49));
+export interface Pet { id: string; nameTh: string; emoji: string; price: number; minLevel: number; added?: string }
+/** v0.27 (Dew 2026-12-18): pets are bought with coins from character Lv20; each pet has its own price and level. A bought pet is kept,
+ *  switching between owned pets is free. Anyone who already had a pet before v0.27 keeps it free. */
+export const PETS: Pet[] = [
+  { id: 'dog', nameTh: 'สุนัข', emoji: '🐕', price: 200, minLevel: 20 },
+  { id: 'cat', nameTh: 'แมว', emoji: '🐈', price: 200, minLevel: 20 },
+  { id: 'bird', nameTh: 'นก', emoji: '🐦', price: 200, minLevel: 20 },
+  { id: 'rabbit', nameTh: 'กระต่าย', emoji: '🐇', price: 240, minLevel: 21, added: '0.27' },
+  { id: 'duck', nameTh: 'เป็ดน้อย', emoji: '🦆', price: 240, minLevel: 21, added: '0.27' },
+  { id: 'turtle', nameTh: 'เต่า', emoji: '🐢', price: 280, minLevel: 22, added: '0.27' },
+  { id: 'robot', nameTh: 'หุ่นยนต์', emoji: '🤖', price: 300, minLevel: 22 },
+  { id: 'minipig', nameTh: 'หมูแคระ', emoji: '🐖', price: 320, minLevel: 23, added: '0.27' },
+  { id: 'owl', nameTh: 'นกฮูก', emoji: '🦉', price: 340, minLevel: 24, added: '0.27' },
+  { id: 'drone', nameTh: 'โดรน', emoji: '🚁', price: 360, minLevel: 24 },
+  { id: 'penguin', nameTh: 'เพนกวิน', emoji: '🐧', price: 380, minLevel: 25, added: '0.27' },
+  { id: 'redpanda', nameTh: 'แพนด้าแดง', emoji: '🦝', price: 420, minLevel: 26, added: '0.27' },
+  { id: 'ship', nameTh: 'ยานบิน', emoji: '🛸', price: 450, minLevel: 26 },
+  { id: 'fox', nameTh: 'จิ้งจอก', emoji: '🦊', price: 460, minLevel: 27, added: '0.27' },
+  { id: 'elephant', nameTh: 'ช้างไทยน้อย', emoji: '🐘', price: 500, minLevel: 28, added: '0.27' },
+  { id: 'peacock', nameTh: 'นกยูง', emoji: '🦚', price: 550, minLevel: 28, added: '0.27' },
+  { id: 'minifork', nameTh: 'โฟล์คลิฟท์จิ๋ว', emoji: '🚜', price: 600, minLevel: 29, added: '0.27' },
+  { id: 'dragon', nameTh: 'มังกรน้อย', emoji: '🐉', price: 800, minLevel: 30, added: '0.27' },
+];
+export const PET_LEVEL = 20;
 export const FIREWORKS_COST = 50;
 
 /** Each player must take at least 2 LMs; a department with only 1 LM takes 1. */
@@ -160,7 +211,7 @@ export const SEASON_START = '2026-12-01'; export const SEASON_END = '2027-09-30'
 
 export type CosmeticSlot = 'hat' | 'face' | 'back' | 'suit' | 'hand';
 export interface Cosmetic { id: string; slot: CosmeticSlot; nameTh: string; emoji: string; price: number; minLevel: number; added?: string }
-/** Costumes unlock by character level (1–15); price 0 = free once unlocked. Managers can wear everything.
+/** Costumes unlock by character level (1–30 since v0.27); price 0 = free once unlocked. Managers can wear everything.
  *  v0.19: prices follow income (≈210 coins/week when every daily task is done); the whole wardrobe ≈ the coins earned by Lv15. */
 export const COSMETICS: Cosmetic[] = ([
   { id: 'cap', slot: 'hat', nameTh: 'หมวกแก๊ป', emoji: '🧢', price: 0, minLevel: 1 },
@@ -228,6 +279,37 @@ export const COSMETICS: Cosmetic[] = ([
   { id: 'astrosuit', slot: 'suit', nameTh: 'ชุดนักบินอวกาศ', emoji: '🧑‍🚀', price: 220, minLevel: 13, added: '0.20' },
   { id: 'dragonwings', slot: 'back', nameTh: 'ปีกมังกร', emoji: '🐉', price: 230, minLevel: 14, added: '0.20' },
   { id: 'chada', slot: 'hat', nameTh: 'ชฎาไทยสีทอง', emoji: '👑', price: 250, minLevel: 15, added: '0.20' },
+  { id: 'whitehelmet', slot: 'hat', nameTh: 'หมวกวิศวกรสีขาว', emoji: '⛑️', price: 260, minLevel: 16, added: '0.27' },
+  { id: 'techsuit', slot: 'suit', nameTh: 'ชุดช่างเทคนิคคลังสินค้า', emoji: '👷', price: 270, minLevel: 16, added: '0.27' },
+  { id: 'aviator', slot: 'face', nameTh: 'แว่นกันแดดนักบิน', emoji: '🕶️', price: 280, minLevel: 17, added: '0.27' },
+  { id: 'labelprinter', slot: 'hand', nameTh: 'เครื่องพิมพ์ฉลากพกพา', emoji: '🖨️', price: 290, minLevel: 17, added: '0.27' },
+  { id: 'hikingpack', slot: 'back', nameTh: 'เป้เดินป่า', emoji: '🎒', price: 300, minLevel: 18, added: '0.27' },
+  { id: 'beret', slot: 'hat', nameTh: 'หมวกเบเรต์', emoji: '🧑‍🎨', price: 300, minLevel: 18, added: '0.27' },
+  { id: 'thaishirt', slot: 'suit', nameTh: 'เสื้อเชิ้ตลายไทย', emoji: '👔', price: 320, minLevel: 19, added: '0.27' },
+  { id: 'parcel', slot: 'hand', nameTh: 'กล่องพัสดุ HAVI', emoji: '📦', price: 320, minLevel: 19, added: '0.27' },
+  { id: 'ngob', slot: 'hat', nameTh: 'งอบชาวนาไทย', emoji: '👒', price: 340, minLevel: 20, added: '0.27' },
+  { id: 'arglasses', slot: 'face', nameTh: 'แว่น AR สมาร์ทกลาส', emoji: '🥽', price: 350, minLevel: 20, added: '0.27' },
+  { id: 'freezersuit', slot: 'suit', nameTh: 'ชุดห้องเย็นเต็มยศ', emoji: '🥶', price: 360, minLevel: 21, added: '0.27' },
+  { id: 'parachute', slot: 'back', nameTh: 'ร่มชูชีพ', emoji: '🪂', price: 370, minLevel: 21, added: '0.27' },
+  { id: 'mic', slot: 'hand', nameTh: 'ไมค์พิธีกร', emoji: '🎤', price: 380, minLevel: 22, added: '0.27' },
+  { id: 'captain', slot: 'hat', nameTh: 'หมวกกัปตันนักบิน', emoji: '👨‍✈️', price: 390, minLevel: 22, added: '0.27' },
+  { id: 'f1suit', slot: 'suit', nameTh: 'ชุดนักแข่ง F1', emoji: '🏎️', price: 400, minLevel: 23, added: '0.27' },
+  { id: 'mustache', slot: 'face', nameTh: 'หนวดผู้ดี', emoji: '🥸', price: 400, minLevel: 23, added: '0.27' },
+  { id: 'velvetcape', slot: 'back', nameTh: 'ผ้าคลุมกำมะหยี่ราชา', emoji: '🟥', price: 420, minLevel: 24, added: '0.27' },
+  { id: 'goldpen', slot: 'hand', nameTh: 'ปากกาทองเซ็นสัญญา', emoji: '🖋️', price: 420, minLevel: 24, added: '0.27' },
+  { id: 'tuxedo', slot: 'suit', nameTh: 'ทักซิโด้', emoji: '🤵', price: 440, minLevel: 25, added: '0.27' },
+  { id: 'fedora', slot: 'hat', nameTh: 'หมวกเฟดอร่า', emoji: '🎩', price: 440, minLevel: 25, added: '0.27' },
+  { id: 'binoculars', slot: 'hand', nameTh: 'กล้องส่องทางไกล', emoji: '🔭', price: 460, minLevel: 26, added: '0.27' },
+  { id: 'cyberwings', slot: 'back', nameTh: 'ปีกเหล็กไซเบอร์', emoji: '🦾', price: 470, minLevel: 26, added: '0.27' },
+  { id: 'captainsuit', slot: 'suit', nameTh: 'ชุดกัปตันนักบิน', emoji: '👨‍✈️', price: 490, minLevel: 27, added: '0.27' },
+  { id: 'goldmask', slot: 'face', nameTh: 'หน้ากากทองงานกาลา', emoji: '🎭', price: 490, minLevel: 27, added: '0.27' },
+  { id: 'laurel', slot: 'hat', nameTh: 'มาลัยใบมะกอกทอง', emoji: '🌿', price: 510, minLevel: 28, added: '0.27' },
+  { id: 'goldtrophy', slot: 'hand', nameTh: 'ถ้วยแชมป์ทองคำ', emoji: '🏆', price: 530, minLevel: 28, added: '0.27' },
+  { id: 'bigbanner', slot: 'back', nameTh: 'ธงทีมสะพายหลัง', emoji: '🎏', price: 550, minLevel: 29, added: '0.27' },
+  { id: 'diamondglasses', slot: 'face', nameTh: 'แว่นเพชร', emoji: '💎', price: 550, minLevel: 29, added: '0.27' },
+  { id: 'chakkraphat', slot: 'suit', nameTh: 'ชุดไทยจักรพรรดิ', emoji: '🤴', price: 600, minLevel: 30, added: '0.27' },
+  { id: 'phoenix', slot: 'back', nameTh: 'ปีกฟินิกซ์', emoji: '🔥', price: 600, minLevel: 30, added: '0.27' },
+  { id: 'diamondcrown', slot: 'hat', nameTh: 'มงกุฎเพชร', emoji: '👑', price: 600, minLevel: 30, added: '0.27' },
 ] as Cosmetic[]).sort((x, y) => x.minLevel - y.minLevel)
 /** Before v0.19 (for the preview's "was" column). */
 export const COSMETICS_V18: Record<string, [number, number]> = { cap: [0, 1], beanie: [0, 1], helmet: [0, 1], glasses: [0, 1], clown: [30, 2], santa: [35, 3], cone: [40, 3], sunglasses: [50, 4], pallet: [60, 5], party: [70, 6], chicken: [80, 7], mask: [90, 8], durian: [100, 9], cape: [120, 10], tophat: [140, 11], wings: [150, 12], jetpack: [170, 13], banana: [180, 14], halo: [200, 14], crown: [250, 15] };

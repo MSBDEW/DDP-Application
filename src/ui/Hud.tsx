@@ -3,7 +3,7 @@ import { bkkDateKey } from '../game/time';
 import { session } from '../data/safeStorage';
 import { lazy, Suspense, useEffect, useState , useRef} from 'react';
 import { deptById, DEPARTMENTS, lmById, minLmsFor, PROFIT_TARGET, SEASON_START } from '../game/catalog';
-import { canHost, engagement, whole } from '../game/economy';
+import { canHost, engagement, PLAYER_MAX_LEVEL, whole } from '../game/economy';
 import { Avatar, bricksOf, coinsOf, lmDoneNow, streakOf, User, playerLevel, nudgesFor, pendingDailyLms, specialOf, unreadNews, REWARD, LAUNCH_GIFT, giftOpen, giftEligible, giftClaimed } from '../game/economy';
 import { DECORATIONS } from '../game/catalog';
 import { DailyChips, dailyItems, GuideSheet, QuizSheet, SpecialSheet } from './DailyUI';
@@ -148,7 +148,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
       <header className="topbar">
         <div className="who" onClick={openAvatar} title="แต่งตัวละคร">
           <div className="mini-av" style={{ borderColor: dept.color }}><Suspense fallback={null}><AvatarPreview avatar={user.avatar} color={dept.color} mini /></Suspense><span>✏️</span></div>
-          <div><b>{user.gameName}</b><small>{isMgr ? '👑 Manager' : isObs ? '👁 ผู้สังเกตการณ์' : <>Lv {pl.level}/15 · {dept.nameTh}{s.deptHead?.[user.deptId] === user.id ? ' · 👔 หัวหน้า' : ''}</>}</small>
+          <div><b>{user.gameName}</b><small>{isMgr ? '👑 Manager' : isObs ? '👁 ผู้สังเกตการณ์' : <>Lv {pl.level}/{PLAYER_MAX_LEVEL} · {dept.nameTh}{s.deptHead?.[user.deptId] === user.id ? ' · 👔 หัวหน้า' : ''}</>}</small>
             {!isMgr && !isObs && <i className="xp" title={pl.max ? 'Lv สูงสุด' : `EXP ${pl.into}/${pl.need}`}><i style={{ width: `${pl.max ? 100 : Math.round((pl.into / pl.need) * 100)}%`, background: dept.color }} /></i>}</div>
         </div>
         <div className="stats">
