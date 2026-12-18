@@ -6,7 +6,7 @@ import { shiftWeek, weekDays, weekMonday } from '../game/scoreboard';
 import { fmt, nowIso, uid, useGame, useNow, useStore } from './hooks';
 
 const EMOJIS = ['👏', '📣', '🔥', '❤️', '🎉', '💪'];
-const TABS = ['ป้ายแผนก', 'สรุป LM', 'คะแนน', 'ปัญหา', 'Quest', 'แท่นรางวัล', 'Commit'] as const;
+const TABS = ['ป้ายแผนก', 'สรุป LM', 'คะแนน', 'ปัญหา', 'กิจกรรม', 'แท่นรางวัล', 'Commit'] as const;
 const ST: Record<string, string> = { early: '⭐ ก่อนเวลา', on_time: '✅ ตรงเวลา', late: '🕓 เข้าช้า', shift: '🏭 เข้ากะ (นับเข้าประชุม)' };
 
 export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: () => void; toast: (t: string, g?: boolean) => void }) {
@@ -84,7 +84,8 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
               </div>))}
             {!s.issues.some(i => i.status !== 'resolved') && <small className="muted">ไม่มีปัญหาค้าง 🎉</small>}
           </>}
-          {tab === 'Quest' && s.quests.map(q => (
+          {tab === 'กิจกรรม' && !s.quests.length && <small className="muted">ยังไม่มีกิจกรรมที่ต้องมอบรางวัล</small>}
+          {tab === 'กิจกรรม' && s.quests.map(q => (
             <div key={q.id} className="quest"><div><b>📜 {q.titleTh}</b><small>{q.deptId === 'all' ? 'ทุกแผนก' : deptById(q.deptId).nameTh} · รางวัล 🪙{q.rewardCoins} 🧱{q.rewardBricks}</small></div>
               <small>{q.completedBy.length ? '🏅 ' + q.completedBy.map(id => userById(s, id)?.gameName).join(', ') : 'ยังไม่มีผู้สำเร็จ'}</small>
               {isMgr && <div className="lm-act">

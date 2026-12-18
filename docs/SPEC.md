@@ -157,7 +157,7 @@ Target running time: ≤15 minutes, with a timer on screen.
 2. A player logs an LM on a phone in ≤ 10 s before the 3D scene finishes loading; coins and bricks update once, even with a double tap or offline retry.
 3. Bricks spent on a decoration appear in the district on a second device without reload.
 4. A completed pallet count shows alongside a WIG value above 1,350; a late proposal stays visible when the average meets 5 days; missing profit shows "รอข้อมูลผลกำไรจริง".
-5. A manager creates a quest; it appears on phones and on the Friday big screen; completing it pays the reward once.
+5. (v0.27) Quests are no longer created from the Manager page. The game reminds the Manager when no event ran for 14 days or engagement drops; Dew designs each event case by case with อีวี่, then presses "✅ สร้างกิจกรรมแล้ว" to reset the reminder.
 6. Two players on a PC and a phone join the plaza and see each other's avatars; an emoji reaction from one appears on the other within ~1 s; a department buys fireworks with bricks and both screens show them once.
 7. A player who joins the plaza before 16:05 is recorded as on time and rewarded once; one who never joins is recorded absent.
 8. A weekly LM still open on Friday triggers one reminder before 16:00; a logged one triggers none.

@@ -71,6 +71,8 @@ export interface GameState {
   fx: FxEvent[]; commitments: Commitment[]; nudges?: Nudge[];
   daily?: Record<string, Record<string, DailyRec>>; deptHead?: Partial<Record<DeptId, string>>; deptMinLms?: Partial<Record<DeptId, number>>; workCases?: Partial<Record<DeptId, Record<string, WorkCase>>>; shifts?: Record<string, Record<string, string>>; notices?: Notice[];
   announcements?: Announcement[]; specials?: Special[];
+  /** v0.27: events Dew and อีวี่ designed case by case; the Manager marks each one so the reminder resets. */
+  eventsDone?: { by: string; at: string; title?: string }[];
   /** Last time each user had the game open (playTick / seen), for showing who is in the city right now. */
   seen?: Record<string, string>;
   /** Password reset requests from the login page; the Manager confirms before the new password works. */
@@ -149,6 +151,7 @@ export type Action =
   | { type: 'buyFireworks'; userId: string; at: string; id: string }
   | { type: 'emoji'; userId: string; emoji: string; at: string; id: string }
   | { type: 'createQuest'; by: string; quest: Omit<Quest, 'completedBy'> }
+  | { type: 'markEventDone'; by: string; at: string; title?: string }
   | { type: 'completeQuest'; by: string; questId: string; userId: string; at: string }
   | { type: 'joinMeeting'; userId: string; at: string }
   | { type: 'leaveMeeting'; userId: string }
@@ -532,6 +535,11 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
     case 'createQuest':
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
       return ok({ quests: [...s.quests, { ...a.quest, completedBy: [] }] });
+    case 'markEventDone': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const title = a.title?.trim();
+      return ok({ eventsDone: [...(s.eventsDone ?? []), { by: a.by, at: a.at, ...(title ? { title } : {}) }] });
+    }
     case 'completeQuest': {
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
       const q = s.quests.find(x => x.id === a.questId); const u = userById(s, a.userId);
