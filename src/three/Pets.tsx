@@ -1,8 +1,9 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group } from 'three';
+import { PetMeshV27 } from './PetsV27';
 
-/** v0.19 pets (unlocked at character Lv15). Each idles with its own little animation beside its owner. */
+/** Pets (v0.19; bought from character Lv20 since v0.27). Each idles with its own little animation beside its owner. */
 const M = ({ c, e = 0, m = 0, r = 0.6 }: { c: string; e?: number; m?: number; r?: number }) =>
   <meshStandardMaterial color={c} emissive={e ? c : '#000'} emissiveIntensity={e} metalness={m} roughness={r} />;
 
@@ -44,7 +45,7 @@ export function PetMesh({ id, position = [0, 0, 0], scale = 1 }: { id?: string; 
     case 'drone': body = <group><mesh><boxGeometry args={[0.12, 0.05, 0.12]} /><M c="#1f2937" /></mesh><mesh position={[0, -0.03, 0.05]}><sphereGeometry args={[0.025, 8, 6]} /><M c="#22d3ee" e={1.5} /></mesh>
       {[0, 1].map(i => <mesh key={i} rotation={[0, Math.PI / 4 + (i * Math.PI) / 2, 0]}><boxGeometry args={[0.36, 0.015, 0.02]} /><M c="#475569" /></mesh>)}
       <group ref={prop}>{[[0.13, 0.13], [-0.13, 0.13], [0.13, -0.13], [-0.13, -0.13]].map(([x, z]) => <mesh key={`${x}${z}`} position={[x, 0.03, z]}><boxGeometry args={[0.14, 0.005, 0.02]} /><M c="#e2e8f0" /></mesh>)}</group></group>; break;
-    default: return null;
+    default: return <PetMeshV27 id={id} position={position} scale={scale} />;
   }
   return <group ref={g} position={position} scale={scale}>{body}</group>;
 }

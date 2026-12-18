@@ -15,7 +15,7 @@ describe('v0.20 catalog', () => {
     expect(new Set(c.map(x => x.slot))).toEqual(new Set(['hat', 'face', 'back', 'suit', 'hand']));
     for (const slot of ['hat', 'face', 'back', 'suit', 'hand']) expect(c.filter(x => x.slot === slot).length).toBeGreaterThanOrEqual(5);
     expect(new Set(d.map(x => x.tier)).size).toBe(4);
-    expect(COSMETICS).toHaveLength(65); expect(DECORATIONS).toHaveLength(78);
+    expect(COSMETICS.filter(x => (x.added ?? '') <= '0.20')).toHaveLength(65); expect(DECORATIONS.filter(x => (x.added ?? '') <= '0.20')).toHaveLength(78);
   });
   test('ids are unique, lists are sorted by unlock level, big decorations are known', () => {
     expect(new Set(COSMETICS.map(x => x.id)).size).toBe(COSMETICS.length);
@@ -24,7 +24,7 @@ describe('v0.20 catalog', () => {
     for (const id of ['pond', 'tent', 'foodtruck', 'playground', 'pavilion', 'tram', 'stage', 'aquarium', 'crane', 'airship', 'goldtruck', 'skygarden']) expect(BIG_DECOS.has(id)).toBe(true);
   });
   test('13 tree decorations with different shapes, spread from Lv1 to Lv47', () => {
-    const t = DECORATIONS.filter(x => x.tree);
+    const t = DECORATIONS.filter(x => x.tree && x.added === '0.20');
     expect(t).toHaveLength(13); expect(t.every(x => x.id.startsWith('t_') && x.added === '0.20')).toBe(true);
     expect(Math.min(...t.map(x => x.minLevel))).toBe(1); expect(Math.max(...t.map(x => x.minLevel))).toBe(47);
     expect(new Set(t.map(x => x.tier)).size).toBe(4);

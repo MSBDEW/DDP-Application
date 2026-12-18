@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
-import { BROWS, COSMETICS, CosmeticSlot, deptById, EYES, FACE_SHAPES, FACIAL, HAIR_COLORS, HAIR_STYLES, MOUTHS, NOSES, PET_CHANGE_COST, PET_LEVEL, PETS } from '../game/catalog';
-import { Avatar, coinsOf, playerLevel, User } from '../game/economy';
+import { BROWS, COSMETICS, CosmeticSlot, deptById, EYES, FACE_SHAPES, FACIAL, HAIR_COLORS, HAIR_STYLES, MOUTHS, NOSES, PET_LEVEL, PETS } from '../game/catalog';
+import { Avatar, coinsOf, petsOwned, PLAYER_MAX_LEVEL, playerLevel, User } from '../game/economy';
 import { fmt, nowIso, useGame, useStore } from './hooks';
 
 const AvatarPreview = lazy(() => import('./AvatarPreview').then(m => ({ default: m.AvatarPreview })));
@@ -87,13 +87,15 @@ export function AvatarEditor({ user, value, onChange, toast }: { user: User; val
       {tab === 'หลัง/ชุด' && items(['back', 'suit'])}
       {tab === 'ถือ' && items(['hand'])}
       {tab === 'สัตว์เลี้ยง' && <div className="shop-grid">{PETS.map(p => {
-        const locked = !isMgr && lvl < PET_LEVEL; const on = me.pet === p.id; const cost = me.pet && !on && !isMgr ? PET_CHANGE_COST : 0;
+        const need = Math.max(PET_LEVEL, p.minLevel); const has = isMgr || petsOwned(me).includes(p.id);
+        const locked = !has && lvl < need; const on = me.pet === p.id;
         return <button key={p.id} className={'shop ' + (on ? 'on ' : '') + (locked ? 'locked' : '')} onClick={() => {
-          if (locked) return toast(`สัตว์เลี้ยงปลดล็อกเมื่อตัวละครถึง Lv${PET_LEVEL} (ตอนนี้ Lv${lvl})`);
-          if (on) return;
+          if (locked) return toast(`${p.nameTh} ปลดล็อกเมื่อตัวละครถึง Lv${need} (ตอนนี้ Lv${lvl})`);
+          if (on) { const e = store.dispatch({ type: 'setPet', userId: user.id, pet: '', at: nowIso() }); return e ? toast(e) : toast(`${p.emoji} พักสัตว์เลี้ยงไว้ที่บ้านแล้ว`); }
+          if (!has && coins < p.price) return toast(`ต้องใช้ 🪙${p.price} (มี ${fmt(coins)})`);
           const e = store.dispatch({ type: 'setPet', userId: user.id, pet: p.id, at: nowIso() }); e ? toast(e) : toast(`${p.emoji} ${p.nameTh} จะเดินตามคุณทุกที่แล้ว!`, true);
-        }}><span className="emo">{p.emoji}</span>{p.nameTh}<b>{locked ? `🔒 Lv${PET_LEVEL}` : on ? 'ตัวของฉัน' : cost ? `เปลี่ยน 🪙${cost}` : 'เลือกฟรี'}</b></button>; })}</div>}
-      <p className="hint">{isMgr ? '👑 Manager ใช้ชุดได้ทุกแบบ' : `ตัวละคร Lv${lvl}/15 · ชุดพิเศษลองใส่ได้ก่อนซื้อ ปลดล็อกตามเลเวล แลกด้วยเหรียญ 🪙 และขายคืนได้ราคาเดิม`}</p>
+        }}><span className="emo">{p.emoji}</span>{p.nameTh}<b>{locked ? `🔒 Lv${need}` : on ? 'ตัวของฉัน' : has ? 'สลับฟรี' : `ซื้อ 🪙${p.price}`}</b></button>; })}</div>}
+      <p className="hint">{isMgr ? '👑 Manager ใช้ชุดได้ทุกแบบ' : `ตัวละคร Lv${lvl}/${PLAYER_MAX_LEVEL} · ชุดพิเศษลองใส่ได้ก่อนซื้อ ปลดล็อกตามเลเวล แลกด้วยเหรียญ 🪙 และขายคืนได้ราคาเดิม`}</p>
     </div>
   );
 }

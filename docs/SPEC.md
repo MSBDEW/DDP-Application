@@ -416,3 +416,14 @@ Dew: the number column should show only cases staff added with "เพิ่ม�
 
 ## §42 v0.26.3 — Give back personal levels lost in the 14 Dec fault (16 Dec 2026)
 Dew asked to return personal Lv lost while the system had problems. Findings: all 16 recorded launch-gift claims still carry their bonus XP; the 15 Dec rollback was fully replayed. The one gap is YIE (Assets): eligible (played 9–12 Dec), in the game 07:34 and 10:17 on 14 Dec, but no gift claim survived — the claim fell in the 10:30–12:48 window wiped on 14 Dec. New Manager-only `restoreGift {by,userId,xp,at}`: +xp bonus (1,570 = what Assets peers Preaw/Ying got) + 400 coins, no second team brick gift; refuses if already claimed or not eligible. Applied to YIE.
+
+## §43 v0.27.0 — Team Lv80, character Lv30, more items and pets (18 Dec 2026)
+Dew asked: team max Lv80, character max Lv30, more realistic and interesting outfits and team decorations, pets buyable from Lv20, more pets. Fairness across teams stays the priority; numbers stay whole (no decimals).
+- Character Lv1–15 unchanged (5,400 EXP); Lv16–30 a flat 500 EXP each → Lv30 = 12,900 EXP (~38 weeks of every daily task, late Aug 2027). `PLAYER_MAX_LEVEL = 30`.
+- Team Lv1–80, same cost formula 80 + 5×(Lv−1): Lv1→50 = 9,800 (unchanged), Lv50→80 = 11,925 more; still headcount-adjusted so equally diligent teams arrive together.
+- LM coin multiplier stays capped at ×1.49 from Lv50 (no coin inflation; pending Dew's confirmation).
+- 16 team stages (every 5 Lv). Stages 11–16: flower hedges around the zone, gold gate at the front, 15×15 zone with glowing rim (Lv61+, Dew confirmed), searchlights, hologram ring, diamond crown. A 15×15 zone sits one unit further out (`districtPos`) so streets keep their width.
+- 31 new costumes for Lv16–30 (all five slots, 260–600 coins), 30 new team decorations for Lv51–80 (one per level, new tier `mythic`, 1,300–2,400 bricks).
+- Pets: 18 (6 old + 12 new), each with a price (200–800) and level (20–30). Bought pets are kept in `User.pets` and switch free; `setPet ''` puts the pet away. A pet picked before v0.27 stays owned free (even below Lv20).
+- BUILD=28 (older tabs must refresh before writing, as the reducer rules changed).
+- Preview: `preview-v027.html?sec=costumes|decor|pets|stages|zone80` (dev only).
