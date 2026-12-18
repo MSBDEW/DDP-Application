@@ -1,6 +1,7 @@
 import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREWORKS_COST, LeadMeasure, LEVEL_MULT, lmById, LMS, minLmsFor, nextLmCode, PET_LEVEL, PETS, SEASON_START, setLmRegistry, TEAM_MAX_LEVEL, teamLevelCost, teamStage } from './catalog';
 import { dailyQuiz, specialQuiz } from './quiz';
 import { layoutZone } from './zoneGrid';
+import { Duel, DUEL, duelStatus, Hand, HANDS, HAND_INFO, handOf, resolveDuel } from './duel';
 import { festivalOf, SANTA_BRICKS } from './festival';
 import { EVENTS, eventEndIso, eventLive, eventStartIso, GameEvent } from './events';
 import { beforeFridayMeeting, bkkDateKey, bkkWeekday, isRestDay, isRestKey, isWorkday, workdaysPerWeek, fridaysOfMonth, isoWeekKey, meetingStatus, MeetingStatus, nextMeetingDay, occurrenceKey, prevDateKey, prevWeekKey } from './time';
@@ -33,7 +34,8 @@ export interface LmLog { key: string; userId: string; lmId: string; deptId: Dept
 export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; bricks: number; reason: string; at: string; gift?: boolean;
   /** v0.19: team-fund points from a donation (coins × headcount factor); fair = bricks already headcount-adjusted. */ fund?: number; fair?: boolean;
   /** v0.20.2: exact (unrounded) LM pay [coins, bricks] before rounding; whole-number pay carries the remainder within the week. */ lmExact?: [number, number];
-  /** v0.20.3: LM pay before the team multiplier, counted toward the weekly LM cap. */ lmBase?: number }
+  /** v0.20.3: LM pay before the team multiplier, counted toward the weekly LM cap. */ lmBase?: number;
+  /** v0.28: RPS duel coins and shield buys — personal coins only, never counted in rankings or team points. */ duel?: boolean }
 export interface Quest { id: string; deptId: DeptId | 'all'; titleTh: string; rewardCoins: number; rewardBricks: number; completedBy: string[]; at: string }
 export interface Commitment { id: string; userId: string; weekKey: string; text: string; result?: string }
 export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
@@ -89,6 +91,8 @@ export interface GameState {
   chats?: ChatMsg[];
   /** v0.20 weekly rounds: each closed meeting ends a round; scores restart from zero after it. */
   rounds?: Round[];
+  /** v0.28 RPS duel: standing hand, shield charges left, recent duels. */
+  rpsHand?: Record<string, Hand>; shields?: Record<string, number>; duels?: Duel[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
 }
 export interface RoundScore { userId: string; lmPct: number; att: number; main: number; speed: number; play: number; donate: number; bonus: number; total: number; lastAt: string }
@@ -174,6 +178,9 @@ export type Action =
   | { type: 'restoreTeamLv'; by: string; deptId: DeptId; level: number; reason: string; at: string }
   | { type: 'grantCoinsAll'; by: string; id: string; coins: number; reason: string; at: string }
   | { type: 'restoreItems'; by: string; userId: string; itemIds: string[]; reason: string; at: string }
+  | { type: 'setHand'; userId: string; hand: Hand; at: string }
+  | { type: 'buyShield'; userId: string; at: string }
+  | { type: 'duel'; id: string; from: string; to: string; hand: Hand; stake: number; at: string }
   | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
 
 const zeroDept = <T,>(v: T) => Object.fromEntries(DEPARTMENTS.map(d => [d.id, v])) as Record<DeptId, T>;
@@ -229,7 +236,7 @@ export function deptScore(s: GameState, deptId: DeptId, now: Date) {
 /** Points = coins earned (not spent) within a period prefix of dateKey, e.g. '2026-12' or a week key. */
 export function ranking(s: GameState, filter: (e: LedgerEntry) => boolean, deptId?: DeptId) {
   const pts: Record<string, number> = {};
-  for (const e of s.ledger) if (filter(e) && e.coins > 0 && !e.gift && (!deptId || e.deptId === deptId)) pts[e.userId] = (pts[e.userId] ?? 0) + e.coins;
+  for (const e of s.ledger) if (filter(e) && e.coins > 0 && !e.gift && !e.duel && (!deptId || e.deptId === deptId)) pts[e.userId] = (pts[e.userId] ?? 0) + e.coins;
   return s.users.filter(u => u.status === 'approved' && u.role === 'player' && (!deptId || u.deptId === deptId))
     .map(u => ({ user: u, points: pts[u.id] ?? 0 }))
     .sort((a, b) => b.points - a.points || a.user.gameName.localeCompare(b.user.gameName));
@@ -282,7 +289,7 @@ export function deptRankByPct(s: GameState, now: Date, period: Period, points: (
 /** Members' average points this week: fair across departments of different size. */
 export function deptAvgPoints(s: GameState, deptId: DeptId, filter: (e: LedgerEntry) => boolean) {
   const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
-  const total = s.ledger.filter(e => e.deptId === deptId && e.coins > 0 && filter(e) && members.some(m => m.id === e.userId)).reduce((a, e) => a + e.coins, 0);
+  const total = s.ledger.filter(e => e.deptId === deptId && e.coins > 0 && !e.duel && filter(e) && members.some(m => m.id === e.userId)).reduce((a, e) => a + e.coins, 0);
   return { total, members: members.length, avg: members.length ? Math.round(total / members.length) : 0 };
 }
 
@@ -323,10 +330,10 @@ export function lmShare(u: User, dayKey = '9999-12-31') {
 
 // ---------- reducer ----------
 /** Observers (executives / DDP team) watch and join meetings but never log LMs, spend team bricks or count toward a department. */
-const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue']);
+const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue', 'setHand', 'buyShield', 'duel']);
 /** v0.22: Sunday is a rest day — no LMs and no daily-mission rewards (weekly totals are spread over Mon–Sat). */
 export const REST_MSG = 'วันอาทิตย์เป็นวันพัก 😴 ไม่ต้องทำ LM หรือภารกิจ พรุ่งนี้ค่อยลุยกันใหม่';
-const REST_BLOCKED = new Set<Action['type']>(['logLm', 'readBoard', 'answerQuiz', 'nudge', 'logCases']);
+const REST_BLOCKED = new Set<Action['type']>(['logLm', 'readBoard', 'answerQuiz', 'nudge', 'logCases', 'duel']);
 const actorOf = (a: Action): string | undefined => (a as any).userId ?? (a as any).by ?? (a as any).from ?? (a as any).issue?.by;
 /** In the city right now: the game was open within the last 2.5 minutes (ticks every minute while visible). */
 export const isOnline = (s: GameState, userId: string, now: Date) => { const t = s.seen?.[userId]; return !!t && now.getTime() - Date.parse(t) < 150_000; };
@@ -959,6 +966,41 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const coins = Math.round((sp.coins * score) / 5), bricks = Math.round((sp.bricks * score) / 5);
       const specials = (s.specials ?? []).map(x => (x.month === month ? { ...x, done: { ...x.done, [u.id]: score } } : x));
       return ok({ specials, ledger: u.role === 'player' ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins, bricks, reason: sp.kind === 'quiz' ? `กิจกรรมพิเศษ: ตอบคำถาม DDP ${score}/5` : 'กิจกรรมพิเศษ: เจอตัวละครลับ', at: a.at }] : s.ledger });
+    }
+    case 'setHand': {
+      const u = userById(s, a.userId); if (!u || u.role !== 'player' || u.status !== 'approved') return fail('ดวลได้เฉพาะพนักงาน');
+      if (!HANDS.includes(a.hand)) return fail('เลือกค้อน กรรไกร หรือกระดาษ');
+      return ok({ rpsHand: { ...(s.rpsHand ?? {}), [u.id]: a.hand } });
+    }
+    case 'buyShield': {
+      const u = userById(s, a.userId); if (!u || u.role !== 'player' || u.status !== 'approved') return fail('ดวลได้เฉพาะพนักงาน');
+      if ((s.shields?.[u.id] ?? 0) > 0) return fail('ยังมีโล่อยู่ ใช้ให้หมดก่อนค่อยซื้อใหม่');
+      if (coinsOf(s, u.id) < DUEL.shieldCost) return fail(`เหรียญไม่พอ (โล่ราคา ${DUEL.shieldCost} เหรียญ)`);
+      return ok({ shields: { ...(s.shields ?? {}), [u.id]: DUEL.shieldCharges },
+        ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: -DUEL.shieldCost, bricks: 0, duel: true, reason: `🛡️ ซื้อโล่ (กันได้ ${DUEL.shieldCharges} ครั้ง)`, at: a.at }] });
+    }
+    case 'duel': {
+      const f = userById(s, a.from), t = userById(s, a.to);
+      if (!f || f.role !== 'player' || f.status !== 'approved') return fail('ดวลได้เฉพาะพนักงาน');
+      if (!t || t.role !== 'player' || t.status !== 'approved') return fail('ท้าได้เฉพาะพนักงานที่เล่นเกม');
+      if (f.deptId === t.deptId) return fail('ท้าได้เฉพาะคนทีมอื่น');
+      if (!HANDS.includes(a.hand)) return fail('เลือกค้อน กรรไกร หรือกระดาษ');
+      if (!DUEL.stakes.includes(a.stake)) return fail(`เดิมพันได้ ${DUEL.stakes.join(' / ')} เหรียญ`);
+      if ((s.duels ?? []).some(d => d.id === a.id)) return fail('ดวลนี้บันทึกแล้ว');
+      const me = duelStatus(s, f.id, a.at), them = duelStatus(s, t.id, a.at);
+      if (me.left <= 0) return fail(`วันนี้ท้าครบ ${DUEL.perDay} ครั้งแล้ว พรุ่งนี้มาใหม่นะ`);
+      if (me.targets.includes(t.id)) return fail(`วันนี้ท้า ${t.gameName} ไปแล้ว เลือกคนอื่นนะ`);
+      if (them.incoming >= DUEL.incomingPerDay) return fail(`${t.gameName} ถูกท้าครบ ${DUEL.incomingPerDay} ครั้งแล้ววันนี้`);
+      if (coinsOf(s, f.id) < a.stake) return fail('เหรียญของคุณไม่พอสำหรับเดิมพันนี้');
+      if (coinsOf(s, t.id) < a.stake) return fail(`${t.gameName} มีเหรียญไม่พอสำหรับเดิมพันนี้ ลองเดิมพันน้อยลง`);
+      const d = handOf(s, t.id, a.at), shield = them.shield > 0;
+      const r = resolveDuel(a.hand, d, a.stake, shield);
+      const duel: Duel = { id: a.id, at: a.at, from: f.id, to: t.id, stake: a.stake, a: a.hand, d, shield, ...r };
+      const vs = `${HAND_INFO[a.hand].emoji} vs ${HAND_INFO[d].emoji}`;
+      const ledger = r.coins ? [...s.ledger,
+        { userId: f.id, deptId: f.deptId, coins: r.coins, bricks: 0, duel: true, reason: `⚔️ ท้าดวล ${t.gameName} ${vs}${r.result === 'reflect' ? ' (เจอโล่)' : ''}`, at: a.at },
+        { userId: t.id, deptId: t.deptId, coins: -r.coins, bricks: 0, duel: true, reason: `⚔️ ถูก ${f.gameName} ท้าดวล ${vs}${shield ? ' (โล่)' : ''}`, at: a.at }] : s.ledger;
+      return ok({ ledger, duels: [...(s.duels ?? []), duel].slice(-DUEL.keep), ...(shield ? { shields: { ...(s.shields ?? {}), [t.id]: them.shield - 1 } } : {}) });
     }
     case 'setActuals':
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');

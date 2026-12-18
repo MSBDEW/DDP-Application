@@ -16,6 +16,7 @@ import type { View } from './App';
 import { ZonePanel } from './ZonePanel';
 import { MeetingPanel } from './MeetingPanel';
 import { ManagerPanel } from './ManagerPanel';
+import { DuelPanel, useDuelUnread } from './DuelPanel';
 import { eventReminder } from '../game/eventReminder';
 import { MenuPanel } from './MenuPanel';
 import { AvatarEditor, ownedOnly } from './AvatarEditor';
@@ -28,13 +29,15 @@ import { ChatPanel, useChatUnread } from './ChatPanel';
 import type { DeptId } from '../game/catalog';
 
 const AvatarPreview = lazy(() => import('./AvatarPreview').then(m => ({ default: m.AvatarPreview })));
-type Sheet = null | 'zone' | 'head' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news' | 'chat';
+type Sheet = null | 'zone' | 'head' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news' | 'chat' | 'duel';
 export const EMPTY_CLICK = 'ddp:empty-click';
 
 export function Hud({ user, view, onView, onLogout }: { user: User; view: View; onView: (v: View) => void; onLogout: () => void }) {
   const s = useGame(); const store = useStore(); const now = useNow(5000);
   const [sheet, setSheet] = useState<Sheet>(null);
   const chatUnread = useChatUnread(user.id, sheet === 'chat');
+  const duelUnread = useDuelUnread(user.id, sheet === 'duel'); const [duelTarget, setDuelTarget] = useState<string | undefined>();
+  const openDuel = (to?: string) => { setDuelTarget(to); setSheet('duel'); };
   // v0.20: when the host closes the meeting, everyone except the Manager is sent back to the city
   const kicked = view.kind === 'meeting' && !s.meeting.open && !s.inMeeting.includes(user.id) && user.role !== 'manager';
   useEffect(() => { if (kicked) { onView({ kind: 'city' }); window.dispatchEvent(new CustomEvent('ddp:toast', { detail: { text: 'ปิดประชุมแล้ว ขอบคุณที่เข้าร่วม 🙏 ดูอันดับประจำสัปดาห์ได้ที่บอร์ด', good: true } })); } }, [kicked]);
@@ -218,6 +221,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
               : <button className={view.kind === 'zone' ? 'on' : ''} onClick={() => { onView({ kind: 'zone', dept: user.deptId }); setSheet('zone'); }}>🏗️<span>โซนทีม</span></button>}
             <button className={s.meeting.open || canHost(s, user.id) ? '' : 'locked'} onClick={() => { const e = store.dispatch({ type: 'joinMeeting', userId: user.id, at: nowIso() }); if (e) { show(e); return; } sfx('join'); onView({ kind: 'meeting' }); setSheet(null); }}>{s.meeting.open ? '🎤' : canHost(s, user.id) ? '🎤' : '🔒'}<span>{s.meeting.open ? 'ประชุม 🟢' : 'ประชุม'}</span></button>
             <button className={sheet === 'chat' ? 'on' : ''} onClick={() => setSheet(sheet === 'chat' ? null : 'chat')}>💬<span>แชท</span>{chatUnread > 0 && <b className="badge">{chatUnread > 9 ? '9+' : chatUnread}</b>}</button>
+            {user.role === 'player' && <button className={sheet === 'duel' ? 'on' : ''} onClick={() => (sheet === 'duel' ? setSheet(null) : openDuel())}>⚔️<span>ดวล</span>{duelUnread > 0 && <b className="badge">{duelUnread > 9 ? '9+' : duelUnread}</b>}</button>}
             <button className={sheet === 'avatar' ? 'on' : ''} onClick={openAvatar}>🧑‍🎤<span>แต่งตัว</span></button>
             {isMgr && <button onClick={() => setSheet('manager')}>🛠️<span>Manager</span></button>}
             <button onClick={() => setSheet('menu')}>☰<span>เมนู</span></button>
@@ -225,7 +229,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </>
       )}
 
-      {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} onHead={() => { setHeadDept(view.dept); setSheet('head'); }} toast={show} />}
+      {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} onHead={() => { setHeadDept(view.dept); setSheet('head'); }} onDuel={openDuel} toast={show} />}
       {view.kind === 'city' && sheet === null && (
         <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button><button className="hq-btn" onClick={() => { onView({ kind: 'hq' }); setSheet(null); }}>👑 HQ</button>{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
       )}
@@ -244,6 +248,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </aside>
       )}
       {sheet === 'quiz' && <QuizSheet s={s} user={user} now={now} onClose={() => setSheet(null)} onAnswer={c => { const e = store.dispatch({ type: 'answerQuiz', userId: user.id, at: nowIso(), choice: c }); if (e) show(e); return e; }} />}
+      {sheet === 'duel' && <DuelPanel user={user} target={duelTarget} onClose={() => setSheet(null)} toast={show} />}
       {sheet === 'chat' && <ChatPanel user={user} onClose={() => setSheet(null)} toast={show} />}
       {sheet === 'news' && <NewsCenter user={user} onClose={() => setSheet(null)} onSpecial={() => setSheet('special')} toast={show} />}
       {sheet === 'guide' && <GuideSheet s={s} user={user} onClose={() => setSheet(null)} />}

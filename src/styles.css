@@ -315,6 +315,26 @@ button.danger { background:#b91c1c; border-color:#ef4444; color:#fff; }
 .reveal-ctl { display:flex; flex-direction:column; gap:4px; margin:6px 0 10px; padding:8px; border:1px solid #fbbf24; border-radius:10px; background:rgba(251,191,36,.08); }
 .reveal-ctl button.big { font-size:16px; padding:10px; }
 .reveal-list { list-style:none; padding:0; margin:6px 0; } .reveal-list li { padding:4px 0; font-size:15px; }
+
+/* v0.28 RPS duel */
+.dock button { flex:0 1 64px; min-width:0; } /* 7 buttons for players (⚔️ ดวล) must fit a 360px phone */
+.duel .hands { display:flex; gap:8px; margin:6px 0; }
+.duel .hands button { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 4px; font-size:13px; border:1.5px solid var(--line); background:rgba(255,255,255,.04); }
+.duel .hands button span { font-size:28px; line-height:1.1; }
+.duel .hands.big button span { font-size:38px; }
+.duel .hands button.on { border-color:#fbbf24; background:rgba(251,191,36,.18); font-weight:800; }
+.duel .shield-row { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:4px 0; }
+.duel .duel-card { margin:12px 0; padding:12px; border-radius:14px; border:1.5px solid #f43f5e88; background:rgba(244,63,94,.08); }
+.duel .duel-card .tl-head { display:flex; align-items:center; gap:8px; } .duel .duel-card .tl-head button { margin-left:auto; width:auto; }
+.duel .duel-note { padding:8px 10px; border-radius:10px; background:rgba(251,191,36,.15); margin:6px 0; font-size:13px; }
+.duel .vs { display:flex; align-items:center; justify-content:space-around; text-align:center; }
+.duel .vs div { display:flex; flex-direction:column; align-items:center; } .duel .vs span { font-size:56px; display:inline-block; } .duel .vs b { font-size:22px; color:#f43f5e; }
+.duel .shake { animation:rps-shake .32s ease-in-out 4; }
+@keyframes rps-shake { 50% { transform:translateY(-14px) rotate(-12deg); } }
+.duel .result { text-align:center; font-weight:800; font-size:18px; margin:6px 0; }
+.duel .result.win { color:#4ade80; } .duel .result.lose { color:#f87171; } .duel .result.draw { color:#cbd5e1; }
+.duel .duel-log li.in { border-left:3px solid #f43f5e; }
+.duel .duel-log .result { font-size:13px; text-align:right; margin:0; white-space:nowrap; }
 /* v0.26.5 event reminder (replaces Manager quests) */
 .evr{display:flex;flex-direction:column;gap:4px;margin:8px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)}
 .evr.due{background:rgba(251,191,36,.15);border-color:#fbbf24}
