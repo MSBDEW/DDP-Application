@@ -4,9 +4,11 @@ import { deptById, DeptId } from '../game/catalog';
 import { dailyOf, NEWS_CATS, NewsCat, newsItems, oldNews, REWARD, User } from '../game/economy';
 import { hidingSpot } from '../game/quiz';
 import { monthLabel } from '../game/summary';
+import { EVENTS } from '../game/events';
 import { bkkDateKey } from '../game/time';
 import { nowIso, useGame, useNow, useStore } from './hooks';
 
+const ymd = (d: string) => d.split('-').reverse().join('/');
 const dmy = (iso: string) => new Date(Date.parse(iso) + 7 * 3600000).toISOString().slice(0, 10).split('-').reverse().join('/');
 
 /** Sci-fi news terminal opened from the plaza board: every item must be expanded (read) each day. */
@@ -25,7 +27,7 @@ export function NewsCenter({ user, onClose, onSpecial, toast }: { user: User; on
     if (!wasAll && items.every(i => i.id === id || read.includes(i.id))) toast(user.role === 'player' ? `📡 อ่านประกาศครบวันนี้! +${REWARD.readAllNews}🪙` : '📡 อ่านประกาศครบแล้ว', true);
   };
   const name = (id: string) => s.users.find(u => u.id === id)?.gameName ?? 'Manager';
-  const poster = (id: string) => { const u = s.users.find(x => x.id === id); if (!u) return 'Manager'; if (u.role === 'manager') return `👑 ${u.gameName}`; const hd = Object.entries(s.deptHead ?? {}).find(([, v]) => v === id); return hd ? `👔 ${u.gameName} (หัวหน้า ${deptById(hd[0] as DeptId).nameTh})` : u.gameName; };
+  const poster = (id: string) => { const u = s.users.find(x => x.id === id); if (!u) return id === 'อีวี่' ? '🤖 อีวี่' : 'Manager'; if (u.role === 'manager') return `👑 ${u.gameName}`; const hd = Object.entries(s.deptHead ?? {}).find(([, v]) => v === id); return hd ? `👔 ${u.gameName} (หัวหน้า ${deptById(hd[0] as DeptId).nameTh})` : u.gameName; };
   return (
     <div className="news">
       <div className="news-scan" />
@@ -45,11 +47,12 @@ export function NewsCenter({ user, onClose, onSpecial, toast }: { user: User; on
           const k = NEWS_CATS[i.cat]; const isOpen = open === i.id;
           const ann = i.kind === 'award' ? (s.announcements ?? []).find(a => `ann-${a.id}` === i.id) : undefined;
           const sp = i.kind === 'special' ? (s.specials ?? []).find(x => `sp-${x.month}` === i.id) : undefined;
+          const ev = i.kind === 'event' ? EVENTS.find(x => `ev-${x.id}` === i.id) : undefined;
           const nt = i.kind === 'notice' ? (s.notices ?? []).find(n => `nt-${n.id}` === i.id) : undefined;
           return <section key={i.id} className={`news-card ${i.kind} ${isOpen ? 'open' : ''} ${tab === 'old' || read.includes(i.id) ? 'read' : 'unread'}`} style={{ borderColor: k.color }}>
             <button className="news-head" onClick={() => expand(i.id)}>
               <span className="news-tag" style={{ background: k.color }}>{k.tag}</span><b>{k.icon} {i.title}</b>
-              <small>{k.th} · {dmy(i.at)} · โดย {poster(i.by)}{i.until ? ` · ${tab === 'old' ? 'หมดอายุ' : 'ถึง'} ${dmy(i.until)}` : ''}</small>
+              <small>{k.th}{ev ? '' : ` · ${dmy(i.at)}`} · โดย {poster(i.by)}{ev ? ` · 📅 ${ymd(ev.start)} – ${ymd(ev.end)}` : i.until ? ` · ${tab === 'old' ? 'หมดอายุ' : 'ถึง'} ${dmy(i.until)}` : ''}</small>
               <span className="news-dot">{tab === 'old' ? '🗄️' : read.includes(i.id) ? '✔' : '●'}</span>
             </button>
             {isOpen && <div className="news-body">
@@ -63,6 +66,7 @@ export function NewsCenter({ user, onClose, onSpecial, toast }: { user: User; on
                 <p>รางวัล 🪙{sp.coins} 🧱{sp.bricks} · เดือนละครั้ง · ร่วมแล้ว {Object.keys(sp.done).length} คน</p>
                 {sp.done[user.id] == null ? <button className="primary" onClick={onSpecial}>เริ่มภารกิจ ▶</button> : <p className="ok">✔ คุณร่วมแล้ว</p>}
               </>}
+              {ev && <><p><b>📅 เริ่ม {ymd(ev.start)} · จบ {ymd(ev.end)}</b></p><p className="pre">{ev.rules}</p></>}
               {nt && <p className="pre">{nt.text || '—'}</p>}
               {nt?.until && nt.id.startsWith('lm-') && <small className="muted">📌 ปักประกาศไว้จนถึงประชุม WIG {dmy(nt.until)} 16:00</small>}
             </div>}

@@ -128,7 +128,7 @@ export function NewsBoard({ s, now, me, position, rotationY = 0 }: { s: GameStat
     c.fillStyle = '#fff'; c.font = `900 58px ${FONT}`; c.fillText('📡 ศูนย์ประกาศ', 40, 110);
     c.fillStyle = unread ? '#fbbf24' : '#4ade80'; c.font = `800 30px ${FONT}`; c.textAlign = 'right';
     c.fillText(unread ? `❗ ยังไม่อ่าน ${unread}` : '✔ อ่านครบวันนี้', 860, 110); c.textAlign = 'left';
-    const tag = { award: ['AWARD', '#fbbf24'], special: ['MISSION', '#a78bfa'], notice: ['NOTICE', '#22d3ee'] } as const;
+    const tag = { award: ['AWARD', '#fbbf24'], special: ['MISSION', '#a78bfa'], event: ['EVENT', '#a78bfa'], notice: ['NOTICE', '#22d3ee'] } as const;
     items.slice(0, 5).forEach((n, i) => {
       const y = 190 + i * 92; c.fillStyle = 'rgba(34,211,238,0.08)'; c.fillRect(32, y - 38, 836, 76);
       c.fillStyle = tag[n.kind][1]; c.fillRect(32, y - 38, 8, 76); c.font = `800 22px ${FONT}`; c.fillText(tag[n.kind][0], 56, y - 16);

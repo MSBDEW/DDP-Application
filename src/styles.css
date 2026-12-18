@@ -331,3 +331,7 @@ button.danger { background:#b91c1c; border-color:#ef4444; color:#fff; }
 .duel .result.win { color:#4ade80; } .duel .result.lose { color:#f87171; } .duel .result.draw { color:#cbd5e1; }
 .duel .duel-log li.in { border-left:3px solid #f43f5e; }
 .duel .duel-log .result { font-size:13px; text-align:right; margin:0; white-space:nowrap; }
+/* v0.26.5 event reminder (replaces Manager quests) */
+.evr{display:flex;flex-direction:column;gap:4px;margin:8px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)}
+.evr.due{background:rgba(251,191,36,.15);border-color:#fbbf24}
+.evr.due>b{color:#fde68a}

@@ -6,7 +6,7 @@ import { shiftWeek, weekDays, weekMonday } from '../game/scoreboard';
 import { fmt, nowIso, uid, useGame, useNow, useStore } from './hooks';
 
 const EMOJIS = ['👏', '📣', '🔥', '❤️', '🎉', '💪'];
-const TABS = ['ป้ายแผนก', 'สรุป LM', 'คะแนน', 'ปัญหา', 'Quest', 'แท่นรางวัล', 'Commit'] as const;
+const TABS = ['ป้ายแผนก', 'สรุป LM', 'คะแนน', 'ปัญหา', 'แท่นรางวัล', 'Commit'] as const;
 const ST: Record<string, string> = { early: '⭐ ก่อนเวลา', on_time: '✅ ตรงเวลา', late: '🕓 เข้าช้า', shift: '🏭 เข้ากะ (นับเข้าประชุม)' };
 
 export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: () => void; toast: (t: string, g?: boolean) => void }) {
@@ -15,7 +15,7 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
   const [text, setText] = useState('');
   const [hidden, setHidden] = useState(false);
   const [draftOrder, setDraftOrder] = useState<DeptId[]>([]);
-  const [pick, setPick] = useState<Record<string, string>>({}); const isMgr = user.role === 'manager';
+  const isMgr = user.role === 'manager';
   useEffect(() => { const h = () => setHidden(x => !x); window.addEventListener('ddp:empty-click', h); return () => window.removeEventListener('ddp:empty-click', h); }, []);
   const att = s.attendance[bkkDateKey(now)] ?? {};
   const bkk = new Date(now.getTime() + 7 * 3600000);
@@ -84,18 +84,6 @@ export function MeetingPanel({ user, onLeave, toast }: { user: User; onLeave: ()
               </div>))}
             {!s.issues.some(i => i.status !== 'resolved') && <small className="muted">ไม่มีปัญหาค้าง 🎉</small>}
           </>}
-          {tab === 'Quest' && s.quests.map(q => (
-            <div key={q.id} className="quest"><div><b>📜 {q.titleTh}</b><small>{q.deptId === 'all' ? 'ทุกแผนก' : deptById(q.deptId).nameTh} · รางวัล 🪙{q.rewardCoins} 🧱{q.rewardBricks}</small></div>
-              <small>{q.completedBy.length ? '🏅 ' + q.completedBy.map(id => userById(s, id)?.gameName).join(', ') : 'ยังไม่มีผู้สำเร็จ'}</small>
-              {isMgr && <div className="lm-act">
-                <select value={pick[q.id] ?? ''} onChange={e => setPick({ ...pick, [q.id]: e.target.value })}>
-                  <option value="">เลือกผู้รับรางวัล</option>
-                  {s.users.filter(u => u.status === 'approved' && u.role === 'player' && (q.deptId === 'all' || u.deptId === q.deptId) && !q.completedBy.includes(u.id))
-                    .sort((a, b) => Number(s.inMeeting.includes(b.id)) - Number(s.inMeeting.includes(a.id)))
-                    .map(u => <option key={u.id} value={u.id}>{s.inMeeting.includes(u.id) ? '🎤 ' : ''}{u.gameName} · {deptById(u.deptId).nameTh}</option>)}
-                </select>
-                <button className="primary" disabled={!pick[q.id]} onClick={() => { run(store.dispatch({ type: 'completeQuest', by: user.id, questId: q.id, userId: pick[q.id], at: nowIso() }), `🏅 มอบรางวัลบนเวทีแล้ว!`); setPick({ ...pick, [q.id]: '' }); }}>🏅 มอบบนเวที</button>
-              </div>}</div>))}
           {tab === 'แท่นรางวัล' && <><RevealControl me={user.id} /><RoundTable now={now} me={user.id} /></>}
           {tab === 'Commit' && <>
             <h5>สัปดาห์ที่แล้วคุณตั้งใจว่า</h5>
