@@ -4,10 +4,13 @@ import { Group, Sprite } from 'three';
 import { deptById } from '../game/catalog';
 import { FONT, makeTexture } from './labels';
 import { StreetLamp } from './Lights';
+import { AvatarMesh } from './AvatarMesh';
+import type { Avatar } from '../game/economy';
+import { getOffset } from '../ui/hooks';
 
 /** PROPOSAL (Dew 2026-12-18): a cheerful "thanks for the journey" station at the far right of the map.
  *  Dew: it must feel like a send-off to a new journey, never a memorial: one big board of name cards, balloons, bunting, no flower beds. */
-export interface Farewell { id: string; name: string; gameName: string; deptId: Parameters<typeof deptById>[0]; from: string; to: string }
+export interface Farewell { id: string; name: string; gameName: string; deptId: Parameters<typeof deptById>[0]; from: string; to: string; avatar?: Avatar }
 
 const BRIGHT = ['#22d3ee', '#fbbf24', '#a78bfa', '#34d399', '#fb7185', '#60a5fa'];
 
@@ -62,7 +65,61 @@ function SignPost({ position }: { position: [number, number, number] }) {
   </group>;
 }
 
-export function ThankYouGarden({ position, list, night }: { position: [number, number, number]; list: Farewell[]; night: boolean }) {
+
+/** Dew 2026-12-18: every hour on the hour the "Thank-you flight" taxis down the runway and flies off over the edge of the map,
+ *  carrying the friends on the board (up to 4 seats, newest first). Back on its stand 2 minutes later. */
+export const FLIGHT_SECONDS = 42;
+const ease = (t: number) => t * t * (3 - 2 * t);
+function flightPose(t: number): { x: number; y: number; z: number; pitch: number; roll: number; prop: number; show: boolean } {
+  const park = { x: -2.6, y: 0.15, z: 4.9, pitch: 0, roll: 0, prop: 0, show: true };
+  if (t < 0 || t > 120) return park;
+  if (t < 6) return { ...park, prop: t / 6 }; // engine start, passengers wave
+  if (t < 13) { const k = (t - 6) / 7; return { ...park, x: park.x + k * k * 7.5, prop: 1 }; } // taxi + accelerate along the runway
+  if (t < FLIGHT_SECONDS) { const k = (t - 13) / (FLIGHT_SECONDS - 13); return { x: 4.9 + k * 70, y: 0.15 + ease(Math.min(1, k * 1.6)) * 22, z: 4.9 - k * 14, pitch: 0.28 * Math.sin(Math.min(1, k * 2.2) * Math.PI), roll: Math.sin(k * Math.PI) * 0.25, prop: 1, show: true }; }
+  if (t < 110) return { ...park, show: false }; // away
+  const k = (t - 110) / 10; return { ...park, y: 0.15 + (1 - ease(k)) * 6, show: true }; // a fresh plane lands softly on the stand
+}
+
+function ThankYouPlane({ riders, demo }: { riders: Farewell[]; demo?: boolean }) {
+  const g = useRef<Group>(null); const prop = useRef<Group>(null); const hand = useRef<Group>(null);
+  useFrame((_, dt) => {
+    const now = new Date(Date.now() + getOffset());
+    const t = demo ? (now.getTime() / 1000) % 130 : now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
+    const p = flightPose(t);
+    if (g.current) { g.current.visible = p.show; g.current.position.set(p.x, p.y, p.z); g.current.rotation.set(p.roll, 0, p.pitch); }
+    if (prop.current) prop.current.rotation.x += dt * 40 * p.prop;
+    if (hand.current) hand.current.children.forEach((c, i) => { c.rotation.x = t < 13 ? Math.sin(now.getTime() / 150 + i) * 0.5 : 0; });
+  });
+  const seats = riders.slice(-4);
+  return <group ref={g} scale={1.3}>
+    {/* fuselage (open top so the riders show), nose cone, tail */}
+    <mesh rotation={[0, 0, Math.PI / 2]} scale={[0.75, 1, 1]}><capsuleGeometry args={[0.42, 2.4, 8, 16]} /><meshStandardMaterial color="#7c3aed" metalness={0.3} roughness={0.35} /></mesh>
+    <mesh position={[0, 0.02, 0]} rotation={[0, 0, Math.PI / 2]} scale={[0.76, 1.01, 1.01]}><cylinderGeometry args={[0.425, 0.425, 0.25, 20, 1, true]} /><meshStandardMaterial color="#f8fafc" side={2} /></mesh>
+    {/* open cockpit: a dark slot along the top where the riders sit */}
+    <mesh position={[-0.05, 0.3, 0]}><boxGeometry args={[2.3, 0.04, 0.5]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
+    <mesh position={[1.15, 0.45, 0]} rotation={[0, 0, -0.5]}><boxGeometry args={[0.04, 0.28, 0.55]} /><meshStandardMaterial color="#bae6fd" transparent opacity={0.6} /></mesh>
+    <mesh position={[1.65, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.3, 0.5, 16]} /><meshStandardMaterial color="#f59e0b" /></mesh>
+    <group ref={prop} position={[1.92, 0, 0]}>{[0, Math.PI / 2].map(r => <mesh key={r} rotation={[r, 0, 0]}><boxGeometry args={[0.05, 1.1, 0.1]} /><meshStandardMaterial color="#334155" /></mesh>)}</group>
+    <mesh position={[0.2, -0.12, 0]}><boxGeometry args={[0.8, 0.08, 3.6]} /><meshStandardMaterial color="#22d3ee" /></mesh>
+    {[-1.75, 1.75].map(z => <mesh key={z} position={[0.2, -0.08, z]}><boxGeometry args={[0.82, 0.1, 0.12]} /><meshStandardMaterial color="#f59e0b" /></mesh>)}
+    <mesh position={[-1.6, 0.45, 0]}><boxGeometry args={[0.5, 0.75, 0.08]} /><meshStandardMaterial color="#7c3aed" /></mesh>
+    <mesh position={[-1.6, 0.12, 0]}><boxGeometry args={[0.4, 0.06, 1.3]} /><meshStandardMaterial color="#22d3ee" /></mesh>
+    {/* wheels */}
+    {[[0.6, -0.45, 0.5], [0.6, -0.45, -0.5], [-1.3, -0.4, 0]].map(([x, y, z], i) => <mesh key={i} position={[x, y, z]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.13, 0.13, 0.08, 12]} /><meshStandardMaterial color="#1f2937" /></mesh>)}
+    {/* riders sit in a row, facing forward (+x), waving before take-off */}
+    <group ref={hand}>{seats.map((f, i) => <group key={f.id} position={[0.75 - i * 0.55, 0.3, 0]}>
+      {f.avatar ? <AvatarMesh avatar={f.avatar} color={deptById(f.deptId).color} position={[0, -0.12, 0]} scale={0.45} rotationY={Math.PI / 2} bob={false} />
+        : <mesh position={[0, 0.35, 0]}><sphereGeometry args={[0.16]} /><meshStandardMaterial color={deptById(f.deptId).color} /></mesh>}
+    </group>)}</group>
+    {/* a "THANK YOU" banner trails behind the plane */}
+    <mesh position={[-3.1, 0.1, 0]}><planeGeometry args={[2.2, 0.5]} /><meshBasicMaterial map={BANNER()} toneMapped={false} side={2} /></mesh>
+    <mesh position={[-1.95, 0.1, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.01, 0.01, 0.1]} /><meshBasicMaterial color="#e2e8f0" /></mesh>
+  </group>;
+}
+let bannerTex: ReturnType<typeof makeTexture> | null = null;
+const BANNER = () => bannerTex ??= makeTexture(440, 100, c => { c.fillStyle = '#fde68a'; c.fillRect(0, 0, 440, 100); c.font = `900 56px ${FONT}`; c.fillStyle = '#7c3aed'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('THANK YOU ✈️', 220, 54); });
+
+export function ThankYouGarden({ position, list, night, demoFlight }: { position: [number, number, number]; list: Farewell[]; night: boolean; demoFlight?: boolean }) {
   const signRef = useRef<Sprite>(null);
   const sign = useMemo(() => makeTexture(1100, 300, c => {
     const g = c.createLinearGradient(0, 0, 1100, 0); g.addColorStop(0, '#06b6d4'); g.addColorStop(0.5, '#8b5cf6'); g.addColorStop(1, '#f59e0b');
@@ -81,8 +138,6 @@ export function ThankYouGarden({ position, list, night }: { position: [number, n
     {/* bright paved plaza with a cyan edge */}
     <mesh position={[0, 0, 0]}><cylinderGeometry args={[6.6, 6.9, 0.3, 40]} /><meshStandardMaterial color="#e7dcc8" /></mesh>
     <mesh position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[6.3, 6.6, 64]} /><meshBasicMaterial color="#22d3ee" transparent opacity={night ? 0.9 : 0.7} toneMapped={false} /></mesh>
-    {/* runway-style dashes leading in from the city side */}
-    {Array.from({ length: 5 }, (_, i) => <mesh key={i} position={[0, 0.17, 6 - i * 1.1]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.25, 0.7]} /><meshBasicMaterial color="#f59e0b" /></mesh>)}
     {/* the Wall of Thanks */}
     <group position={[0, 0.15, -2.6]}>
       {[-boardW / 2, boardW / 2].map(x => <mesh key={x} position={[x, (boardH + 0.6) / 2, 0]}><boxGeometry args={[0.22, boardH + 0.6, 0.22]} /><meshStandardMaterial color="#334155" /></mesh>)}
@@ -98,8 +153,12 @@ export function ThankYouGarden({ position, list, night }: { position: [number, n
     <sprite ref={signRef} position={[0, 5.2, -4.6]} scale={[6.6, 6.6 * im.height / im.width, 1]}><spriteMaterial map={sign} toneMapped={false} /></sprite>
     <Bunting from={[-4.2, 4.9, -4.8]} to={[-6, 2.6, 0.5]} /><Bunting from={[4.2, 4.9, -4.8]} to={[6, 2.6, 0.5]} />
     {[[-6, 0.5], [6, 0.5]].map(([x, z]) => <mesh key={x} position={[x, 1.4, z]}><cylinderGeometry args={[0.06, 0.06, 2.6]} /><meshStandardMaterial color="#f8fafc" /></mesh>)}
-    <Balloons position={[-5, 0.15, -2.6]} phase={0} /><Balloons position={[5, 0.15, -2.6]} phase={2} /><Balloons position={[-3.4, 0.15, 3.2]} phase={4} />
+    <Balloons position={[-5, 0.15, -2.6]} phase={0} /><Balloons position={[5, 0.15, -2.6]} phase={2} /><Balloons position={[-5.4, 0.15, 2.6]} phase={4} />
     <SignPost position={[3, 0.15, 1.2]} />
-    {[[-5.2, 3.6], [5.2, 3.6]].map(([x, z]) => <StreetLamp key={x} night={night} position={[x, 0.15, z]} h={2.4} />)}
+    {/* plane stand + runway east toward the edge of the map */}
+    <mesh position={[1.5, 0.16, 4.9]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[9.5, 1.6]} /><meshStandardMaterial color="#475569" /></mesh>
+    {Array.from({ length: 6 }, (_, i) => <mesh key={'r' + i} position={[-2 + i * 1.5, 0.17, 4.9]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.7, 0.12]} /><meshBasicMaterial color="#f8fafc" /></mesh>)}
+    <ThankYouPlane riders={list} demo={demoFlight} />
+    {[[-5.6, 2.2], [5.6, 2.2]].map(([x, z]) => <StreetLamp key={x} night={night} position={[x, 0.15, z]} h={2.4} />)}
   </group>;
 }
