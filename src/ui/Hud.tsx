@@ -158,7 +158,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </div>
       </header>
 
-      <div className="profit-hero">
+      <div className={'profit-hero' + (view.kind === 'meeting' ? ' in-meeting' : '')}>
         <div><b>🎯 เป้ากำไร FY2027 · 80 ล้านบาท</b><em className="wx">{sky.preview ? '👁 พรีวิว ' : ''}{sky.isDay ? '☀️' : '🌙'} {SEASON_TH[sky.season]}</em><span>{s.profitActual == null ? 'รอข้อมูลผลกำไรจริง' : `${fmt(+(s.profitActual / 1e6).toFixed(1))} ล้าน · ${Math.round((s.profitActual / PROFIT_TARGET) * 100)}%`}</span></div>
         <div className="bar"><i style={{ width: Math.min(100, ((s.profitActual ?? 0) / PROFIT_TARGET) * 100) + '%' }} /></div>
       </div>

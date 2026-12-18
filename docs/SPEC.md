@@ -416,3 +416,10 @@ Dew: the number column should show only cases staff added with "เพิ่ม�
 
 ## §42 v0.26.3 — Give back personal levels lost in the 14 Dec fault (16 Dec 2026)
 Dew asked to return personal Lv lost while the system had problems. Findings: all 16 recorded launch-gift claims still carry their bonus XP; the 15 Dec rollback was fully replayed. The one gap is YIE (Assets): eligible (played 9–12 Dec), in the game 07:34 and 10:17 on 14 Dec, but no gift claim survived — the claim fell in the 10:30–12:48 window wiped on 14 Dec. New Manager-only `restoreGift {by,userId,xp,at}`: +xp bonus (1,570 = what Assets peers Preaw/Ying got) + 400 coins, no second team brick gift; refuses if already claimed or not eligible. Applied to YIE.
+
+## §43 v0.26.4 — Meeting view: nothing covers the main board (18 Dec 2026)
+Dew: in the meeting view, signs and text must not cover the main board (season sign + weekly scoreboard screen + podium).
+- The camera measures the space the overlays leave free (below the meeting bar, above the emoji bar, left of the side panel on PC / above the bottom sheet on phones) and frames the board inside it (`src/three/meetingFrame.ts`). Hiding the panel (tap empty space) gives the board the larger space.
+- The "waiting for RUN" sign is smaller and floats over the empty podium; it no longer draws over everything nor covers the Manager's name.
+- Meeting bar is now a small pill in the top-right corner (timer or clock, 👥 count, attendance icon, ออก); full text on hover. On phones the profit card hides during the meeting (the meeting panel already shows profit) and the pill takes its place. Only overlays reaching into the middle of the free column push the board down.
+- Phone bottom sheet is at most 32% of the screen (was 38%), its tabs stay visible while the body scrolls.

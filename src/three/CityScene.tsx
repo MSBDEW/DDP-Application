@@ -1,5 +1,5 @@
 import { sfx } from '../audio/sound';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { MapControls } from '@react-three/drei';
 import { BufferAttribute, BufferGeometry, Color, Points, PointsMaterial, Sprite, Texture, Vector3 } from 'three';
@@ -19,6 +19,7 @@ import { BIG_DECOS } from '../game/catalog';
 import { decoPos, layoutZone, plazaSpots, standSpot, ZONE_CAPACITY, zoneHalf, zoneSize } from '../game/zoneGrid';
 import { floorsOf, House } from './House';
 import { PlazaLights, ZoneLamps } from './Lights';
+import { FreeRect, meetingFrame, meetingFreeRect } from './meetingFrame';
 import { drawScoreboard, HiddenPallet, NewsBoard, SeasonSign, ShiftDepot } from './StageBoard';
 import { nextMeetingDay } from '../game/time';
 import { hidingSpot } from '../game/quiz';
@@ -47,10 +48,43 @@ function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   return aspect < 1 ? at(new Vector3(0, 10, -2), new Vector3(0, 15, 44)) : at(new Vector3(0, 6, 3.5), new Vector3(0, 26, 58));
 }
 
+/** v0.26.4 (Dew 18 Dec): in the meeting the HUD bar, the meeting panel and the emoji bar must never cover the
+ *  main board. Measure the screen area those overlays leave free, then frame the board (season sign + screen +
+ *  podium) inside it: distance fits the board to the free area and a view offset centres it there. */
+const BOARD = { center: new Vector3(0, 5.3, PLAZA[2] - 6.3), w: 9.4, h: 10.4 };
+type Free = FreeRect;
+const rectOf = (sel: string) => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect() : null; };
+
 function CameraRig({ view }: { view: View }) {
   const { camera, controls, size } = useThree() as any; const active = useRef(true);
-  const goal = useMemo(() => cameraFor(view, size.width / size.height), [view, size.width, size.height]);
+  const meeting = view.kind === 'meeting';
+  const [free, setFree] = useState<Free | null>(null);
+  useEffect(() => {
+    if (!meeting) { setFree(null); return; }
+    let last = '';
+    const measure = () => {
+      const f = meetingFreeRect(size.width, size.height, { tops: [rectOf('.topbar .who'), rectOf('.profit-hero'), rectOf('.meet-top')], panel: rectOf('.meet-panel'), bar: rectOf('.react-bar') });
+      const key = [f.x, f.y, f.w, f.h].map(n => Math.round(n / 4)).join(',');
+      if (key !== last) { last = key; setFree(f); }
+    };
+    measure(); const id = setInterval(measure, 400); return () => clearInterval(id);
+  }, [meeting, size.width, size.height]);
+  const goal = useMemo(() => {
+    if (meeting && free) {
+      const f = meetingFrame(size.width, size.height, camera.fov ?? 45, free, BOARD);
+      // look at the board almost straight on, slightly from above so the podium stays in front of it
+      const dir = new Vector3(0, 0.12, 1).normalize();
+      return { target: BOARD.center.clone(), pos: BOARD.center.clone().add(dir.multiplyScalar(f.d)), offX: f.offX, offY: f.offY };
+    }
+    return { ...cameraFor(view, size.width / size.height), offX: 0, offY: 0 };
+  }, [view, meeting, free, size.width, size.height, camera]);
   useEffect(() => { active.current = true; }, [goal]);
+  useEffect(() => {
+    if (goal.offX || goal.offY) camera.setViewOffset(size.width, size.height, goal.offX, goal.offY, size.width, size.height);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }, [goal, camera, size.width, size.height]);
+  useEffect(() => () => { camera.clearViewOffset(); camera.updateProjectionMatrix(); }, [camera]);
   useEffect(() => {
     if (!controls) return; const stop = () => { active.current = false; };
     controls.addEventListener('start', stop); return () => controls.removeEventListener('start', stop);
@@ -385,7 +419,7 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
       <PlazaLights plaza={PLAZA} night={night} />
       <NewsBoard s={s} now={now} me={me} position={[6.4, 0, PLAZA[2] + 3.6]} rotationY={-0.75} />
       {/* podium */}
-      {(!s.meeting.reveal || s.meeting.reveal.shown === 0) && <Label tex={waitSign} position={[0, 2.6, PLAZA[2] - 4.5]} height={0.45} top />}
+      {(!s.meeting.reveal || s.meeting.reveal.shown === 0) && <Label tex={waitSign} position={[0, 2.3, PLAZA[2] - 4.5]} height={0.3} />}
       {[0, 1, 2].map(i => podium.some(r => r.place === i) ? null : <mesh key={'pd' + i} position={[PODIUM_X[i], 0.8 + PODIUM_H[i] / 2, PLAZA[2] - 4.5]}><boxGeometry args={[1.2, PODIUM_H[i], 1]} /><meshStandardMaterial color={['#fbbf24', '#cbd5e1', '#d97706'][i]} metalness={0.6} roughness={0.3} transparent opacity={0.35} /></mesh>)}
       {rankFx && <RankReveal key={rankFx.id} s={s} f={rankFx} x={PODIUM_X[(rankFx.rank ?? 1) - 1]} />}
       {podium.map(({ place: i, ...r }) => (
