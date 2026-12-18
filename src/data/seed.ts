@@ -43,8 +43,6 @@ export function seedState(now: Date): GameState {
   // a couple of players already show off fun costumes
   acts.push({ type: 'buyCosmetic', userId: 'boss', itemId: 'cone' }, { type: 'setAvatar', userId: 'boss', avatar: { body: 'm', hair: 7, skin: skins[2], eyes: 1, mouth: 1, facial: 1, hat: 'cone' } });
   acts.push({ type: 'buyCosmetic', userId: 'mint', itemId: 'sunglasses' }, { type: 'setAvatar', userId: 'mint', avatar: { body: 'f', hair: 2, skin: skins[1], hairColor: 4, eyes: 0, mouth: 0, face: 'sunglasses' } });
-  acts.push({ type: 'createQuest', by: 'dew', quest: { id: 'q1', deptId: 'all', titleTh: 'ทำ LM ครบ 5 วันในสัปดาห์นี้', rewardCoins: 50, rewardBricks: 30, at: now.toISOString() } });
-  acts.push({ type: 'createQuest', by: 'dew', quest: { id: 'q2', deptId: 'asset', titleTh: 'พาเลทเปล่าต่ำกว่า 1,350 สามวันติด', rewardCoins: 80, rewardBricks: 60, at: now.toISOString() } });
   acts.push({ type: 'reportIssue', issue: { id: 'iss1', userId: 'golf', title: 'RN จากคลังมาช้า ทำให้ตรวจไม่ทันก่อนส่งบัญชี', detail: 'เกิด 3 ครั้งในสัปดาห์', fix: 'ขอให้คลังส่ง RN ก่อน 14.00 น. ทุกวัน', at: now.toISOString() } });
   acts.push({ type: 'reportIssue', issue: { id: 'iss2', userId: 'joy', title: 'รถ Loscam มารับพาเลทไม่ตรงรอบ', detail: '', fix: 'นัดรอบรับคงที่ อังคาร/ศุกร์', at: now.toISOString() } });
   acts.push({ type: 'setHost', by: 'dew', hostId: 'fah', date: '' });
