@@ -7,7 +7,7 @@ const base = () => run(emptyState(), reg('m', 'solution', 'manager'), reg('p1', 
 const at = (y: number, mo: number, d: number) => new Date(Date.UTC(y, mo - 1, d, 5, 0, 0));
 const ev: GameEvent = { id: 'pallet', title: 'แข่งเคลียร์พาเลท', rules: 'กติกา…', start: '2027-01-05', end: '2027-01-06' };
 
-describe('v0.27 special events: created only by อีวี่ in code (Dew 18 Dec)', () => {
+describe('v0.26.5 special events: created only by อีวี่ in code (Dew 18 Dec)', () => {
   test('nobody can post a กิจกรรมพิเศษ from inside the game, not even the Manager', () => {
     const r = applyAction(base(), { type: 'postNotice', by: 'm', notice: { id: 'x', title: 'a', text: '', at: at(2027, 1, 3).toISOString(), cat: 'special', days: 7 } } as Action);
     expect(r.error).toBe('กิจกรรมพิเศษสร้างโดยอีวี่เท่านั้น');

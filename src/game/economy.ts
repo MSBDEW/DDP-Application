@@ -909,7 +909,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (!isManager(s, a.by) && !isHead) return fail('เฉพาะ Manager หรือหัวหน้าแผนก');
       if (!a.notice.title.trim()) return fail('ใส่หัวข้อประกาศ');
       const cat = a.notice.cat && NEWS_CATS[a.notice.cat] ? a.notice.cat : 'dept';
-      if (cat === 'special') return fail('กิจกรรมพิเศษสร้างโดยอีวี่เท่านั้น'); // v0.27: events are coded, see game/events.ts
+      if (cat === 'special') return fail('กิจกรรมพิเศษสร้างโดยอีวี่เท่านั้น'); // v0.26.5: events are coded, see game/events.ts
       const days = a.notice.days ?? 7;
       if (!Number.isInteger(days) || days < 1 || days > 30) return fail('ระยะเวลาประกาศ 1–30 วัน');
       const until = a.notice.until ?? new Date(Date.parse(a.notice.at) + days * 86400000).toISOString();
@@ -1096,7 +1096,7 @@ function allNews(s: GameState, now: Date, events: GameEvent[] = EVENTS): (NewsIt
   const out: (NewsItem & { live: boolean })[] = [];
   for (const a of s.announcements ?? []) if (started(a.at)) out.push({ id: `ann-${a.id}`, kind: 'award', cat: 'award', title: a.title, at: a.at, by: a.by, live: t - Date.parse(a.at) < 40 * 86400000 });
   const sp = specialOf(s, now); if (sp) out.push({ id: `sp-${sp.month}`, kind: 'special', cat: 'special', title: sp.kind === 'hunt' ? 'กิจกรรมพิเศษ: หาน้องพาเลททอง' : 'กิจกรรมพิเศษ: ตอบคำถาม DDP 5 ข้อ', at: sp.at, by: sp.by, live: true });
-  const today = bkkDateKey(now); // v0.27: coded events (by อีวี่) show from their start day to their end day
+  const today = bkkDateKey(now); // v0.26.5: coded events (by อีวี่) show from their start day to their end day
   for (const e of events) if (e.start <= today) out.push({ id: `ev-${e.id}`, kind: 'event', cat: 'special', title: e.title, at: eventStartIso(e), by: 'อีวี่', until: eventEndIso(e), live: eventLive(e, today) });
   for (const n of s.notices ?? []) if (started(n.at)) {
     const until = n.until ?? new Date(Date.parse(n.at) + 30 * 86400000).toISOString();

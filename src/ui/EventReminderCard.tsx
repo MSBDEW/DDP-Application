@@ -1,7 +1,7 @@
 import { engagement, GameState } from '../game/economy';
 import { EVENT_GAP_DAYS, eventReminder, lastEventAt } from '../game/eventReminder';
 
-/** v0.27: replaces "สร้าง Quest" / "มอบรางวัล Quest". The Manager is reminded to create an event, designs it with อีวี่ in chat,
+/** v0.26.5: replaces "สร้าง Quest" / "มอบรางวัล Quest". The Manager is reminded to create an event, designs it with อีวี่ in chat,
  *  อีวี่ codes it and it shows on the board under 🎯 กิจกรรมพิเศษ from its start to its end day. */
 export function EventReminderCard({ s, now }: { s: GameState; now: Date }) {
   const r = eventReminder(s, now, engagement(s, now, 14)); const last = lastEventAt(s, now);

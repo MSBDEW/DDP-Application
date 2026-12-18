@@ -1,4 +1,4 @@
-/** v0.27 (Dew 18 Dec): special events ("กิจกรรมพิเศษ" = activities that encourage play) are created ONLY by อีวี่, in code,
+/** v0.26.5 (Dew 18 Dec): special events ("กิจกรรมพิเศษ" = activities that encourage play) are created ONLY by อีวี่, in code,
  *  after Dew and อีวี่ design each one case by case in chat. Nobody can create one from inside the game.
  *  Each event appears on the plaza board (never in the meeting) from its start day to its end day; length is decided per event. */
 export interface GameEvent {

@@ -2,7 +2,7 @@ import { SEASON_START } from './catalog';
 import type { GameState } from './economy';
 import { EVENTS, eventStartIso, GameEvent } from './events';
 
-/** v0.27 (Dew 18 Dec): nobody creates quests or special events in the game. อีวี่ codes each event (game/events.ts) after
+/** v0.26.5 (Dew 18 Dec): nobody creates quests or special events in the game. อีวี่ codes each event (game/events.ts) after
  *  designing it with Dew case by case. The game only reminds the Manager that it is time to talk to อีวี่ about the next one. */
 export const EVENT_GAP_DAYS = 60; // "more than 2 months with no event that encourages play"
 /** After an event starts, an engagement drop does not re-trigger the reminder for this many days. */

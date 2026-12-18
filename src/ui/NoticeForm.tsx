@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { NEWS_CATS, NewsCat, User } from '../game/economy';
 import { nowIso, uid, useStore } from './hooks';
 
-/** v0.27: 🎯 กิจกรรมพิเศษ is created only by อีวี่ (game/events.ts), so it is not offered here. */
+/** v0.26.5: 🎯 กิจกรรมพิเศษ is created only by อีวี่ (game/events.ts), so it is not offered here. */
 const CATS = (Object.keys(NEWS_CATS) as NewsCat[]).filter(c => c !== 'special');
 
 /** Post a categorised notice for N days (Manager or dept head); the poster's name is shown on the board. */
