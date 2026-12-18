@@ -9,7 +9,7 @@ describe('v0.29.0 update-patch announcement (Dew 18 Dec: one version, one announ
     for (const p of PATCH_NOTES) { expect(p.text.trim()).not.toBe(''); expect(Date.parse(p.at)).toBeLessThan(Date.parse(p.until)); }
   });
   test('the current version has exactly one patch announcement, and BUILD rose once (27 → 28)', () => {
-    expect(PATCH_NOTES.filter(p => p.version === pkg.version)).toHaveLength(1);
+    expect(PATCH_NOTES.filter(p => p.version === pkg.version.replace(/\.\d+$/, '.0'))).toHaveLength(1); // patch releases (0.29.x) share their minor version's announcement
     expect(BUILD).toBe(28);
   });
   test('it sits on the board under อัปเดตในเกม by อีวี่ until it expires, then moves to old news', () => {

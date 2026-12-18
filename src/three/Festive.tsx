@@ -106,7 +106,7 @@ function Santa({ onClaim }: { onClaim: () => void }) {
     {/* reindeer */}
     <Reindeer position={[2.0, 0.2, 0]} /><Reindeer position={[3.3, 0.35, 0]} />
     <mesh position={[1.6, 0.25, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.015, 0.015, 3.2]} /><meshStandardMaterial color="#fbbf24" /></mesh>
-    {hit && <pointLight intensity={30} distance={10} color="#fde047" />}
+    <pointLight intensity={hit ? 30 : 0} distance={10} color="#fde047" />
   </group>;
 }
 

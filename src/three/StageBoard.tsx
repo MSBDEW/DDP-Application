@@ -153,7 +153,7 @@ export function NewsBoard({ s, now, me, position, rotationY = 0 }: { s: GameStat
     {unread > 0 && <group ref={ring} position={[0, 4.2, 0]}>
       <sprite scale={[(badge.image.width / badge.image.height) * 0.75, 0.75, 1]}><spriteMaterial map={badge} transparent depthWrite={false} /></sprite>
     </group>}
-    {unread > 0 && <pointLight position={[0, 2.5, 1]} intensity={8} distance={6} color="#fbbf24" />}
+    <pointLight position={[0, 2.5, 1]} intensity={unread > 0 ? 8 : 0} distance={6} color="#fbbf24" />{/* always mounted: adding/removing a light recompiles every shader (v0.29.1) */}
   </group>;
 }
 

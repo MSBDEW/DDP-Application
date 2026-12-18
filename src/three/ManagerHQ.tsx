@@ -97,6 +97,6 @@ export function ManagerHQ({ position, online, night, name, children, onClick }: 
     {children}
     <sprite position={[0, 14.4, 0]} scale={[(stImg.width / stImg.height) * 0.75, 0.75, 1]}><spriteMaterial map={status} transparent depthWrite={false} /></sprite>
     <sprite ref={signRef} position={[0, 15.6, 0]} scale={[(sImg.width / sImg.height) * 1.1, 1.1, 1]}><spriteMaterial map={sign} transparent depthWrite={false} /></sprite>
-    {online && <spotLight position={[0, 6, 6]} angle={0.5} penumbra={0.6} intensity={night ? 60 : 20} color={GOLD} target-position={[0, 0, 1.6]} />}
+    <spotLight position={[0, 6, 6]} angle={0.5} penumbra={0.6} intensity={online ? (night ? 60 : 20) : 0} color={GOLD} target-position={[0, 0, 1.6]} />
   </group>;
 }

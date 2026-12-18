@@ -1,7 +1,7 @@
 import { sfx } from '../audio/sound';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { MapControls } from '@react-three/drei';
+import { MapControls, PerformanceMonitor } from '@react-three/drei';
 import { BufferAttribute, BufferGeometry, Color, Points, PointsMaterial, Sprite, Texture, Vector3 } from 'three';
 import { DEPARTMENTS, deptById, DeptId, PROFIT_TARGET, SEASON_START, teamStage } from '../game/catalog';
 import { PetMesh } from './Pets';
@@ -280,7 +280,7 @@ function PlaceTiles({ cells, big, onPick }: { cells: [number, number][]; big: bo
   </mesh>)}</group>;
 }
 
-function District({ dept, s, now, members, onClick, me, night, placing, preview, onPlace, trial, decor, sel }: { dept: DeptId; s: GameState; now: Date; members: User[]; onClick: () => void; me: string; night: boolean; placing: Placing; preview: number; onPlace: (instId: string, gx: number, gz: number) => void; trial?: DecoTrial; decor?: boolean; sel?: string | null }) {
+const District = memo(function District({ dept, s, now, members, onClick, me, night, placing, preview, onPlace, trial, decor, sel }: { dept: DeptId; s: GameState; now: Date; members: User[]; onClick: () => void; me: string; night: boolean; placing: Placing; preview: number; onPlace: (instId: string, gx: number, gz: number) => void; trial?: DecoTrial; decor?: boolean; sel?: string | null }) {
   const d = deptById(dept); const sc = deptScore(s, dept, now);
   const wig = s.wigActual[dept]; const onTrack = wig == null ? null : d.wig.better === 'lower' ? wig <= d.wig.to + (d.wig.from - d.wig.to) * 0.5 : wig >= d.wig.from + (d.wig.to - d.wig.from) * 0.5;
   const weather = onTrack == null ? '' : onTrack ? ' ☀️' : ' ⛅';
@@ -331,7 +331,7 @@ function District({ dept, s, now, members, onClick, me, night, placing, preview,
       {!decor && s.issues.some(i => i.deptId === dept && i.status !== 'resolved') && <IssueMarker y={roofTop + 2.2} />}
     </group>
   );
-}
+});
 
 function IssueMarker({ y }: { y: number }) {
   const ref = useRef<Sprite>(null);
@@ -467,16 +467,21 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
   );
 }
 
+const MAX_DPR = 1.5, MIN_DPR = 0.75;
 const emptyClick = () => window.dispatchEvent(new Event('ddp:empty-click'));
 
 export default function CityScene({ view, onView, me }: { view: View; onView: (v: View) => void; me: string }) {
-  const s = useGame(); const now = useNow(1000); const sky = useSky(now); const store = useStore(); const placing = usePlacing(); const preview = useLevelPreview(); const sel = useDecoSel(); const trial = useDecoTrial();
+  const s = useGame(); const now = useNow(1000); const sky = useSky(now);
+  // v0.29.1 perf: the city itself (zones, HQ, billboard, clock) only needs minute precision; only the plaza effects follow the 1 s tick
+  const minute = Math.floor(now.getTime() / 60000); const mNow = useMemo(() => now, [minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, MAX_DPR)); const store = useStore(); const placing = usePlacing(); const preview = useLevelPreview(); const sel = useDecoSel(); const trial = useDecoTrial();
   const night = !sky.isDay;
-  const onPlace = (instId: string, gx: number, gz: number) => {
+  const onPlace = useCallback((instId: string, gx: number, gz: number) => {
     const err = store.dispatch({ type: 'placeDecoration', userId: me, instId, gx, gz, at: new Date().toISOString() });
     if (!err) stopPlacing();
     window.dispatchEvent(new CustomEvent('ddp:toast', { detail: err ? { text: err } : { text: '✅ ย้ายของตกแต่งแล้ว', good: true } }));
-  };
+  }, [store, me]);
+  const zoneClick = useMemo(() => Object.fromEntries(DEPARTMENTS.map(d => [d.id, () => (view.kind === 'decor' || (view.kind === 'zone' && view.dept === d.id) ? emptyClick() : onView({ kind: 'zone', dept: d.id }))])) as Record<DeptId, () => void>, [view, onView]);
   const sp = specialOf(s, now); const hunt = sp && sp.kind === 'hunt' && sp.done[me] == null ? hidingSpot(sp.month) : undefined;
   const onFind = () => {
     const err = store.dispatch({ type: 'completeSpecial', userId: me, at: nowIso() });
@@ -492,24 +497,26 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
   const shiftUsers = useMemo(() => Object.keys(s.shifts?.[meetDay] ?? {}).map(id => s.users.find(u => u.id === id)).filter(Boolean) as User[], [s, meetDay]);
   const membersByDept = useMemo(() => Object.fromEntries(DEPARTMENTS.map(d => [d.id, s.users.filter(u => u.deptId === d.id && u.status === 'approved' && u.role === 'player' && !s.inMeeting.includes(u.id) && !shiftUsers.some(x => x.id === u.id))])), [s, shiftUsers]);
   return (
-    <Canvas className="scene" onPointerMissed={emptyClick} camera={{ position: [0, 25, 37], fov: 45, far: 400 }} dpr={[1, 1.5]} gl={{ antialias: true, powerPreference: 'high-performance' }}>
+    <Canvas className="scene" onPointerMissed={emptyClick} camera={{ position: [0, 25, 37], fov: 45, far: 400 }} dpr={dpr} gl={{ antialias: true, powerPreference: 'high-performance' }}>
+      {/* v0.29.1 perf: drop the render resolution on devices that can't keep up, raise it again when they can */}
+      <PerformanceMonitor onDecline={() => setDpr(d => Math.max(MIN_DPR, +(d - 0.25).toFixed(2)))} onIncline={() => setDpr(d => Math.min(Math.min(window.devicePixelRatio || 1, MAX_DPR), +(d + 0.25).toFixed(2)))} flipflops={4} onFallback={() => setDpr(1)} />
       <World sky={sky} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.2, 0]} onClick={e => { if (e.delta < 8) emptyClick(); }}><planeGeometry args={[80, 66]} /><meshStandardMaterial color={palette(sky).ground} /></mesh>
       <gridHelper args={[80, 40, sky.isDay ? '#60a5fa' : '#1e3a8a', sky.isDay ? '#4b6a9b' : '#111c44']} position={[0, -0.19, 0]} />
       {/* roads */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.15, 1.5]}><planeGeometry args={[50, 1.6]} /><meshStandardMaterial color="#1f2937" emissive="#22d3ee" emissiveIntensity={0.05} /></mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.15, 0]}><planeGeometry args={[1.6, 44]} /><meshStandardMaterial color="#1f2937" emissive="#22d3ee" emissiveIntensity={0.05} /></mesh>
-      <ProfitTower profit={s.profitActual} flags={DEPARTMENTS.filter(d => teamStage(preview || teamLevel(s, d.id, now).level) >= 4).map(d => d.color)} />
-      <Billboard s={s} now={now} />
-      <ClockTower now={now} night={night} position={[-10, 0, -19]} />
-      {DEPARTMENTS.map(d => <District key={d.id} dept={d.id} s={s} now={now} members={membersByDept[d.id]} me={me} night={night} placing={placing} preview={preview} onPlace={onPlace} trial={trial} decor={view.kind === 'decor' && view.dept === d.id} sel={sel} onClick={() => (view.kind === 'decor' || (view.kind === 'zone' && view.dept === d.id) ? emptyClick() : onView({ kind: 'zone', dept: d.id }))} />)}
+      <ProfitTower profit={s.profitActual} flags={DEPARTMENTS.filter(d => teamStage(preview || teamLevel(s, d.id, mNow).level) >= 4).map(d => d.color)} />
+      <Billboard s={s} now={mNow} />
+      <ClockTower now={mNow} night={night} position={[-10, 0, -19]} />
+      {DEPARTMENTS.map(d => <District key={d.id} dept={d.id} s={s} now={mNow} members={membersByDept[d.id]} me={me} night={night} placing={placing} preview={preview} onPlace={onPlace} trial={trial} decor={view.kind === 'decor' && view.dept === d.id} sel={sel} onClick={zoneClick[d.id]} />)}
       <Plaza s={s} now={now} me={me} night={night} shiftUsers={shiftUsers} />
-      {(() => { const mgr = s.users.filter(u => u.role === 'manager' && u.status === 'approved'); const on = mgr.filter(u => isOnline(s, u.id, now));
+      {(() => { const mgr = s.users.filter(u => u.role === 'manager' && u.status === 'approved'); const on = mgr.filter(u => isOnline(s, u.id, mNow));
         return <ManagerHQ onClick={() => onView({ kind: 'hq' })} position={HQ_POS} online={on.length > 0} night={night} name={on[0]?.gameName ?? 'Manager'}>
           {on.filter(u => !s.inMeeting.includes(u.id)).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color="#fde68a" position={[i * 0.9, 0.15, 2.4]} scale={0.95} />)}
         </ManagerHQ>; })()}
       {/* HAVI warehouse zone in front of the Inventory team's house: staff on shift during the meeting stand here */}
-      {(() => { const ist = teamStage(preview || teamLevel(s, 'inventory', now).level); const ip = districtPos('inventory', ist); return <group position={[DISTRICT_POS.inventory[0], 0, ip[2] + zoneHalf(ist) + 8]}>
+      {(() => { const ist = teamStage(preview || teamLevel(s, 'inventory', mNow).level); const ip = districtPos('inventory', ist); return <group position={[DISTRICT_POS.inventory[0], 0, ip[2] + zoneHalf(ist) + 8]}>
         <mesh position={[0, -0.05, 0]}><boxGeometry args={[9, 0.3, 7]} /><meshStandardMaterial color="#26324d" emissive="#c8102e" emissiveIntensity={0.05} /></mesh>
         <gridHelper args={[9, 9, '#c8102e', '#334a73']} position={[0, 0.105, 0]} scale={[1, 1, 7 / 9]} />
         <mesh position={[0, 0.11, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0, 0.01, 4]} /><meshBasicMaterial color="#c8102e" /></mesh>

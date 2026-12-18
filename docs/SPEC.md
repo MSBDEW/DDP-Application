@@ -447,3 +447,10 @@ Dew: when someone leaves, the dept head presses it; a cheerful "thanks for the j
 Dew: put PR #2 (resignation + Thank-you Station), PR #3 (meeting board clear), PR #5 (team Lv80, character Lv30, costumes, decor, pets) and PR #6 (RPS duel) live as ONE version with ONE announcement.
 - Version 0.29.0, BUILD raised once (27 → 28); older tabs must refresh before writing.
 - Update-patch announcements are coded by อีวี่ in `src/game/patches.ts` (`PATCH_NOTES`), shown on the plaza board under 🛠️ อัปเดตในเกม by "🤖 อีวี่" (counted for the daily read bonus) until `until`, then in "ประกาศเก่า". v0.29.0's note runs 18 Dec 22:00 – 1 Jan 23:59 BKK.
+
+## §47 v0.29.1 — Smoother city (18 Dec 2026)
+Dew: the app feels a bit laggy after opening. Measured at night: ~1,490 draw calls, 23 lights, whole city re-rendered every second.
+- Render resolution adapts to the device (`PerformanceMonitor`): starts at min(devicePixelRatio, 1.5), steps down by 0.25 to 0.75 when frames drop, back up when they recover.
+- The city (zones, HQ, billboard, clock, profit tower) re-renders once a minute or when game data changes, not every second; `District` is memoised with stable click handlers. Plaza effects keep the 1 s tick.
+- Lights that used to appear/disappear (news-board ❗ glow, HQ spotlight when the Manager is online, Santa hit glow) stay mounted with intensity 0, so the GPU no longer recompiles every shader when they toggle.
+- No gameplay or data change; BUILD stays 28.
