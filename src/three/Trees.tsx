@@ -15,7 +15,7 @@ export function useTreeSpots() {
     for (let i = 0; i < 70; i++) pts.push([-40 + r() * 80, -22 - r() * 18]);
     for (let i = 0; i < 40; i++) { const side = i % 2 ? 1 : -1; pts.push([side * (24 + r() * 14), -18 + r() * 36]); }
     const r2 = rng(17);
-    return pts.filter(([x, z]) => Math.hypot(x + 30, z - 3) > 6.2).map(([x, z]): T => {
+    return pts.filter(([x, z]) => Math.hypot(x + 30, z - 3) > 6.2 && Math.hypot(x - 30, z - 3) > 7.6).map(([x, z]): T => {
       const k = r2(); return { x, z, s: 0.8 + r2() * 0.6, kind: (k < 0.35 ? 0 : k < 0.65 ? 1 : k < 0.85 ? 2 : 3) as T['kind'], flower: (r2() < 0.5 ? 0 : 1) as 0 | 1, ry: r2() * 6.28 };
     });
   }, []);

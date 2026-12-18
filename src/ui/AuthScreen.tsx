@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DEPARTMENTS, DeptId } from '../game/catalog';
 import { sha256, uid, useGame, useStore } from './hooks';
+import { CLOSED_MSG } from '../game/economy';
 
 export function AuthScreen({ onLogin }: { onLogin: (id: string) => void }) {
   const s = useGame(); const store = useStore();
@@ -25,6 +26,7 @@ export function AuthScreen({ onLogin }: { onLogin: (id: string) => void }) {
     if (mode === 'login') {
       const u = s.users.find(u => u.username.toLowerCase() === f.username.trim().toLowerCase());
       if (!u || u.passHash !== hash) return setErr('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+      if (u.status === 'resigned') return setErr(CLOSED_MSG);
       return onLogin(u.id);
     }
     if (f.username.trim().length < 3) return setErr('ชื่อผู้ใช้อย่างน้อย 3 ตัวอักษร');

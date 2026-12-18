@@ -1,2 +1,7 @@
 .trial-gift{display:block;margin:4px 0;padding:4px 8px;border-radius:8px;background:rgba(250,204,21,.18);color:#fde68a}
 .try-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;padding:6px 10px;border-radius:10px;background:rgba(253,224,71,.15);border:1px solid rgba(253,224,71,.45)}.try-bar span{flex:1;min-width:140px}
+
+/* v0.27 Thank-you Station */
+.zone-pills .ty-btn { border-color: #f59e0b; }
+.form.resign { border: 1px solid #22d3ee; }
+.mon td.nowrap { white-space: nowrap; }

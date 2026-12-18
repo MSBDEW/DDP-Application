@@ -416,3 +416,34 @@ Dew: the number column should show only cases staff added with "เพิ่ม�
 
 ## §42 v0.26.3 — Give back personal levels lost in the 14 Dec fault (16 Dec 2026)
 Dew asked to return personal Lv lost while the system had problems. Findings: all 16 recorded launch-gift claims still carry their bonus XP; the 15 Dec rollback was fully replayed. The one gap is YIE (Assets): eligible (played 9–12 Dec), in the game 07:34 and 10:17 on 14 Dec, but no gift claim survived — the claim fell in the 10:30–12:48 window wiped on 14 Dec. New Manager-only `restoreGift {by,userId,xp,at}`: +xp bonus (1,570 = what Assets peers Preaw/Ying got) + 400 coins, no second team brick gift; refuses if already claimed or not eligible. Applied to YIE.
+
+## §43 v0.26.4 — Meeting view: nothing covers the main board (18 Dec 2026)
+Dew: in the meeting view, signs and text must not cover the main board (season sign + weekly scoreboard screen + podium).
+- The camera measures the space the overlays leave free (below the meeting bar, above the emoji bar, left of the side panel on PC / above the bottom sheet on phones) and frames the board inside it (`src/three/meetingFrame.ts`). Hiding the panel (tap empty space) gives the board the larger space.
+- The "waiting for RUN" sign is smaller and floats over the empty podium; it no longer draws over everything nor covers the Manager's name.
+- Meeting bar is now a small pill in the top-right corner (timer or clock, 👥 count, attendance icon, ออก); full text on hover. On phones the profit card hides during the meeting (the meeting panel already shows profit) and the pill takes its place. Only overlays reaching into the middle of the free column push the board down.
+- Phone bottom sheet is at most 32% of the screen (was 38%), its tabs stay visible while the body scrolls.
+
+## §44 v0.29.0 (built as v0.27.0) — Team Lv80, character Lv30, more items and pets (18 Dec 2026)
+Dew asked: team max Lv80, character max Lv30, more realistic and interesting outfits and team decorations, pets buyable from Lv20, more pets. Fairness across teams stays the priority; numbers stay whole (no decimals).
+- Character Lv1–15 unchanged (5,400 EXP); Lv16–30 a flat 500 EXP each → Lv30 = 12,900 EXP (~38 weeks of every daily task, late Aug 2027). `PLAYER_MAX_LEVEL = 30`.
+- Team Lv1–80: Lv1→50 unchanged (80 + 5×(Lv−1) = 9,800); Lv50→80 costs 325 + 18×(Lv−49) per step (343…865, 18,120 more, 27,920 total). Dew: members donate ~50–60% of coins and should reach Lv80 around July 2027 (30% donation ≈ 1,960 fund/month → 55% ≈ 3,590/month → ~7.8 months). Still headcount-adjusted so equally diligent teams arrive together.
+- LM coin multiplier stays capped at ×1.49 from Lv50 (no coin inflation; Dew confirmed). Dew's reason for more levels/items: keep the game changing so players don't get bored mid-season.
+- 16 team stages (every 5 Lv). Stages 11–16: flower hedges around the zone, gold gate at the front, 15×15 zone with glowing rim (Lv61+, Dew confirmed), searchlights, hologram ring, diamond crown. A 15×15 zone sits one unit further out (`districtPos`) so streets keep their width.
+- 31 new costumes for Lv16–30 (all five slots, 260–600 coins), 30 new team decorations for Lv51–80 (one per level, new tier `mythic`, 1,300–2,400 bricks).
+- Pets: 18 (6 old + 12 new), each with a price (200–800) and level (20–30). Bought pets are kept in `User.pets` and switch free; `setPet ''` puts the pet away. A pet picked before v0.27 stays owned free (even below Lv20).
+- BUILD=28 (older tabs must refresh before writing, as the reducer rules changed).
+- Preview: `preview-v027.html?sec=costumes|decor|pets|stages|zone80` (dev only).
+
+## §45 v0.29.0 (built as v0.27.0) — Resignation + Thank-you Station (18 Dec 2026)
+Dew: when someone leaves, the dept head presses it; a cheerful "thanks for the journey" zone at the far right of the map (mirror of Manager HQ). Must never feel like a memorial.
+- `resignUser {by,userId,passHash,at}`: dept head of that team or Manager, confirmed with the presser's OWN password (no Manager approval). Not yourself. Effective at once: `status:'resigned'`, `resignedAt/By`; all personal coins → team fund **1:1, whole coins** (ledger entry coins −c, fund +c); leaves the head seat if they held it; out of the meeting. History (logs, ledger) kept, unlike `removeUser`.
+- Because every team calc filters `status==='approved'`: headcount factor, team LM % (whole period, Dew OK for fairness), BAD stamps, rankings and team size update immediately. Actions by a resigned account are refused (`CLOSED_MSG`); login shows the closed message.
+- UI: HeadPanel ✈️ per member → summary → password step. City: `ThankYouGarden` at THANKS_POS [30,0,3] — one Wall-of-Thanks board of name cards (team colour, "ร่วมทาง <joined> – <left>", "🚀 ขอให้ก้าวต่อไปอย่างสดใส"), balloons, bunting, signpost; nav pill "✈️ Thank-you" (view `thanks`).
+- Hourly gimmick: on the hour the open-top plane taxis (6–13 s) and flies off east (to 42 s), a new one lands at 1:50–2:00. Riders = `flightCrew(hour)`: 2–4 random made-up characters, same for every device in that hour (Dew: not the people who left).
+- BUILD=28.
+
+## §46 v0.29.0 — One combined release + one update-patch announcement (18 Dec 2026)
+Dew: put PR #2 (resignation + Thank-you Station), PR #3 (meeting board clear), PR #5 (team Lv80, character Lv30, costumes, decor, pets) and PR #6 (RPS duel) live as ONE version with ONE announcement.
+- Version 0.29.0, BUILD raised once (27 → 28); older tabs must refresh before writing.
+- Update-patch announcements are coded by อีวี่ in `src/game/patches.ts` (`PATCH_NOTES`), shown on the plaza board under 🛠️ อัปเดตในเกม by "🤖 อีวี่" (counted for the daily read bonus) until `until`, then in "ประกาศเก่า". v0.29.0's note runs 18 Dec 22:00 – 1 Jan 23:59 BKK.

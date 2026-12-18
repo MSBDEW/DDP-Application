@@ -3,6 +3,9 @@ import { useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group } from 'three';
 import { TreeDecoration } from './DecorTrees';
+import { DecorationV27 } from './DecorV27';
+import { DECORATIONS } from '../game/catalog';
+const V27 = new Set(DECORATIONS.filter(d => d.added === '0.27').map(d => d.id));
 
 const PI = Math.PI;
 type V3 = [number, number, number];
@@ -51,6 +54,6 @@ export function DecorationV20({ id, color, position }: { id: string; color: stri
     case 'fireworkst': return g(<><B p={[0, 0.15, 0]} c="#7f1d1d">{box(0.8, 0.3, 0.8)}</B>{[-0.2, 0.2].flatMap(x => [-0.2, 0.2].map(z => <B key={x + '' + z} p={[x, 0.45, z]} c="#fbbf24">{cyl(0.07, 0.07, 0.3, 8)}</B>))}{[0, 1, 2].map(i => <Anim key={i} fn={(o, t) => { const ph = (t * 0.5 + i / 3) % 1; o.position.y = 0.6 + ph * 2.5; o.scale.setScalar(ph > 0.8 ? 1 + (ph - 0.8) * 15 : 1); }}><B c={['#f472b6', '#38bdf8', '#fde047'][i]} e={2} op={0.85}>{sph(0.06, 8, 6)}</B></Anim>)}</>);
     case 'goldtruck': return g(<><B p={[-0.25, 0.75, 0]} c="#fbbf24" m={0.9} ro={0.2} e={0.15}>{box(1.3, 1.0, 0.9)}</B><B p={[0.65, 0.6, 0]} c="#fbbf24" m={0.9} ro={0.2}>{box(0.5, 0.75, 0.88)}</B><B p={[0.9, 0.72, 0]} c="#1e293b">{box(0.02, 0.3, 0.7)}</B>{[-0.6, 0.1, 0.65].map(x => [-0.45, 0.45].map(z => <B key={x + '' + z} p={[x, 0.18, z]} r={[PI / 2, 0, 0]} c="#111827">{cyl(0.18, 0.18, 0.1)}</B>))}<B p={[-0.25, 0.8, 0.46]} c="#1e3a8a">{box(0.8, 0.3, 0.01)}</B><B p={[0.91, 0.4, 0.3]} c="#fef9c3" e={2}>{sph(0.05, 8, 6)}</B><B p={[0.91, 0.4, -0.3]} c="#fef9c3" e={2}>{sph(0.05, 8, 6)}</B></>);
     case 'skygarden': return g(<><B p={[0, 0.1, 0]} c="#57534e">{box(1.2, 0.2, 1.2)}</B><B p={[0, 0.6, 0]} c="#9ca3af">{cyl(0.08, 0.1, 0.8)}</B><Anim position={[0, 1.4, 0]} fn={(o, t) => { o.position.y = 1.4 + Math.sin(t * 0.8) * 0.15; o.rotation.y = t * 0.15; }}><B c="#78716c"><coneGeometry args={[0.9, 0.6, 8]} /></B><B p={[0, 0.32, 0]} c="#4ade80">{cyl(0.9, 0.9, 0.06, 8)}</B>{[[-0.4, 0], [0.4, 0.2], [0, -0.45], [0.1, 0.4]].map(([x, z], i) => <B key={i} p={[x, 0.6, z]} c={i === 3 ? '#f472b6' : '#16a34a'} e={i === 3 ? 0.3 : 0}>{sph(0.22, 10, 8)}</B>)}<B p={[0.6, 0.4, -0.3]} c="#38bdf8" e={0.6}>{cyl(0.04, 0.12, 0.4, 8)}</B></Anim><B p={[0, 0.9, 0]} c="#a7f3d0" e={1} op={0.25}>{cyl(0.15, 0.4, 0.4, 12)}</B></>);
-    default: return <TreeDecoration id={id} position={position} />;
+    default: return V27.has(id) ? <DecorationV27 id={id} color={color} position={position} /> : <TreeDecoration id={id} position={position} />;
   }
 }

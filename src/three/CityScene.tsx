@@ -1,9 +1,9 @@
 import { sfx } from '../audio/sound';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { MapControls } from '@react-three/drei';
 import { BufferAttribute, BufferGeometry, Color, Points, PointsMaterial, Sprite, Texture, Vector3 } from 'three';
-import { DEPARTMENTS, deptById, DeptId, PROFIT_TARGET, teamStage } from '../game/catalog';
+import { DEPARTMENTS, deptById, DeptId, PROFIT_TARGET, SEASON_START, teamStage } from '../game/catalog';
 import { PetMesh } from './Pets';
 import { deptScore, disciplinedPlayers, FxEvent, GameState, playerLevel, ranking, teamLevel, teamTitle, weekFilter, User } from '../game/economy';
 import { getOffset, nowIso, useGame, useNow, useStore } from '../ui/hooks';
@@ -16,30 +16,52 @@ import { palette, World } from './World';
 import { ManagerHQ } from './ManagerHQ';
 import { useSky, usePlacing, useLevelPreview, stopPlacing, Placing, selectDeco, useDecoSel, useDecoTrial, setDecoTrial, DecoTrial } from '../ui/hooks';
 import { BIG_DECOS } from '../game/catalog';
-import { decoPos, layoutZone, plazaSpots, standSpot, ZONE_CAPACITY, zoneHalf, zoneSize } from '../game/zoneGrid';
+import { TeamStageV27, DiamondCrown } from './TeamStageV27';
+import { decoPos, layoutZone, plazaSpots, standSpot, ZONE_CAPACITY, zoneHalf, zoneShift, zoneSize } from '../game/zoneGrid';
 import { floorsOf, House } from './House';
 import { PlazaLights, ZoneLamps } from './Lights';
+import { FreeRect, meetingFrame, meetingFreeRect } from './meetingFrame';
 import { drawScoreboard, HiddenPallet, NewsBoard, SeasonSign, ShiftDepot } from './StageBoard';
 import { nextMeetingDay } from '../game/time';
 import { hidingSpot } from '../game/quiz';
 import { isOnline, specialOf } from '../game/economy';
 import { FONT, makeTexture, textTexture } from './labels';
 import { ChatBubble } from './ChatBubble';
-import { chatBubbleOf, ROUND_PRIZE } from '../game/economy';
+import { chatBubbleOf, resignedUsers, ROUND_PRIZE } from '../game/economy';
+import { ThankYouGarden, type Farewell } from './ThankYouGarden';
 
 const DOT = makeTexture(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
 export const DISTRICT_POS: Record<DeptId, [number, number, number]> = {
   solution: [-14.5, 0, -6.5], admin: [14.5, 0, -6.5], asset: [-14.5, 0, 9.5], inventory: [14.5, 0, 9.5],
 };
+/** v0.27: a 15×15 zone (team Lv61+) sits one unit further out so streets keep their width. */
+export const districtPos = (dept: DeptId, stage: number): [number, number, number] => {
+  const b = DISTRICT_POS[dept]; const k = zoneShift(stage); return [b[0] + Math.sign(b[0]) * k, 0, b[2] + Math.sign(b[2]) * k];
+};
 const PLAZA: [number, number, number] = [0, 0, 11];
 const TOWER: [number, number, number] = [0, 0, -13];
 /** Manager HQ lighthouse: in the far-left tree area, beside Assets Control, clear of every zone. */
 export const HQ_POS: [number, number, number] = [-30, 0, 3];
+/** v0.27 Thank-you Station mirrors the HQ at the far right of the map (?tydemo adds sample name cards). */
+export const THANKS_POS: [number, number, number] = [30, 0, 3];
+/** '2026-12-18…' → 'ธ.ค. 69' (Buddhist year, 2 digits). */
+const thMonth = (iso: string) => { const y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)); return y && m ? `${TH_MON[m - 1]} ${String(y + 543).slice(2)}` : ''; };
+const TY_DEMO: Farewell[] = [
+  { id: 'f1', name: 'สมชาย ใจดี', gameName: 'Somchai', deptId: 'asset', from: 'ธ.ค. 69', to: 'ม.ค. 70' },
+  { id: 'f2', name: 'วรรณา สุขใจ', gameName: 'Wanna', deptId: 'admin', from: 'ธ.ค. 69', to: 'มี.ค. 70' },
+  { id: 'f3', name: 'ปิยะ รักงาน', gameName: 'Piya', deptId: 'inventory', from: 'ธ.ค. 69', to: 'พ.ค. 70' },
+];
 
 function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   // portrait phones need the camera further back to keep the 80M tower top in frame
   const k = aspect < 1 ? Math.min(1.9, 0.85 / aspect) : 1;
   const at = (target: Vector3, offset: Vector3) => ({ target, pos: target.clone().add(offset.multiplyScalar(k)) });
+  const tc = new URLSearchParams(location.search).get('tycam');
+  if (tc === 'close') return at(new Vector3(THANKS_POS[0] + 0.6, 2.6, THANKS_POS[2] - 2), new Vector3(-4, 4.2, 15));
+  if (tc === 'fly') return at(new Vector3(THANKS_POS[0] + 6, 4, THANKS_POS[2]), new Vector3(-12, 6, 24));
+  if (tc === 'plane') return at(new Vector3(27, 1, 6.8), new Vector3(-3.5, 3.6, 8.5));
+  if (tc === 'wide') return at(new Vector3(18, 0, 2), new Vector3(-6, 22, 34));
+  if (v.kind === 'thanks') return aspect < 1 ? at(new Vector3(THANKS_POS[0], 3, THANKS_POS[2]), new Vector3(-5, 8, 20)) : at(new Vector3(THANKS_POS[0] + 0.6, 2.6, THANKS_POS[2] - 1.5), new Vector3(-4.5, 5, 16));
   if (v.kind === 'hq') return aspect < 1 ? at(new Vector3(HQ_POS[0], 9.5, HQ_POS[2]), new Vector3(7, 1, 15)) : at(new Vector3(HQ_POS[0] + 1, 8, HQ_POS[2]), new Vector3(10, 3, 22));
   if (v.kind === 'decor') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], 0, p[2] + 2.6), new Vector3(0, 13.5, 6.5)) : at(new Vector3(p[0], 0, p[2] + 2.2), new Vector3(0, 13, 7)); }
   if (v.kind === 'zone') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], -2.5, p[2]), new Vector3(p[0] * 0.1, 8, 10)) : at(new Vector3(p[0] + 3, 2, p[2]), new Vector3(p[0] * 0.15, 9, 12)); }
@@ -47,10 +69,43 @@ function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   return aspect < 1 ? at(new Vector3(0, 10, -2), new Vector3(0, 15, 44)) : at(new Vector3(0, 6, 3.5), new Vector3(0, 26, 58));
 }
 
+/** v0.26.4 (Dew 18 Dec): in the meeting the HUD bar, the meeting panel and the emoji bar must never cover the
+ *  main board. Measure the screen area those overlays leave free, then frame the board (season sign + screen +
+ *  podium) inside it: distance fits the board to the free area and a view offset centres it there. */
+const BOARD = { center: new Vector3(0, 5.3, PLAZA[2] - 6.3), w: 9.4, h: 10.4 };
+type Free = FreeRect;
+const rectOf = (sel: string) => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect() : null; };
+
 function CameraRig({ view }: { view: View }) {
   const { camera, controls, size } = useThree() as any; const active = useRef(true);
-  const goal = useMemo(() => cameraFor(view, size.width / size.height), [view, size.width, size.height]);
+  const meeting = view.kind === 'meeting';
+  const [free, setFree] = useState<Free | null>(null);
+  useEffect(() => {
+    if (!meeting) { setFree(null); return; }
+    let last = '';
+    const measure = () => {
+      const f = meetingFreeRect(size.width, size.height, { tops: [rectOf('.topbar .who'), rectOf('.profit-hero'), rectOf('.meet-top')], panel: rectOf('.meet-panel'), bar: rectOf('.react-bar') });
+      const key = [f.x, f.y, f.w, f.h].map(n => Math.round(n / 4)).join(',');
+      if (key !== last) { last = key; setFree(f); }
+    };
+    measure(); const id = setInterval(measure, 400); return () => clearInterval(id);
+  }, [meeting, size.width, size.height]);
+  const goal = useMemo(() => {
+    if (meeting && free) {
+      const f = meetingFrame(size.width, size.height, camera.fov ?? 45, free, BOARD);
+      // look at the board almost straight on, slightly from above so the podium stays in front of it
+      const dir = new Vector3(0, 0.12, 1).normalize();
+      return { target: BOARD.center.clone(), pos: BOARD.center.clone().add(dir.multiplyScalar(f.d)), offX: f.offX, offY: f.offY };
+    }
+    return { ...cameraFor(view, size.width / size.height), offX: 0, offY: 0 };
+  }, [view, meeting, free, size.width, size.height, camera]);
   useEffect(() => { active.current = true; }, [goal]);
+  useEffect(() => {
+    if (goal.offX || goal.offY) camera.setViewOffset(size.width, size.height, goal.offX, goal.offY, size.width, size.height);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }, [goal, camera, size.width, size.height]);
+  useEffect(() => () => { camera.clearViewOffset(); camera.updateProjectionMatrix(); }, [camera]);
   useEffect(() => {
     if (!controls) return; const stop = () => { active.current = false; };
     controls.addEventListener('start', stop); return () => controls.removeEventListener('start', stop);
@@ -226,11 +281,12 @@ function PlaceTiles({ cells, big, onPick }: { cells: [number, number][]; big: bo
 }
 
 function District({ dept, s, now, members, onClick, me, night, placing, preview, onPlace, trial, decor, sel }: { dept: DeptId; s: GameState; now: Date; members: User[]; onClick: () => void; me: string; night: boolean; placing: Placing; preview: number; onPlace: (instId: string, gx: number, gz: number) => void; trial?: DecoTrial; decor?: boolean; sel?: string | null }) {
-  const d = deptById(dept); const p = DISTRICT_POS[dept]; const sc = deptScore(s, dept, now);
+  const d = deptById(dept); const sc = deptScore(s, dept, now);
   const wig = s.wigActual[dept]; const onTrack = wig == null ? null : d.wig.better === 'lower' ? wig <= d.wig.to + (d.wig.from - d.wig.to) * 0.5 : wig >= d.wig.from + (d.wig.to - d.wig.from) * 0.5;
   const weather = onTrack == null ? '' : onTrack ? ' ☀️' : ' ⛅';
   const realTl = teamLevel(s, dept, now).level; const tl = preview || realTl; const st = teamStage(tl);
   const S = zoneSize(st), half = zoneHalf(st);
+  const p = districtPos(dept, st);
   const lay = useMemo(() => layoutZone(s.decorations.filter(x => x.deptId === dept && x.id !== (placing?.deptId === dept ? placing.instId : '')), st), [s.decorations, tl, placing]);
   const moving = placing?.deptId === dept ? s.decorations.find(x => x.id === placing.instId) : undefined;
   const free = useMemo(() => (moving ? lay.free(moving.decoId) : []), [lay, moving]);
@@ -269,7 +325,9 @@ function District({ dept, s, now, members, onClick, me, night, placing, preview,
       {!decor && members.slice(0, ZONE_CAPACITY).map((m, i) => { const [x, z] = standSpot(i); return <Person key={m.id} s={s} u={m} me={me} color={d.color} position={[x, 0.1, z]} />; })}
       {!decor && <Label tex={name} position={[0, roofTop + 1.1, -1]} height={0.9} />}
       {st >= 8 && <mesh position={[0, 0.13, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[half * 1.414 + 0.5, half * 1.414 + 0.9, 4, 1, Math.PI / 4]} /><meshBasicMaterial color={d.color} transparent opacity={0.85} toneMapped={false} /></mesh>}
-      {st >= 10 && <Crown color={d.color} y={roofTop + 3.3} />}
+      {st >= 10 && st < 16 && <Crown color={d.color} y={roofTop + 3.3} />}
+      {st >= 16 && <DiamondCrown color={d.color} y={roofTop + 3.3} />}
+      {!decor && <TeamStageV27 st={st} half={half} color={d.color} night={night} roofTop={roofTop} />}
       {!decor && s.issues.some(i => i.deptId === dept && i.status !== 'resolved') && <IssueMarker y={roofTop + 2.2} />}
     </group>
   );
@@ -385,7 +443,7 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
       <PlazaLights plaza={PLAZA} night={night} />
       <NewsBoard s={s} now={now} me={me} position={[6.4, 0, PLAZA[2] + 3.6]} rotationY={-0.75} />
       {/* podium */}
-      {(!s.meeting.reveal || s.meeting.reveal.shown === 0) && <Label tex={waitSign} position={[0, 2.6, PLAZA[2] - 4.5]} height={0.45} top />}
+      {(!s.meeting.reveal || s.meeting.reveal.shown === 0) && <Label tex={waitSign} position={[0, 2.3, PLAZA[2] - 4.5]} height={0.3} />}
       {[0, 1, 2].map(i => podium.some(r => r.place === i) ? null : <mesh key={'pd' + i} position={[PODIUM_X[i], 0.8 + PODIUM_H[i] / 2, PLAZA[2] - 4.5]}><boxGeometry args={[1.2, PODIUM_H[i], 1]} /><meshStandardMaterial color={['#fbbf24', '#cbd5e1', '#d97706'][i]} metalness={0.6} roughness={0.3} transparent opacity={0.35} /></mesh>)}
       {rankFx && <RankReveal key={rankFx.id} s={s} f={rankFx} x={PODIUM_X[(rankFx.rank ?? 1) - 1]} />}
       {podium.map(({ place: i, ...r }) => (
@@ -428,6 +486,8 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
     const err = store.dispatch({ type: 'claimSanta', userId: me, at: nowIso() });
     window.dispatchEvent(new CustomEvent('ddp:toast', { detail: err ? { text: err } : { text: `🎅 โฮ่ โฮ่ โฮ่! ซานต้าให้อิฐฟรี ${SANTA_BRICKS} ก้อนกับทีมคุณ`, good: true } }));
   };
+  const farewells = useMemo<Farewell[]>(() => [...(new URLSearchParams(location.search).has('tydemo') ? TY_DEMO : []), ...resignedUsers(s).map(u => ({
+    id: u.id, name: `${u.firstName} ${u.lastName}`, gameName: u.gameName, deptId: u.deptId, from: thMonth(u.joinedOn ?? SEASON_START), to: thMonth(u.resignedAt ?? '') }))], [s]);
   const meetDay = nextMeetingDay(now);
   const shiftUsers = useMemo(() => Object.keys(s.shifts?.[meetDay] ?? {}).map(id => s.users.find(u => u.id === id)).filter(Boolean) as User[], [s, meetDay]);
   const membersByDept = useMemo(() => Object.fromEntries(DEPARTMENTS.map(d => [d.id, s.users.filter(u => u.deptId === d.id && u.status === 'approved' && u.role === 'player' && !s.inMeeting.includes(u.id) && !shiftUsers.some(x => x.id === u.id))])), [s, shiftUsers]);
@@ -449,7 +509,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
           {on.filter(u => !s.inMeeting.includes(u.id)).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color="#fde68a" position={[i * 0.9, 0.15, 2.4]} scale={0.95} />)}
         </ManagerHQ>; })()}
       {/* HAVI warehouse zone in front of the Inventory team's house: staff on shift during the meeting stand here */}
-      <group position={[DISTRICT_POS.inventory[0], 0, DISTRICT_POS.inventory[2] + zoneHalf(teamStage(preview || teamLevel(s, 'inventory', now).level)) + 8]}>
+      {(() => { const ist = teamStage(preview || teamLevel(s, 'inventory', now).level); const ip = districtPos('inventory', ist); return <group position={[DISTRICT_POS.inventory[0], 0, ip[2] + zoneHalf(ist) + 8]}>
         <mesh position={[0, -0.05, 0]}><boxGeometry args={[9, 0.3, 7]} /><meshStandardMaterial color="#26324d" emissive="#c8102e" emissiveIntensity={0.05} /></mesh>
         <gridHelper args={[9, 9, '#c8102e', '#334a73']} position={[0, 0.105, 0]} scale={[1, 1, 7 / 9]} />
         <mesh position={[0, 0.11, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0, 0.01, 4]} /><meshBasicMaterial color="#c8102e" /></mesh>
@@ -459,7 +519,8 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
         <ShiftDepot position={[0, 0.1, -1.4]} count={shiftUsers.length} night={night}>
           {shiftUsers.slice(0, 12).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color={deptById(u.deptId).color} position={[-3 + (i % 6) * 1.2, 0, 1.6 + Math.floor(i / 6) * 1.1]} scale={0.8} />)}
         </ShiftDepot>
-      </group>
+      </group>; })()}
+      <ThankYouGarden position={THANKS_POS} night={night} demoFlight={new URLSearchParams(location.search).has('tyfly')} list={farewells} onClick={() => onView({ kind: 'thanks' })} />
       {hunt && <HiddenPallet position={hunt.pos} onFind={onFind} />}
       <Festive festival={festivalOf(now)} plaza={PLAZA} onSanta={onSanta} />
       <MapControls makeDefault maxPolarAngle={1.3} minDistance={8} maxDistance={110} enableDamping />

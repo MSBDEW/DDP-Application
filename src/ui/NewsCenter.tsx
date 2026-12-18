@@ -5,6 +5,7 @@ import { dailyOf, NEWS_CATS, NewsCat, newsItems, oldNews, REWARD, User } from '.
 import { hidingSpot } from '../game/quiz';
 import { monthLabel } from '../game/summary';
 import { EVENTS } from '../game/events';
+import { PATCH_NOTES } from '../game/patches';
 import { bkkDateKey } from '../game/time';
 import { nowIso, useGame, useNow, useStore } from './hooks';
 
@@ -48,6 +49,7 @@ export function NewsCenter({ user, onClose, onSpecial, toast }: { user: User; on
           const ann = i.kind === 'award' ? (s.announcements ?? []).find(a => `ann-${a.id}` === i.id) : undefined;
           const sp = i.kind === 'special' ? (s.specials ?? []).find(x => `sp-${x.month}` === i.id) : undefined;
           const ev = i.kind === 'event' ? EVENTS.find(x => `ev-${x.id}` === i.id) : undefined;
+          const pt = i.kind === 'patch' ? PATCH_NOTES.find(x => `pt-${x.id}` === i.id) : undefined;
           const nt = i.kind === 'notice' ? (s.notices ?? []).find(n => `nt-${n.id}` === i.id) : undefined;
           return <section key={i.id} className={`news-card ${i.kind} ${isOpen ? 'open' : ''} ${tab === 'old' || read.includes(i.id) ? 'read' : 'unread'}`} style={{ borderColor: k.color }}>
             <button className="news-head" onClick={() => expand(i.id)}>
@@ -67,6 +69,7 @@ export function NewsCenter({ user, onClose, onSpecial, toast }: { user: User; on
                 {sp.done[user.id] == null ? <button className="primary" onClick={onSpecial}>เริ่มภารกิจ ▶</button> : <p className="ok">✔ คุณร่วมแล้ว</p>}
               </>}
               {ev && <><p><b>📅 เริ่ม {ymd(ev.start)} · จบ {ymd(ev.end)}</b></p><p className="pre">{ev.rules}</p></>}
+              {pt && <p className="pre">{pt.text}</p>}
               {nt && <p className="pre">{nt.text || '—'}</p>}
               {nt?.until && nt.id.startsWith('lm-') && <small className="muted">📌 ปักประกาศไว้จนถึงประชุม WIG {dmy(nt.until)} 16:00</small>}
             </div>}

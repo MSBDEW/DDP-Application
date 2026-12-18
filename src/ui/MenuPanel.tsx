@@ -17,7 +17,7 @@ export function MenuPanel({ user, onClose, onLogout, onAvatar, onLms, onGuide }:
       <button className="ghost" onClick={onGuide}>📖 คู่มือกติกา & ภารกิจประจำวัน</button>
       <button className="ghost" onClick={onAvatar}>🧑‍🎤 แต่งตัวละคร / ร้านชุดพิเศษ</button>
       {onLms && <button className="ghost" onClick={onLms}>🎯 เปลี่ยนภารกิจ (LM)</button>}
-      {ledger.length > 0 && <><h4>รางวัลล่าสุด</h4><ul className="members">{ledger.map((e, i) => <li key={i}><span>{e.reason}</span><span>+{e.coins}🪙 +{whole(e.bricks)}🧱</span></li>)}</ul></>}
+      {ledger.length > 0 && <><h4>รางวัลล่าสุด</h4><ul className="members">{ledger.map((e, i) => <li key={i}><span>{e.reason}</span><span>{e.coins < 0 ? e.coins : '+' + e.coins}🪙{e.bricks ? ` +${whole(e.bricks)}🧱` : ''}</span></li>)}</ul></>}
       {typeof Notification !== 'undefined' && Notification.permission !== 'granted' && <button className="ghost" onClick={() => Notification.requestPermission()}>🔔 เปิดการแจ้งเตือน LM</button>}
       <p className="sync-line">{store.mode === 'shared' ? (store.status === 'readonly' ? '👀 ข้อมูลกลาง (ดูอย่างเดียว)' : '🟢 ข้อมูลกลาง: มือถือและ PC เห็นชุดเดียวกัน อัปเดตพร้อมกัน') : '⚪ ข้อมูลในเครื่องนี้ (โหมดทดสอบ)'}</p>
       <h4>🔊 เสียงในเกม (เฉพาะเครื่องนี้)</h4>

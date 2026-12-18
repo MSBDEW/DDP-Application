@@ -4,6 +4,7 @@ import type { Group } from 'three';
 import type { Avatar } from '../game/economy';
 import { HAIR_COLORS } from '../game/catalog';
 import { HatV20, FaceV20, BackV20, HandV20, SuitDetailV20, SUIT_LOOK_V20, HIDE_HAIR_V20 } from './ItemsV20';
+import { SUIT_LOOK_V27, HIDE_HAIR_V27 } from './ItemsV27';
 
 const black = <meshBasicMaterial color="#111" />;
 const PI = Math.PI;
@@ -175,10 +176,10 @@ export function AvatarMesh({ avatar, color, position, scale = 1, bob = true, rot
   });
   const hc = HAIR_COLORS[(avatar.hairColor ?? avatar.hair) % HAIR_COLORS.length];
   const bodyW = avatar.body === 'm' ? 0.3 : avatar.body === 'f' ? 0.24 : 0.27;
-  const look = SUIT_LOOK[avatar.suit ?? ''] ?? SUIT_LOOK_V20[avatar.suit ?? ''];
+  const look = SUIT_LOOK[avatar.suit ?? ''] ?? SUIT_LOOK_V20[avatar.suit ?? ''] ?? SUIT_LOOK_V27[avatar.suit ?? ''];
   const banana = avatar.suit === 'banana';
   const top = look?.top || color, sleeve = look?.sleeve || top, legs = look?.legs ?? '#1e293b', shoe = look?.shoe ?? '#0f172a';
-  const hideHair = ['helmet', 'chicken', 'beanie', ...HIDE_HAIR_V20].includes(avatar.hat ?? '');
+  const hideHair = ['helmet', 'chicken', 'beanie', ...HIDE_HAIR_V20, ...HIDE_HAIR_V27].includes(avatar.hat ?? '');
   const sx = bodyW * 0.85 + 0.06; // shoulder x
   return (
     <group ref={g} position={position} scale={scale} rotation={[0, rotationY, 0]}>

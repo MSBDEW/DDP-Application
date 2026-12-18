@@ -13,7 +13,7 @@ import { Hud } from './Hud';
 import type { DeptId } from '../game/catalog';
 
 const CityScene = lazy(() => import('../three/CityScene'));
-export type View = { kind: 'city' } | { kind: 'zone'; dept: DeptId } | { kind: 'decor'; dept: DeptId } | { kind: 'meeting' } | { kind: 'hq' };
+export type View = { kind: 'city' } | { kind: 'zone'; dept: DeptId } | { kind: 'decor'; dept: DeptId } | { kind: 'meeting' } | { kind: 'hq' } | { kind: 'thanks' };
 const SESSION = 'ddpcity.session';
 
 /** In the published artifact every device shares one database; elsewhere (local preview/tests) data stays in this browser. */
@@ -92,6 +92,13 @@ function Root() {
   const login = (id: string | null) => { if (!id && me) store.dispatch({ type: 'goOffline', userId: me, at: new Date().toISOString() }); id ? session.setItem(SESSION, id) : session.removeItem(SESSION); setMe(id); setView({ kind: 'city' }); };
   const user = me ? userById(s, me) : undefined;
   if (!user) return <AuthScreen onLogin={login} />;
+  if (user.status === 'resigned') return (
+    <div className="screen center"><div className="card">
+      <h2>✈️ ขอบคุณที่ร่วมเดินทางกับ HAVI Solution</h2>
+      <p>บัญชีของ <b>{user.gameName}</b> ปิดแล้ว ชื่อของคุณอยู่บนบอร์ดที่ Thank-you Station ขอให้ก้าวต่อไปอย่างสดใส 🚀</p>
+      <button className="ghost" onClick={() => login(null)}>ออกจากระบบ</button>
+    </div></div>
+  );
   if (user.status === 'pending') return (
     <div className="screen center"><div className="card">
       <h2>รอ Manager อนุมัติ ⏳</h2>

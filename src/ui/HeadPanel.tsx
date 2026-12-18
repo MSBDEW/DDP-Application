@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { activeLms, deptById, DeptId, lmById } from '../game/catalog';
 import { GameState, isOnline, lmDoneNow, LmRequest, playerLevel, playerLmPct, streakOf, User, weekPeriod } from '../game/economy';
 import { bkkDateKey, isoWeekKey } from '../game/time';
-import { nowIso, uid, useGame, useNow, useStore } from './hooks';
+import { nowIso, sha256, uid, useGame, useNow, useStore } from './hooks';
+import { coinsOf } from '../game/economy';
 import { NoticeForm } from './NoticeForm';
 
 const d2 = (iso: string) => { const d = new Date(Date.parse(iso) + 7 * 3600000).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`; };
@@ -30,6 +31,12 @@ export function LmRequestRow({ r, s }: { r: LmRequest; s: GameState }) {
   const [form, setForm] = useState<null | { op: LmRequest['op']; lmId?: string; titleTh: string; kind: 'check' | 'quantity'; unit: string; frequency: 'daily' | 'weekly'; reason: string }>(null);
   const canAssign = isHead || user.role === 'manager'; const [edit, setEdit] = useState<{ id: string; lms: string[] } | null>(null);
   const saveAssign = () => { if (!edit) return; const e = store.dispatch({ type: 'assignLms', by: user.id, userId: edit.id, lmIds: edit.lms, at: nowIso() }); if (e) return toast(e); toast('กำหนด LM ให้สมาชิกแล้ว ✅', true); setEdit(null); };
+  const [bye, setBye] = useState<{ id: string; step: 1 | 2; pw: string } | null>(null);
+  const doResign = async () => {
+    if (!bye) return; const m = members.find(x => x.id === bye.id); if (!m) return setBye(null);
+    const e = store.dispatch({ type: 'resignUser', by: user.id, userId: m.id, passHash: await sha256(bye.pw), at: nowIso() });
+    if (e) return toast(e); toast(`✈️ แจ้งลาออก ${m.gameName} แล้ว ชื่อขึ้นบอร์ด Thank-you Station`, true); setBye(null);
+  };
   const allDone = members.filter(m => m.activeLmIds.length && todayDone(s, m, now) === m.activeLmIds.length).length;
   const send = () => {
     if (!form) return;
@@ -50,13 +57,27 @@ export function LmRequestRow({ r, s }: { r: LmRequest; s: GameState }) {
         <tbody>{members.map(m => { const w = memberWeek(s, m, now); const last = s.logs.filter(l => l.userId === m.id).reduce<string | undefined>((a, l) => (!a || l.at > a ? l.at : a), undefined);
           const t = todayDone(s, m, now); const n = m.activeLmIds.length;
           return <tr key={m.id} className={n && t === n ? 'ok' : t === 0 ? 'bad' : ''}>
-            {canAssign && <td><button className="sm" title="กำหนด LM ของคนนี้" onClick={() => setEdit({ id: m.id, lms: [...m.activeLmIds] })}>🎯</button></td>}
+            {canAssign && <td className="nowrap"><button className="sm" title="กำหนด LM ของคนนี้" onClick={() => setEdit({ id: m.id, lms: [...m.activeLmIds] })}>🎯</button>
+              {m.id !== user.id && <button className="sm" title="แจ้งลาออก" onClick={() => setBye({ id: m.id, step: 1, pw: '' })}>✈️</button>}</td>}
             <td>{isOnline(s, m.id, new Date()) && <i className="on-dot" title="ออนไลน์อยู่ในเกม" />}<b>{m.gameName}</b>{s.deptHead?.[deptId] === m.id && ' 👔'}<small> Lv{playerLevel(s, m.id).level}</small></td>
             <td title={(m.lmSetBy ? '🔒 หัวหน้ากำหนด · ' : '') + m.activeLmIds.map(id => `${lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'} ${lmById(id)?.code}`).join(' ')}>{m.activeLmIds.map(id => <span key={id}>{lmDoneNow(s, m.id, id, now) ? '✅' : '⏳'}</span>)} {t}/{n}{m.lmSetBy ? ' 🔒' : ''}</td>
             <td>{w.pct}%</td><td>{streakOf(s, m.id, now)}</td>
             <td>{lm ? ATT[s.attendance[lm]?.[m.id] ?? 'absent'] : '—'}</td>
             <td>{last ? d2(last) : 'ยังไม่เคย'}</td></tr>; })}
         </tbody></table></div>
+      {bye && (() => { const m = members.find(x => x.id === bye.id); if (!m) return null; const c = Math.floor(coinsOf(s, m.id)); const left = members.length - 1;
+        return <div className="form resign">
+          {bye.step === 1 ? <>
+            <b>✈️ แจ้งลาออก: {m.gameName} ({m.firstName} {m.lastName})</b>
+            <small className="muted">สิ่งที่จะเกิดขึ้นทันทีเมื่อยืนยัน<br />• ปิดบัญชี {m.gameName} เข้าเกมไม่ได้อีก<br />• 🪙 {c} เหรียญส่วนตัว โอนเข้ากองทุนทีม {dept.nameTh} ({c} แต้ม)<br />• ทีมนับเป็น {left} คนตั้งแต่ตอนนี้ (% LM, BAD และตัวคูณทีมคิดใหม่ทันที)<br />• ประวัติที่ผ่านมาเก็บไว้ ไม่ลบ · ชื่อขึ้นบอร์ดที่ Thank-you Station</small>
+            <div className="lm-act"><button className="ghost" onClick={() => setBye(null)}>ยกเลิก</button><button className="primary" onClick={() => setBye({ ...bye, step: 2 })}>ถัดไป →</button></div>
+          </> : <>
+            <b>🔒 ยืนยันด้วยรหัสผ่านของคุณ ({user.gameName})</b>
+            <small className="muted">ทำย้อนกลับไม่ได้ · ลาออก {m.gameName} · โอน 🪙 {c} เข้าทีม</small>
+            <input type="password" autoFocus placeholder="รหัสผ่านที่ใช้เข้าเกมของคุณ" value={bye.pw} onChange={e => setBye({ ...bye, pw: e.target.value })} onKeyDown={e => { if (e.key === 'Enter' && bye.pw) doResign(); }} />
+            <div className="lm-act"><button className="ghost" onClick={() => setBye({ ...bye, step: 1, pw: '' })}>ย้อนกลับ</button><button className="primary" disabled={!bye.pw} onClick={doResign}>✅ ยืนยันลาออก</button></div>
+          </>}
+        </div>; })()}
       {edit && (() => { const m = members.find(x => x.id === edit.id)!; return <div className="form assign">
         <b>🎯 กำหนด LM ของ {m.gameName}</b>
         <small className="muted">พนักงานเลือกไว้: {m.activeLmIds.map(id => lmById(id)?.code).join(', ') || '—'}{m.lmSetBy ? ` · กำหนดล่าสุดโดย ${s.users.find(u => u.id === m.lmSetBy)?.gameName} ${d2(m.lmSetAt!)}` : ''}</small>

@@ -3,7 +3,7 @@ import { bkkDateKey } from '../game/time';
 import { session } from '../data/safeStorage';
 import { lazy, Suspense, useEffect, useState , useRef} from 'react';
 import { deptById, DEPARTMENTS, lmById, minLmsFor, PROFIT_TARGET, SEASON_START } from '../game/catalog';
-import { canHost, engagement, whole } from '../game/economy';
+import { canHost, engagement, PLAYER_MAX_LEVEL, whole } from '../game/economy';
 import { Avatar, bricksOf, coinsOf, lmDoneNow, streakOf, User, playerLevel, nudgesFor, pendingDailyLms, specialOf, unreadNews, REWARD, LAUNCH_GIFT, giftOpen, giftEligible, giftClaimed } from '../game/economy';
 import { DECORATIONS } from '../game/catalog';
 import { DailyChips, dailyItems, GuideSheet, QuizSheet, SpecialSheet } from './DailyUI';
@@ -16,6 +16,7 @@ import type { View } from './App';
 import { ZonePanel } from './ZonePanel';
 import { MeetingPanel } from './MeetingPanel';
 import { ManagerPanel } from './ManagerPanel';
+import { DuelPanel, useDuelUnread } from './DuelPanel';
 import { eventReminder } from '../game/eventReminder';
 import { MenuPanel } from './MenuPanel';
 import { AvatarEditor, ownedOnly } from './AvatarEditor';
@@ -28,13 +29,15 @@ import { ChatPanel, useChatUnread } from './ChatPanel';
 import type { DeptId } from '../game/catalog';
 
 const AvatarPreview = lazy(() => import('./AvatarPreview').then(m => ({ default: m.AvatarPreview })));
-type Sheet = null | 'zone' | 'head' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news' | 'chat';
+type Sheet = null | 'zone' | 'head' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news' | 'chat' | 'duel';
 export const EMPTY_CLICK = 'ddp:empty-click';
 
 export function Hud({ user, view, onView, onLogout }: { user: User; view: View; onView: (v: View) => void; onLogout: () => void }) {
   const s = useGame(); const store = useStore(); const now = useNow(5000);
   const [sheet, setSheet] = useState<Sheet>(null);
   const chatUnread = useChatUnread(user.id, sheet === 'chat');
+  const duelUnread = useDuelUnread(user.id, sheet === 'duel'); const [duelTarget, setDuelTarget] = useState<string | undefined>();
+  const openDuel = (to?: string) => { setDuelTarget(to); setSheet('duel'); };
   // v0.20: when the host closes the meeting, everyone except the Manager is sent back to the city
   const kicked = view.kind === 'meeting' && !s.meeting.open && !s.inMeeting.includes(user.id) && user.role !== 'manager';
   useEffect(() => { if (kicked) { onView({ kind: 'city' }); window.dispatchEvent(new CustomEvent('ddp:toast', { detail: { text: 'ปิดประชุมแล้ว ขอบคุณที่เข้าร่วม 🙏 ดูอันดับประจำสัปดาห์ได้ที่บอร์ด', good: true } })); } }, [kicked]);
@@ -97,7 +100,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
 
   // tap on empty city space closes whatever is open (zone view falls back to the city)
   useEffect(() => {
-    const h = () => { if (view.kind === 'decor') return selectDeco(null); setSheet(cur => { if (cur) return null; if (view.kind === 'zone' || view.kind === 'hq') onView({ kind: 'city' }); return null; }); };
+    const h = () => { if (view.kind === 'decor') return selectDeco(null); setSheet(cur => { if (cur) return null; if (view.kind === 'zone' || view.kind === 'hq' || view.kind === 'thanks') onView({ kind: 'city' }); return null; }); };
     window.addEventListener(EMPTY_CLICK, h); return () => window.removeEventListener(EMPTY_CLICK, h);
   }, [view, onView]);
 
@@ -148,7 +151,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
       <header className="topbar">
         <div className="who" onClick={openAvatar} title="แต่งตัวละคร">
           <div className="mini-av" style={{ borderColor: dept.color }}><Suspense fallback={null}><AvatarPreview avatar={user.avatar} color={dept.color} mini /></Suspense><span>✏️</span></div>
-          <div><b>{user.gameName}</b><small>{isMgr ? '👑 Manager' : isObs ? '👁 ผู้สังเกตการณ์' : <>Lv {pl.level}/15 · {dept.nameTh}{s.deptHead?.[user.deptId] === user.id ? ' · 👔 หัวหน้า' : ''}</>}</small>
+          <div><b>{user.gameName}</b><small>{isMgr ? '👑 Manager' : isObs ? '👁 ผู้สังเกตการณ์' : <>Lv {pl.level}/{PLAYER_MAX_LEVEL} · {dept.nameTh}{s.deptHead?.[user.deptId] === user.id ? ' · 👔 หัวหน้า' : ''}</>}</small>
             {!isMgr && !isObs && <i className="xp" title={pl.max ? 'Lv สูงสุด' : `EXP ${pl.into}/${pl.need}`}><i style={{ width: `${pl.max ? 100 : Math.round((pl.into / pl.need) * 100)}%`, background: dept.color }} /></i>}</div>
         </div>
         <div className="stats">
@@ -158,7 +161,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </div>
       </header>
 
-      <div className="profit-hero">
+      <div className={'profit-hero' + (view.kind === 'meeting' ? ' in-meeting' : '')}>
         <div><b>🎯 เป้ากำไร FY2027 · 80 ล้านบาท</b><em className="wx">{sky.preview ? '👁 พรีวิว ' : ''}{sky.isDay ? '☀️' : '🌙'} {SEASON_TH[sky.season]}</em><span>{s.profitActual == null ? 'รอข้อมูลผลกำไรจริง' : `${fmt(+(s.profitActual / 1e6).toFixed(1))} ล้าน · ${Math.round((s.profitActual / PROFIT_TARGET) * 100)}%`}</span></div>
         <div className="bar"><i style={{ width: Math.min(100, ((s.profitActual ?? 0) / PROFIT_TARGET) * 100) + '%' }} /></div>
       </div>
@@ -169,7 +172,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         const sp = specialOf(s, now); const am = awardMonth(now); const day = +new Date(now.getTime() + 7 * 3600000).toISOString().slice(8, 10);
         const latest = [...(s.announcements ?? [])].sort((a, b) => b.at.localeCompare(a.at))[0];
         const minNeed = minLmsFor(user.deptId, s.deptMinLms?.[user.deptId]);
-        if (placing || view.kind === 'meeting' || view.kind === 'hq') return null;
+        if (placing || view.kind === 'meeting' || view.kind === 'hq' || view.kind === 'thanks') return null;
         const lmPending = (s.lmRequests ?? []).filter(r => r.status === 'pending').length;
         const pw = (s.pwResets ?? []).filter(r => r.status === 'pending').length;
         if (!isMgr && wd === 0) return <div className="banner">😴 วันอาทิตย์เป็นวันพัก ไม่ต้องทำ LM หรือภารกิจ เดินเล่นในเมืองได้ตามสบาย แล้วพบกันวันจันทร์</div>;
@@ -218,6 +221,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
               : <button className={view.kind === 'zone' ? 'on' : ''} onClick={() => { onView({ kind: 'zone', dept: user.deptId }); setSheet('zone'); }}>🏗️<span>โซนทีม</span></button>}
             <button className={s.meeting.open || canHost(s, user.id) ? '' : 'locked'} onClick={() => { const e = store.dispatch({ type: 'joinMeeting', userId: user.id, at: nowIso() }); if (e) { show(e); return; } sfx('join'); onView({ kind: 'meeting' }); setSheet(null); }}>{s.meeting.open ? '🎤' : canHost(s, user.id) ? '🎤' : '🔒'}<span>{s.meeting.open ? 'ประชุม 🟢' : 'ประชุม'}</span></button>
             <button className={sheet === 'chat' ? 'on' : ''} onClick={() => setSheet(sheet === 'chat' ? null : 'chat')}>💬<span>แชท</span>{chatUnread > 0 && <b className="badge">{chatUnread > 9 ? '9+' : chatUnread}</b>}</button>
+            {user.role === 'player' && <button className={sheet === 'duel' ? 'on' : ''} onClick={() => (sheet === 'duel' ? setSheet(null) : openDuel())}>⚔️<span>ดวล</span>{duelUnread > 0 && <b className="badge">{duelUnread > 9 ? '9+' : duelUnread}</b>}</button>}
             <button className={sheet === 'avatar' ? 'on' : ''} onClick={openAvatar}>🧑‍🎤<span>แต่งตัว</span></button>
             {isMgr && <button onClick={() => setSheet('manager')}>🛠️<span>Manager</span></button>}
             <button onClick={() => setSheet('menu')}>☰<span>เมนู</span></button>
@@ -225,9 +229,9 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </>
       )}
 
-      {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} onHead={() => { setHeadDept(view.dept); setSheet('head'); }} toast={show} />}
+      {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} onHead={() => { setHeadDept(view.dept); setSheet('head'); }} onDuel={openDuel} toast={show} />}
       {view.kind === 'city' && sheet === null && (
-        <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button><button className="hq-btn" onClick={() => { onView({ kind: 'hq' }); setSheet(null); }}>👑 HQ</button>{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
+        <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button><button className="hq-btn" onClick={() => { onView({ kind: 'hq' }); setSheet(null); }}>👑 HQ</button><button className="ty-btn" onClick={() => { onView({ kind: 'thanks' }); setSheet(null); }}>✈️ Thank-you</button>{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
       )}
       {sheet === 'avatar' && (
         <aside className="sheet tall">
@@ -244,6 +248,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </aside>
       )}
       {sheet === 'quiz' && <QuizSheet s={s} user={user} now={now} onClose={() => setSheet(null)} onAnswer={c => { const e = store.dispatch({ type: 'answerQuiz', userId: user.id, at: nowIso(), choice: c }); if (e) show(e); return e; }} />}
+      {sheet === 'duel' && <DuelPanel user={user} target={duelTarget} onClose={() => setSheet(null)} toast={show} />}
       {sheet === 'chat' && <ChatPanel user={user} onClose={() => setSheet(null)} toast={show} />}
       {sheet === 'news' && <NewsCenter user={user} onClose={() => setSheet(null)} onSpecial={() => setSheet('special')} toast={show} />}
       {sheet === 'guide' && <GuideSheet s={s} user={user} onClose={() => setSheet(null)} />}

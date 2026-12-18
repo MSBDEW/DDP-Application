@@ -1,6 +1,8 @@
-import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREWORKS_COST, LeadMeasure, LEVEL_MULT, lmById, LMS, minLmsFor, nextLmCode, PET_CHANGE_COST, PET_LEVEL, PETS, SEASON_START, setLmRegistry, TEAM_MAX_LEVEL, teamLevelCost, teamStage } from './catalog';
+import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREWORKS_COST, LeadMeasure, LEVEL_MULT, lmById, LMS, minLmsFor, nextLmCode, PET_LEVEL, PETS, SEASON_START, setLmRegistry, TEAM_MAX_LEVEL, teamLevelCost, teamStage } from './catalog';
 import { dailyQuiz, specialQuiz } from './quiz';
 import { layoutZone } from './zoneGrid';
+import { PATCH_NOTES } from './patches';
+import { Duel, DUEL, duelStatus, Hand, HANDS, HAND_INFO, handOf, resolveDuel } from './duel';
 import { festivalOf, SANTA_BRICKS } from './festival';
 import { EVENTS, eventEndIso, eventLive, eventStartIso, GameEvent } from './events';
 import { beforeFridayMeeting, bkkDateKey, bkkWeekday, isRestDay, isRestKey, isWorkday, workdaysPerWeek, fridaysOfMonth, isoWeekKey, meetingStatus, MeetingStatus, nextMeetingDay, occurrenceKey, prevDateKey, prevWeekKey } from './time';
@@ -21,18 +23,22 @@ export interface Avatar {
 }
 export interface User {
   id: string; username: string; passHash: string; firstName: string; lastName: string; gameName: string;
-  deptId: DeptId; role: 'manager' | 'player' | 'observer'; status: 'pending' | 'approved'; activeLmIds: string[]; owned: string[]; avatar: Avatar; demo?: boolean; pet?: string;
+  deptId: DeptId; role: 'manager' | 'player' | 'observer'; status: 'pending' | 'approved' | 'resigned'; activeLmIds: string[]; owned: string[]; avatar: Avatar; demo?: boolean; pet?: string;
+  /** v0.27: pets bought with coins (kept forever; switching between them is free). */ pets?: string[];
   /** Set when the dept head (or Manager) assigned this member's LMs; the member can no longer change them. */
   lmSetBy?: string; lmSetAt?: string;
   /** v0.26.1: Bangkok day the Manager approved this player. Board days before it are not counted (no BAD before joining). */
   joinedOn?: string;
+  /** v0.27 (Dew 2026-12-18): the dept head (or Manager) closed the account when the person left the company. History is kept. */
+  resignedAt?: string; resignedBy?: string;
 }
 export interface LmLog { key: string; userId: string; lmId: string; deptId: DeptId; occ: string; dateKey: string; value?: number; at: string;
   /** v0.22.1: ticked by the Manager as compensation for a system fault, not reported by the person. */ comp?: boolean }
 export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; bricks: number; reason: string; at: string; gift?: boolean;
   /** v0.19: team-fund points from a donation (coins × headcount factor); fair = bricks already headcount-adjusted. */ fund?: number; fair?: boolean;
   /** v0.20.2: exact (unrounded) LM pay [coins, bricks] before rounding; whole-number pay carries the remainder within the week. */ lmExact?: [number, number];
-  /** v0.20.3: LM pay before the team multiplier, counted toward the weekly LM cap. */ lmBase?: number }
+  /** v0.20.3: LM pay before the team multiplier, counted toward the weekly LM cap. */ lmBase?: number;
+  /** v0.28: RPS duel coins and shield buys — personal coins only, never counted in rankings or team points. */ duel?: boolean }
 export interface Quest { id: string; deptId: DeptId | 'all'; titleTh: string; rewardCoins: number; rewardBricks: number; completedBy: string[]; at: string }
 export interface Commitment { id: string; userId: string; weekKey: string; text: string; result?: string }
 export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
@@ -79,7 +85,7 @@ export interface GameState {
   /** One-off login gifts: who claimed (user → at) and which teams already got their bricks; bonusXp lifts a player's level only. */
   gifts?: Record<string, { users: Record<string, string>; depts: Partial<Record<DeptId, string>> }>;
   bonusXp?: Record<string, number>;
-  /** v0.19 team levels 1–50: bought by the dept head from the team fund (members' donations). */
+  /** Team levels 1–80 (v0.27): bought by the dept head from the team fund (members' donations). */
   teamLv?: Partial<Record<DeptId, number>>;
   /** v0.21: trial-week free team levels — days (YYYY-MM-DD) each dept earned +1 Lv. */ teamGiftDays?: Partial<Record<DeptId, string[]>>; fundSpent?: Partial<Record<DeptId, number>>;
   userLog?: { by: string; userId: string; at: string; what: string }[];
@@ -88,6 +94,8 @@ export interface GameState {
   chats?: ChatMsg[];
   /** v0.20 weekly rounds: each closed meeting ends a round; scores restart from zero after it. */
   rounds?: Round[];
+  /** v0.28 RPS duel: standing hand, shield charges left, recent duels. */
+  rpsHand?: Record<string, Hand>; shields?: Record<string, number>; duels?: Duel[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
 }
 export interface RoundScore { userId: string; lmPct: number; att: number; main: number; speed: number; play: number; donate: number; bonus: number; total: number; lastAt: string }
@@ -133,6 +141,7 @@ export type Action =
   | { type: 'changeDept'; by: string; userId: string; deptId: DeptId; at: string }
   | { type: 'setUserRole'; by: string; userId: string; role: 'player' | 'observer'; at: string }
   | { type: 'removeUser'; by: string; userId: string; at: string; reason?: string }
+  | { type: 'resignUser'; by: string; userId: string; passHash: string; at: string }
   | { type: 'requestPwReset'; id: string; username: string; firstName: string; lastName: string; newHash: string; at: string }
   | { type: 'decidePwReset'; by: string; reqId: string; approve: boolean; at: string }
   | { type: 'requestLm'; req: Omit<LmRequest, 'status' | 'decidedBy' | 'decidedAt' | 'note' | 'resultLmId' | 'before'> }
@@ -173,6 +182,9 @@ export type Action =
   | { type: 'restoreTeamLv'; by: string; deptId: DeptId; level: number; reason: string; at: string }
   | { type: 'grantCoinsAll'; by: string; id: string; coins: number; reason: string; at: string }
   | { type: 'restoreItems'; by: string; userId: string; itemIds: string[]; reason: string; at: string }
+  | { type: 'setHand'; userId: string; hand: Hand; at: string }
+  | { type: 'buyShield'; userId: string; at: string }
+  | { type: 'duel'; id: string; from: string; to: string; hand: Hand; stake: number; at: string }
   | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
 
 const zeroDept = <T,>(v: T) => Object.fromEntries(DEPARTMENTS.map(d => [d.id, v])) as Record<DeptId, T>;
@@ -228,7 +240,7 @@ export function deptScore(s: GameState, deptId: DeptId, now: Date) {
 /** Points = coins earned (not spent) within a period prefix of dateKey, e.g. '2026-12' or a week key. */
 export function ranking(s: GameState, filter: (e: LedgerEntry) => boolean, deptId?: DeptId) {
   const pts: Record<string, number> = {};
-  for (const e of s.ledger) if (filter(e) && e.coins > 0 && !e.gift && (!deptId || e.deptId === deptId)) pts[e.userId] = (pts[e.userId] ?? 0) + e.coins;
+  for (const e of s.ledger) if (filter(e) && e.coins > 0 && !e.gift && !e.duel && (!deptId || e.deptId === deptId)) pts[e.userId] = (pts[e.userId] ?? 0) + e.coins;
   return s.users.filter(u => u.status === 'approved' && u.role === 'player' && (!deptId || u.deptId === deptId))
     .map(u => ({ user: u, points: pts[u.id] ?? 0 }))
     .sort((a, b) => b.points - a.points || a.user.gameName.localeCompare(b.user.gameName));
@@ -281,7 +293,7 @@ export function deptRankByPct(s: GameState, now: Date, period: Period, points: (
 /** Members' average points this week: fair across departments of different size. */
 export function deptAvgPoints(s: GameState, deptId: DeptId, filter: (e: LedgerEntry) => boolean) {
   const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
-  const total = s.ledger.filter(e => e.deptId === deptId && e.coins > 0 && filter(e) && members.some(m => m.id === e.userId)).reduce((a, e) => a + e.coins, 0);
+  const total = s.ledger.filter(e => e.deptId === deptId && e.coins > 0 && !e.duel && filter(e) && members.some(m => m.id === e.userId)).reduce((a, e) => a + e.coins, 0);
   return { total, members: members.length, avg: members.length ? Math.round(total / members.length) : 0 };
 }
 
@@ -322,10 +334,14 @@ export function lmShare(u: User, dayKey = '9999-12-31') {
 
 // ---------- reducer ----------
 /** Observers (executives / DDP team) watch and join meetings but never log LMs, spend team bricks or count toward a department. */
-const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue']);
+const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue', 'setHand', 'buyShield', 'duel']);
 /** v0.22: Sunday is a rest day — no LMs and no daily-mission rewards (weekly totals are spread over Mon–Sat). */
 export const REST_MSG = 'วันอาทิตย์เป็นวันพัก 😴 ไม่ต้องทำ LM หรือภารกิจ พรุ่งนี้ค่อยลุยกันใหม่';
-const REST_BLOCKED = new Set<Action['type']>(['logLm', 'readBoard', 'answerQuiz', 'nudge', 'logCases']);
+const REST_BLOCKED = new Set<Action['type']>(['logLm', 'readBoard', 'answerQuiz', 'nudge', 'logCases', 'duel']);
+export const CLOSED_MSG = 'บัญชีนี้ปิดแล้ว (ลาออก) ขอบคุณที่ร่วมเดินทางกับ HAVI Solution ✈️';
+const RESIGNED_OK = new Set<Action['type']>(['goOffline', 'removeUser']);
+/** v0.27: people who left, oldest first: their name cards on the Thank-you Station board. */
+export const resignedUsers = (s: GameState) => s.users.filter(u => u.status === 'resigned').sort((a, b) => (a.resignedAt ?? '').localeCompare(b.resignedAt ?? ''));
 const actorOf = (a: Action): string | undefined => (a as any).userId ?? (a as any).by ?? (a as any).from ?? (a as any).issue?.by;
 /** In the city right now: the game was open within the last 2.5 minutes (ticks every minute while visible). */
 export const isOnline = (s: GameState, userId: string, now: Date) => { const t = s.seen?.[userId]; return !!t && now.getTime() - Date.parse(t) < 150_000; };
@@ -334,6 +350,7 @@ export function applyAction(s: GameState, a: Action): { state: GameState; error?
   setLmRegistry(s.lmCustom);
   if (OBSERVER_BLOCKED.has(a.type) && isObserver(s, actorOf(a))) return { state: s, error: 'ผู้สังเกตการณ์ดูได้อย่างเดียว ไม่ต้องทำ LM หรือใช้อิฐทีม' };
   if (REST_BLOCKED.has(a.type) && (a as any).at && isRestDay(new Date((a as any).at))) return { state: s, error: REST_MSG };
+  if (!RESIGNED_OK.has(a.type) && userById(s, actorOf(a) ?? '')?.status === 'resigned') return { state: s, error: CLOSED_MSG };
   const r = applyActionInner(s, a);
   return r.error ? r : { state: teamGiftCheck(withFullLmSets(fairBricks(s, r.state)), a) };
 }
@@ -746,13 +763,18 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (fundOf(s, a.deptId) < t.need) return fail('กองทุนทีมยังไม่พอ');
       return ok({ teamLv: { ...(s.teamLv ?? {}), [a.deptId]: t.level + 1 }, fundSpent: { ...(s.fundSpent ?? {}), [a.deptId]: (s.fundSpent?.[a.deptId] ?? 0) + t.need } });
     }
-    case 'setPet': {
-      const u = userById(s, a.userId); if (!u || !PETS.some(p => p.id === a.pet)) return fail('ไม่พบสัตว์เลี้ยง');
+    case 'setPet': { // v0.27 (Dew 2026-12-18): buy from Lv20 at each pet's price; owned pets switch free; '' puts the pet away
+      const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      // the pet being left (even one picked before v0.27) is written into `pets` so it stays owned
+      const setPet = (extra: Partial<User> = {}, cost = 0) => ok({ users: s.users.map(x => (x.id === u.id ? { ...x, pet: a.pet || undefined, ...(u.role === 'manager' ? {} : { pets: petsOwned(u) }), ...extra } : x)), ...(cost ? { spentCoins: { ...s.spentCoins, [u.id]: (s.spentCoins[u.id] ?? 0) + cost } } : {}) });
+      if (!a.pet) return u.pet ? setPet() : ok({});
+      const p = PETS.find(x => x.id === a.pet); if (!p) return fail('ไม่พบสัตว์เลี้ยง');
       if (u.pet === a.pet) return ok({});
-      if (u.role !== 'manager' && playerLevel(s, u.id).level < PET_LEVEL) return fail(`ปลดล็อกที่ Lv${PET_LEVEL}`);
-      const cost = u.pet && u.role !== 'manager' ? PET_CHANGE_COST : 0;
-      if (cost && coinsOf(s, u.id) < cost) return fail('เหรียญไม่พอ');
-      return ok({ users: s.users.map(x => (x.id === u.id ? { ...x, pet: a.pet } : x)), spentCoins: cost ? { ...s.spentCoins, [u.id]: (s.spentCoins[u.id] ?? 0) + cost } : s.spentCoins });
+      if (u.role === 'manager' || petsOwned(u).includes(p.id)) return setPet();
+      const lv = playerLevel(s, u.id).level; const need = Math.max(PET_LEVEL, p.minLevel);
+      if (lv < need) return fail(`ปลดล็อกที่ Lv${need}`);
+      if (coinsOf(s, u.id) < p.price) return fail('เหรียญไม่พอ');
+      return setPet({ pets: [...petsOwned(u), p.id] }, p.price);
     }
     case 'claimGift': {
       const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
@@ -794,6 +816,21 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const deptHead = { ...(s.deptHead ?? {}) }; if (a.role === 'observer' && deptHead[u.deptId] === u.id) delete deptHead[u.deptId];
       const users = s.users.map(x => (x.id === u.id ? { ...x, role: a.role, activeLmIds: a.role === 'observer' ? [] : x.activeLmIds, lmSetBy: undefined } : x));
       return ok({ users, deptHead, userLog: [...(s.userLog ?? []), { by: a.by, userId: u.id, at: a.at, what: a.role === 'observer' ? 'เปลี่ยนเป็นผู้สังเกตการณ์' : 'เปลี่ยนเป็นพนักงาน' }] });
+    }
+    case 'resignUser': { // v0.27 (Dew 2026-12-18): head presses, confirms with OWN password; effective at once
+      const by = userById(s, a.by); const u = userById(s, a.userId);
+      if (!by || !u || u.role !== 'player' || u.status !== 'approved') return fail('ไม่พบพนักงาน');
+      if (u.id === by.id) return fail('แจ้งลาออกให้ตัวเองไม่ได้ ให้ Manager เป็นผู้กด');
+      if (by.role !== 'manager' && s.deptHead?.[u.deptId] !== by.id) return fail('เฉพาะหัวหน้าแผนกนั้นหรือ Manager');
+      if (by.passHash !== a.passHash) return fail('รหัสผ่านไม่ถูกต้อง');
+      const c = Math.max(0, Math.floor(coinsOf(s, u.id))); // Dew: straight 1 coin = 1 fund point, no decimals
+      const deptHead = { ...(s.deptHead ?? {}) }; if (deptHead[u.deptId] === u.id) delete deptHead[u.deptId];
+      return ok({
+        users: s.users.map(x => (x.id === u.id ? { ...x, status: 'resigned' as const, resignedAt: a.at, resignedBy: by.id } : x)),
+        ledger: c ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins: -c, bricks: 0, fund: c, reason: `ลาออก: โอนเหรียญเข้ากองทุนทีม ${c} เหรียญ`, at: a.at }] : s.ledger,
+        deptHead, inMeeting: s.inMeeting.filter(x => x !== u.id),
+        userLog: [...(s.userLog ?? []), { by: by.id, userId: u.id, at: a.at, what: `แจ้งลาออก ${u.gameName} (${u.firstName} ${u.lastName}) · โอน ${c} เหรียญเข้าทีม` }],
+      });
     }
     case 'removeUser': { // v0.24.2 (Dew): Manager removes a wrongly created account and everything recorded for it
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
@@ -954,6 +991,41 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const specials = (s.specials ?? []).map(x => (x.month === month ? { ...x, done: { ...x.done, [u.id]: score } } : x));
       return ok({ specials, ledger: u.role === 'player' ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins, bricks, reason: sp.kind === 'quiz' ? `กิจกรรมพิเศษ: ตอบคำถาม DDP ${score}/5` : 'กิจกรรมพิเศษ: เจอตัวละครลับ', at: a.at }] : s.ledger });
     }
+    case 'setHand': {
+      const u = userById(s, a.userId); if (!u || u.role !== 'player' || u.status !== 'approved') return fail('ดวลได้เฉพาะพนักงาน');
+      if (!HANDS.includes(a.hand)) return fail('เลือกค้อน กรรไกร หรือกระดาษ');
+      return ok({ rpsHand: { ...(s.rpsHand ?? {}), [u.id]: a.hand } });
+    }
+    case 'buyShield': {
+      const u = userById(s, a.userId); if (!u || u.role !== 'player' || u.status !== 'approved') return fail('ดวลได้เฉพาะพนักงาน');
+      if ((s.shields?.[u.id] ?? 0) > 0) return fail('ยังมีโล่อยู่ ใช้ให้หมดก่อนค่อยซื้อใหม่');
+      if (coinsOf(s, u.id) < DUEL.shieldCost) return fail(`เหรียญไม่พอ (โล่ราคา ${DUEL.shieldCost} เหรียญ)`);
+      return ok({ shields: { ...(s.shields ?? {}), [u.id]: DUEL.shieldCharges },
+        ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: -DUEL.shieldCost, bricks: 0, duel: true, reason: `🛡️ ซื้อโล่ (กันได้ ${DUEL.shieldCharges} ครั้ง)`, at: a.at }] });
+    }
+    case 'duel': {
+      const f = userById(s, a.from), t = userById(s, a.to);
+      if (!f || f.role !== 'player' || f.status !== 'approved') return fail('ดวลได้เฉพาะพนักงาน');
+      if (!t || t.role !== 'player' || t.status !== 'approved') return fail('ท้าได้เฉพาะพนักงานที่เล่นเกม');
+      if (f.deptId === t.deptId) return fail('ท้าได้เฉพาะคนทีมอื่น');
+      if (!HANDS.includes(a.hand)) return fail('เลือกค้อน กรรไกร หรือกระดาษ');
+      if (!DUEL.stakes.includes(a.stake)) return fail(`เดิมพันได้ ${DUEL.stakes.join(' / ')} เหรียญ`);
+      if ((s.duels ?? []).some(d => d.id === a.id)) return fail('ดวลนี้บันทึกแล้ว');
+      const me = duelStatus(s, f.id, a.at), them = duelStatus(s, t.id, a.at);
+      if (me.left <= 0) return fail(`วันนี้ท้าครบ ${DUEL.perDay} ครั้งแล้ว พรุ่งนี้มาใหม่นะ`);
+      if (me.targets.includes(t.id)) return fail(`วันนี้ท้า ${t.gameName} ไปแล้ว เลือกคนอื่นนะ`);
+      if (them.incoming >= DUEL.incomingPerDay) return fail(`${t.gameName} ถูกท้าครบ ${DUEL.incomingPerDay} ครั้งแล้ววันนี้`);
+      if (coinsOf(s, f.id) < a.stake) return fail('เหรียญของคุณไม่พอสำหรับเดิมพันนี้');
+      if (coinsOf(s, t.id) < a.stake) return fail(`${t.gameName} มีเหรียญไม่พอสำหรับเดิมพันนี้ ลองเดิมพันน้อยลง`);
+      const d = handOf(s, t.id, a.at), shield = them.shield > 0;
+      const r = resolveDuel(a.hand, d, a.stake, shield);
+      const duel: Duel = { id: a.id, at: a.at, from: f.id, to: t.id, stake: a.stake, a: a.hand, d, shield, ...r };
+      const vs = `${HAND_INFO[a.hand].emoji} vs ${HAND_INFO[d].emoji}`;
+      const ledger = r.coins ? [...s.ledger,
+        { userId: f.id, deptId: f.deptId, coins: r.coins, bricks: 0, duel: true, reason: `⚔️ ท้าดวล ${t.gameName} ${vs}${r.result === 'reflect' ? ' (เจอโล่)' : ''}`, at: a.at },
+        { userId: t.id, deptId: t.deptId, coins: -r.coins, bricks: 0, duel: true, reason: `⚔️ ถูก ${f.gameName} ท้าดวล ${vs}${shield ? ' (โล่)' : ''}`, at: a.at }] : s.ledger;
+      return ok({ ledger, duels: [...(s.duels ?? []), duel].slice(-DUEL.keep), ...(shield ? { shields: { ...(s.shields ?? {}), [t.id]: them.shield - 1 } } : {}) });
+    }
     case 'setActuals':
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
       if ([a.profit, ...Object.values(a.wig ?? {})].some(v => v != null && !Number.isFinite(v))) return fail('ใส่ได้เฉพาะตัวเลข');
@@ -964,6 +1036,8 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
 export const ALL_LMS = LMS;
 
 // ---------- daily list ----------
+/** v0.27: pets a player owns — bought ones plus the pet picked before v0.27 (kept free). */
+export const petsOwned = (u: User): string[] => [...new Set([...(u.pets ?? []), ...(u.pet ? [u.pet] : [])])];
 export const dailyOf = (s: GameState, userId: string, day: string): DailyRec => s.daily?.[userId]?.[day] ?? {};
 const setDaily = (s: GameState, userId: string, day: string, patch: DailyRec) =>
   ({ ...(s.daily ?? {}), [userId]: { ...(s.daily?.[userId] ?? {}), [day]: { ...dailyOf(s, userId, day), ...patch } } });
@@ -974,7 +1048,7 @@ export const specialOf = (s: GameState, now: Date) => (s.specials ?? []).find(x 
 /**
  * EXP is earned from the daily list, so it is fair whatever LMs or team size:
  * LMs give 200 EXP per perfect week split across the player's LMs, + board 5, daily question 10/5, 15 min in game 10,
- * meeting 20/15/5, monthly special 30, monthly award 50. A steady player (~90%) reaches Lv15 around Aug 2027.
+ * meeting 20/15/5, monthly special 30, monthly award 50. Max character level is 30 (v0.27).
  */
 export const XP = {
   lmWeek: 200, eventEach: 5, eventCapDay: 10, board: 5, quizRight: 10, quizWrong: 5, play: 10,
@@ -982,7 +1056,12 @@ export const XP = {
   weekRank: [60, 40, 25, 10], meetFull: 40, meetAllOnTime: 10, meetMost: 20, meetHalf: 5,
 };
 const curve = (max: number, levels: number, pow: number) => Array.from({ length: levels }, (_, i) => (i === 0 ? 0 : Math.round((max * Math.pow(i / (levels - 1), pow)) / 10) * 10));
-export const PLAYER_LEVELS = curve(5400, 15, 1.35); // v0.19: cumulative EXP for Lv1..15 — doing every daily task (~340 EXP/week) reaches Lv15 in ~16 weeks
+/** v0.19 Lv1–15 unchanged (doing every daily task, ~340 EXP/week, reaches Lv15 in ~16 weeks);
+ *  v0.27 (Dew 2026-12-18) adds Lv16–30 at a flat 500 EXP each → Lv30 = 12,900 EXP, ~38 weeks of full effort (late Aug 2027). */
+export const PLAYER_XP_STEP_V27 = 500;
+export const PLAYER_MAX_LEVEL = 30;
+const LEVELS_V19 = curve(5400, 15, 1.35);
+export const PLAYER_LEVELS = [...LEVELS_V19, ...Array.from({ length: PLAYER_MAX_LEVEL - 15 }, (_, i) => LEVELS_V19[14] + PLAYER_XP_STEP_V27 * (i + 1))];
 export const TEAM_LEVELS = curve(13500, 10, 1.3);    // cumulative team EXP needed for Lv1..10
 export function levelFromTable(xp: number, table: number[]) {
   let level = 1; while (level < table.length && xp >= table[level]) level++;
@@ -1048,7 +1127,7 @@ export function teamXp(s: GameState, deptId: DeptId, now: Date) {
     return { avgXp, rankXp, firsts, meetXp, fullMeetings, members: members.length, total: avgXp + rankXp + meetXp };
   });
 }
-/** v0.19: team level 1–50 is bought from the team fund by the dept head; `now` kept for call-site compatibility. */
+/** Team level 1–80 (v0.27; 1–50 in v0.19) is bought from the team fund by the dept head; `now` kept for call-site compatibility. */
 export const teamLevel = (s: GameState, deptId: DeptId, _now?: Date) => {
   const level = Math.min(TEAM_MAX_LEVEL, Math.max(1, s.teamLv?.[deptId] ?? 1)); const max = level >= TEAM_MAX_LEVEL;
   const fund = Math.floor(fundOf(s, deptId)); const need = max ? 0 : teamLevelCost(level);
@@ -1074,6 +1153,13 @@ export const TEAM_PERKS = [
   { level: 8, titleTh: 'ทีมเหนือชั้น', perkTh: 'Lv36–40 · วงแสงรอบโซน สายพาน บอลลูน ถ้วยทอง' },
   { level: 9, titleTh: 'ทีมแชมป์', perkTh: 'Lv41–45 · ขยายโซน 13×13 หอเก็บน้ำ AGV ชิงช้าสวรรค์ จรวด' },
   { level: 10, titleTh: 'ทีมตำนาน', perkTh: 'Lv46–50 · มงกุฎทองเหนือโซน ลานเฮลิคอปเตอร์ อนุสาวรีย์ WIG 80M' },
+  // v0.27 (Dew 2026-12-18): team levels 51–80
+  { level: 11, titleTh: 'ทีมระดับประเทศ', perkTh: 'Lv51–55 · รั้วดอกไม้รอบโซน คลังสินค้า AS/RS รถบรรทุก EV สนามฟุตซอล' },
+  { level: 12, titleTh: 'ทีมระดับภูมิภาค', perkTh: 'Lv56–60 · ซุ้มประตูทองหน้าโซน หอนาฬิกา หอควบคุม ต้นจามจุรียักษ์' },
+  { level: 13, titleTh: 'ทีมระดับเอเชีย', perkTh: 'Lv61–65 · ขยายโซน 15×15 ขอบโซนเรืองแสง ประภาคาร สระว่ายน้ำ หัวรถจักร' },
+  { level: 14, titleTh: 'ทีมระดับโลก', perkTh: 'Lv66–70 · ไฟสปอตไลต์ส่องฟ้า ท่าเรือ สวนญี่ปุ่น ฟาร์มโซลาร์' },
+  { level: 15, titleTh: 'ทีมแห่งศตวรรษ', perkTh: 'Lv71–75 · วงแหวนโฮโลแกรม เครื่องบินขนส่ง มาสคอตยักษ์ ศาลาไทย' },
+  { level: 16, titleTh: 'ทีมในตำนาน DDP', perkTh: 'Lv76–80 · มงกุฎเพชรเหนือโซน หอออโรร่า น้ำพุทองคำ รูปปั้นทองทีมตำนาน' },
 ];
 export const teamTitle = (level: number) => TEAM_PERKS[teamStage(level) - 1].titleTh;
 
@@ -1090,7 +1176,7 @@ export function giftEligible(s: GameState, userId: string) {
 export const giftClaimed = (s: GameState, userId: string) => !!s.gifts?.[LAUNCH_GIFT.id]?.users[userId];
 
 /** Everything on the plaza news board: monthly award announcements, this month's special activity, Manager notices. */
-export interface NewsItem { id: string; kind: 'award' | 'special' | 'notice' | 'event'; cat: NewsCat; title: string; at: string; by: string; until?: string }
+export interface NewsItem { id: string; kind: 'award' | 'special' | 'notice' | 'event' | 'patch'; cat: NewsCat; title: string; at: string; by: string; until?: string }
 function allNews(s: GameState, now: Date, events: GameEvent[] = EVENTS): (NewsItem & { live: boolean })[] {
   const t = now.getTime(); const started = (at: string) => Date.parse(at) <= t + 60000;
   const out: (NewsItem & { live: boolean })[] = [];
@@ -1098,6 +1184,7 @@ function allNews(s: GameState, now: Date, events: GameEvent[] = EVENTS): (NewsIt
   const sp = specialOf(s, now); if (sp) out.push({ id: `sp-${sp.month}`, kind: 'special', cat: 'special', title: sp.kind === 'hunt' ? 'กิจกรรมพิเศษ: หาน้องพาเลททอง' : 'กิจกรรมพิเศษ: ตอบคำถาม DDP 5 ข้อ', at: sp.at, by: sp.by, live: true });
   const today = bkkDateKey(now); // v0.26.5: coded events (by อีวี่) show from their start day to their end day
   for (const e of events) if (e.start <= today) out.push({ id: `ev-${e.id}`, kind: 'event', cat: 'special', title: e.title, at: eventStartIso(e), by: 'อีวี่', until: eventEndIso(e), live: eventLive(e, today) });
+  for (const p of PATCH_NOTES) if (started(p.at)) out.push({ id: `pt-${p.id}`, kind: 'patch', cat: 'update', title: p.title, at: p.at, by: 'อีวี่', until: p.until, live: Date.parse(p.until) > t }); // v0.29.0: update patches by อีวี่
   for (const n of s.notices ?? []) if (started(n.at)) {
     const until = n.until ?? new Date(Date.parse(n.at) + 30 * 86400000).toISOString();
     out.push({ id: `nt-${n.id}`, kind: 'notice', cat: n.cat ?? (n.id.startsWith('lm-') ? 'update' : 'dept'), title: n.title, at: n.at, by: n.by, until, live: Date.parse(until) > t });
