@@ -39,9 +39,9 @@ export const HQ_POS: [number, number, number] = [-30, 0, 3];
 /** PROPOSAL: Thank-you garden mirrors the HQ at the far right of the map. */
 export const THANKS_POS: [number, number, number] = [30, 0, 3];
 const TY_DEMO: Farewell[] = [
-  { id: 'f1', name: 'สมชาย ใจดี', gameName: 'Somchai', deptId: 'asset', from: 'ธ.ค. 69', to: 'ม.ค. 70', flowers: 18 },
-  { id: 'f2', name: 'วรรณา สุขใจ', gameName: 'Wanna', deptId: 'admin', from: 'ธ.ค. 69', to: 'มี.ค. 70', flowers: 25 },
-  { id: 'f3', name: 'ปิยะ รักงาน', gameName: 'Piya', deptId: 'inventory', from: 'ธ.ค. 69', to: 'พ.ค. 70', flowers: 9 },
+  { id: 'f1', name: 'สมชาย ใจดี', gameName: 'Somchai', deptId: 'asset', from: 'ธ.ค. 69', to: 'ม.ค. 70' },
+  { id: 'f2', name: 'วรรณา สุขใจ', gameName: 'Wanna', deptId: 'admin', from: 'ธ.ค. 69', to: 'มี.ค. 70' },
+  { id: 'f3', name: 'ปิยะ รักงาน', gameName: 'Piya', deptId: 'inventory', from: 'ธ.ค. 69', to: 'พ.ค. 70' },
 ];
 
 function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
@@ -49,7 +49,7 @@ function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   const k = aspect < 1 ? Math.min(1.9, 0.85 / aspect) : 1;
   const at = (target: Vector3, offset: Vector3) => ({ target, pos: target.clone().add(offset.multiplyScalar(k)) });
   const tc = new URLSearchParams(location.search).get('tycam');
-  if (tc === 'close') return at(new Vector3(THANKS_POS[0] + 0.8, 2.6, THANKS_POS[2] - 2), new Vector3(-4.5, 3.6, 11));
+  if (tc === 'close') return at(new Vector3(THANKS_POS[0] + 0.6, 2.6, THANKS_POS[2] - 2), new Vector3(-4, 4.2, 15));
   if (tc === 'wide') return at(new Vector3(18, 0, 2), new Vector3(-6, 22, 34));
   if (v.kind === 'hq') return aspect < 1 ? at(new Vector3(HQ_POS[0], 9.5, HQ_POS[2]), new Vector3(7, 1, 15)) : at(new Vector3(HQ_POS[0] + 1, 8, HQ_POS[2]), new Vector3(10, 3, 22));
   if (v.kind === 'decor') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], 0, p[2] + 2.6), new Vector3(0, 13.5, 6.5)) : at(new Vector3(p[0], 0, p[2] + 2.2), new Vector3(0, 13, 7)); }
