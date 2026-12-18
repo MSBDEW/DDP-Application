@@ -2,6 +2,7 @@ import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREW
 import { dailyQuiz, specialQuiz } from './quiz';
 import { layoutZone } from './zoneGrid';
 import { festivalOf, SANTA_BRICKS } from './festival';
+import { EVENTS, eventEndIso, eventLive, eventStartIso, GameEvent } from './events';
 import { beforeFridayMeeting, bkkDateKey, bkkWeekday, isRestDay, isRestKey, isWorkday, workdaysPerWeek, fridaysOfMonth, isoWeekKey, meetingStatus, MeetingStatus, nextMeetingDay, occurrenceKey, prevDateKey, prevWeekKey } from './time';
 
 /** Scoring rules (pilot defaults proposed 2026-12-06, configurable). Points = coins earned. */
@@ -907,9 +908,10 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const isHead = Object.values(s.deptHead ?? {}).includes(a.by);
       if (!isManager(s, a.by) && !isHead) return fail('เฉพาะ Manager หรือหัวหน้าแผนก');
       if (!a.notice.title.trim()) return fail('ใส่หัวข้อประกาศ');
+      const cat = a.notice.cat && NEWS_CATS[a.notice.cat] ? a.notice.cat : 'dept';
+      if (cat === 'special') return fail('กิจกรรมพิเศษสร้างโดยอีวี่เท่านั้น'); // v0.26.5: events are coded, see game/events.ts
       const days = a.notice.days ?? 7;
       if (!Number.isInteger(days) || days < 1 || days > 30) return fail('ระยะเวลาประกาศ 1–30 วัน');
-      const cat = a.notice.cat && NEWS_CATS[a.notice.cat] ? a.notice.cat : 'dept';
       const until = a.notice.until ?? new Date(Date.parse(a.notice.at) + days * 86400000).toISOString();
       return ok({ notices: [...(s.notices ?? []), { ...a.notice, cat, days, until, title: a.notice.title.trim(), text: a.notice.text.trim(), by: a.by }] });
     }
@@ -1088,12 +1090,14 @@ export function giftEligible(s: GameState, userId: string) {
 export const giftClaimed = (s: GameState, userId: string) => !!s.gifts?.[LAUNCH_GIFT.id]?.users[userId];
 
 /** Everything on the plaza news board: monthly award announcements, this month's special activity, Manager notices. */
-export interface NewsItem { id: string; kind: 'award' | 'special' | 'notice'; cat: NewsCat; title: string; at: string; by: string; until?: string }
-function allNews(s: GameState, now: Date): (NewsItem & { live: boolean })[] {
+export interface NewsItem { id: string; kind: 'award' | 'special' | 'notice' | 'event'; cat: NewsCat; title: string; at: string; by: string; until?: string }
+function allNews(s: GameState, now: Date, events: GameEvent[] = EVENTS): (NewsItem & { live: boolean })[] {
   const t = now.getTime(); const started = (at: string) => Date.parse(at) <= t + 60000;
   const out: (NewsItem & { live: boolean })[] = [];
   for (const a of s.announcements ?? []) if (started(a.at)) out.push({ id: `ann-${a.id}`, kind: 'award', cat: 'award', title: a.title, at: a.at, by: a.by, live: t - Date.parse(a.at) < 40 * 86400000 });
   const sp = specialOf(s, now); if (sp) out.push({ id: `sp-${sp.month}`, kind: 'special', cat: 'special', title: sp.kind === 'hunt' ? 'กิจกรรมพิเศษ: หาน้องพาเลททอง' : 'กิจกรรมพิเศษ: ตอบคำถาม DDP 5 ข้อ', at: sp.at, by: sp.by, live: true });
+  const today = bkkDateKey(now); // v0.26.5: coded events (by อีวี่) show from their start day to their end day
+  for (const e of events) if (e.start <= today) out.push({ id: `ev-${e.id}`, kind: 'event', cat: 'special', title: e.title, at: eventStartIso(e), by: 'อีวี่', until: eventEndIso(e), live: eventLive(e, today) });
   for (const n of s.notices ?? []) if (started(n.at)) {
     const until = n.until ?? new Date(Date.parse(n.at) + 30 * 86400000).toISOString();
     out.push({ id: `nt-${n.id}`, kind: 'notice', cat: n.cat ?? (n.id.startsWith('lm-') ? 'update' : 'dept'), title: n.title, at: n.at, by: n.by, until, live: Date.parse(until) > t });
@@ -1101,7 +1105,7 @@ function allNews(s: GameState, now: Date): (NewsItem & { live: boolean })[] {
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 /** Live items on the plaza news board (each must be read daily for the bonus). */
-export function newsItems(s: GameState, now: Date): NewsItem[] { return allNews(s, now).filter(i => i.live).slice(0, 12); }
+export function newsItems(s: GameState, now: Date, events: GameEvent[] = EVENTS): NewsItem[] { return allNews(s, now, events).filter(i => i.live).slice(0, 12); }
 /** Expired notices and old award announcements, newest first, for the "ประกาศเก่า" tab. */
 export function oldNews(s: GameState, now: Date): NewsItem[] { return allNews(s, now).filter(i => !i.live).slice(0, 60); }
 export const unreadNews = (s: GameState, userId: string, now: Date) => { const read = dailyOf(s, userId, bkkDateKey(now)).news ?? []; return newsItems(s, now).filter(n => !read.includes(n.id)); };

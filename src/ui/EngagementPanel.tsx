@@ -17,7 +17,7 @@ export function EngagementPanel({ s, now }: { s: GameState; now: Date }) {
       <div><b>{e.today.total ? Math.round((e.today.lmAll / e.today.total) * 100) : 0}%</b><small>ทำ LM รายวันครบวันนี้</small></div>
       <div><b>{e.today.total ? Math.round((e.today.play15 / e.today.total) * 100) : 0}%</b><small>อยู่ในเกมครบ 15 นาที</small></div>
     </div>
-    {(drop || low) && <div className="eng-alert">⚠️ {drop ? `ความสนใจลดลง ${e.prev7 - e.avg7} จุดจากสัปดาห์ก่อน` : 'เฉลี่ย 7 วันต่ำกว่า 60%'} · ถึงเวลาปล่อยกิจกรรมแล้ว</div>}
+    {(drop || low) && <div className="eng-alert">⚠️ {drop ? `ความสนใจลดลง ${e.prev7 - e.avg7} จุดจากสัปดาห์ก่อน` : 'เฉลี่ย 7 วันต่ำกว่า 60%'} · ถึงเวลาปล่อยกิจกรรมแล้ว (คุยกับอีวี่เพื่อออกแบบ)</div>}
     <div className="eng-chart" role="img" aria-label="เปอร์เซ็นต์คนเข้าเกมรายวัน 14 วันล่าสุด">
       {e.days.map((d, i) => <div key={d.day} className={'eng-col' + (d.day === today ? ' today' : '')} title={`${dm(d.day)}: ${d.pct}% (${d.active}/${d.total} คน)`}>
         <span className="eng-val">{d.day === today || i === peak ? `${d.pct}%` : ''}</span>
