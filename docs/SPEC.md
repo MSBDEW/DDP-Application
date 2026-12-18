@@ -416,3 +416,11 @@ Dew: the number column should show only cases staff added with "เพิ่ม�
 
 ## §42 v0.26.3 — Give back personal levels lost in the 14 Dec fault (16 Dec 2026)
 Dew asked to return personal Lv lost while the system had problems. Findings: all 16 recorded launch-gift claims still carry their bonus XP; the 15 Dec rollback was fully replayed. The one gap is YIE (Assets): eligible (played 9–12 Dec), in the game 07:34 and 10:17 on 14 Dec, but no gift claim survived — the claim fell in the 10:30–12:48 window wiped on 14 Dec. New Manager-only `restoreGift {by,userId,xp,at}`: +xp bonus (1,570 = what Assets peers Preaw/Ying got) + 400 coins, no second team brick gift; refuses if already claimed or not eligible. Applied to YIE.
+
+## §43 v0.27.0 — Resignation + Thank-you Station (18 Dec 2026)
+Dew: when someone leaves, the dept head presses it; a cheerful "thanks for the journey" zone at the far right of the map (mirror of Manager HQ). Must never feel like a memorial.
+- `resignUser {by,userId,passHash,at}`: dept head of that team or Manager, confirmed with the presser's OWN password (no Manager approval). Not yourself. Effective at once: `status:'resigned'`, `resignedAt/By`; all personal coins → team fund **1:1, whole coins** (ledger entry coins −c, fund +c); leaves the head seat if they held it; out of the meeting. History (logs, ledger) kept, unlike `removeUser`.
+- Because every team calc filters `status==='approved'`: headcount factor, team LM % (whole period, Dew OK for fairness), BAD stamps, rankings and team size update immediately. Actions by a resigned account are refused (`CLOSED_MSG`); login shows the closed message.
+- UI: HeadPanel ✈️ per member → summary → password step. City: `ThankYouGarden` at THANKS_POS [30,0,3] — one Wall-of-Thanks board of name cards (team colour, "ร่วมทาง <joined> – <left>", "🚀 ขอให้ก้าวต่อไปอย่างสดใส"), balloons, bunting, signpost; nav pill "✈️ Thank-you" (view `thanks`).
+- Hourly gimmick: on the hour the open-top plane taxis (6–13 s) and flies off east (to 42 s), a new one lands at 1:50–2:00. Riders = `flightCrew(hour)`: 2–4 random made-up characters, same for every device in that hour (Dew: not the people who left).
+- BUILD=28.
