@@ -178,7 +178,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         if (isMgr && am >= SEASON_START.slice(0, 7) && !(s.announcements ?? []).some(a => a.month === am) && (day >= 24 || day <= 7))
           return <button className="banner mgr" onClick={() => setSheet('manager')}>📣 เตรียมประกาศรางวัลประจำเดือน {monthTh(am)} ก่อนเข้าประชุม → แตะเพื่อดูผู้ชนะที่ระบบแนะนำ</button>;
         if (isMgr) { const er = eventReminder(s, now, engagement(s, now, 14)); if (er.due)
-          return <button className="banner mgr" onClick={() => setSheet('manager')}>🎉 ถึงเวลาสร้างกิจกรรมใหม่แล้ว{er.reason === 'gap' ? ` (ไม่มีกิจกรรมมา ${er.daysSince} วัน)` : ' (ความสนใจลดลง)'} · คุยกับอีวี่เพื่อออกแบบ → แตะเพื่อดู</button>; }
+          return <button className="banner mgr" onClick={() => setSheet('manager')}>🎉 ถึงเวลาสร้างกิจกรรมใหม่แล้ว{er.reason === 'gap' ? ` (ไม่มีกิจกรรมมา ${er.daysSince} วัน)` : ' (คนเข้าเกมลดลง)'} · คุยกับอีวี่เพื่อออกแบบ → แตะเพื่อดู</button>; }
         if (user.role === 'player' && !user.lmSetBy && user.activeLmIds.length < minNeed)
           return <button className="banner warn" onClick={openLms}>👔 หัวหน้าแผนกกำหนดให้เลือก LM อย่างน้อย {minNeed} ข้อ → แตะเพื่อเลือกเพิ่ม</button>;
         const unread = unreadNews(s, user.id, now);

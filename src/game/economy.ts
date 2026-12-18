@@ -48,7 +48,8 @@ export const NEWS_CATS: Record<NewsCat, { icon: string; th: string; tag: string;
   special: { icon: '🎯', th: 'กิจกรรมพิเศษ', tag: 'EVENT', color: '#a78bfa' },
   dept: { icon: '📢', th: 'ประกาศจากแผนก', tag: 'DEPT', color: '#34d399' },
 };
-export interface Notice { id: string; title: string; text: string; by: string; at: string; until?: string; cat?: NewsCat; days?: number }
+export interface Notice { id: string; title: string; text: string; by: string; at: string; until?: string; cat?: NewsCat; days?: number;
+  /** v0.27: an event (cat 'special') announced on the board with its rules, start and end day (YYYY-MM-DD, Bangkok). */ start?: string; end?: string }
 /** A dept head asks to add / edit / remove one of the department's LMs; the Manager approves or rejects. Kept forever as the change log. */
 export interface LmRequest { id: string; deptId: DeptId; by: string; at: string; op: 'add' | 'edit' | 'remove'; lmId?: string; titleTh: string; kind: 'check' | 'quantity'; unit?: string; frequency?: 'daily' | 'weekly'; reason: string;
   status: 'pending' | 'approved' | 'rejected'; decidedBy?: string; decidedAt?: string; note?: string; resultLmId?: string; before?: string }
@@ -71,8 +72,6 @@ export interface GameState {
   fx: FxEvent[]; commitments: Commitment[]; nudges?: Nudge[];
   daily?: Record<string, Record<string, DailyRec>>; deptHead?: Partial<Record<DeptId, string>>; deptMinLms?: Partial<Record<DeptId, number>>; workCases?: Partial<Record<DeptId, Record<string, WorkCase>>>; shifts?: Record<string, Record<string, string>>; notices?: Notice[];
   announcements?: Announcement[]; specials?: Special[];
-  /** v0.27: events Dew and อีวี่ designed case by case; the Manager marks each one so the reminder resets. */
-  eventsDone?: { by: string; at: string; title?: string }[];
   /** Last time each user had the game open (playTick / seen), for showing who is in the city right now. */
   seen?: Record<string, string>;
   /** Password reset requests from the login page; the Manager confirms before the new password works. */
@@ -151,7 +150,6 @@ export type Action =
   | { type: 'buyFireworks'; userId: string; at: string; id: string }
   | { type: 'emoji'; userId: string; emoji: string; at: string; id: string }
   | { type: 'createQuest'; by: string; quest: Omit<Quest, 'completedBy'> }
-  | { type: 'markEventDone'; by: string; at: string; title?: string }
   | { type: 'completeQuest'; by: string; questId: string; userId: string; at: string }
   | { type: 'joinMeeting'; userId: string; at: string }
   | { type: 'leaveMeeting'; userId: string }
@@ -535,11 +533,6 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
     case 'createQuest':
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
       return ok({ quests: [...s.quests, { ...a.quest, completedBy: [] }] });
-    case 'markEventDone': {
-      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
-      const title = a.title?.trim();
-      return ok({ eventsDone: [...(s.eventsDone ?? []), { by: a.by, at: a.at, ...(title ? { title } : {}) }] });
-    }
     case 'completeQuest': {
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
       const q = s.quests.find(x => x.id === a.questId); const u = userById(s, a.userId);
@@ -915,9 +908,17 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const isHead = Object.values(s.deptHead ?? {}).includes(a.by);
       if (!isManager(s, a.by) && !isHead) return fail('เฉพาะ Manager หรือหัวหน้าแผนก');
       if (!a.notice.title.trim()) return fail('ใส่หัวข้อประกาศ');
+      const cat = a.notice.cat && NEWS_CATS[a.notice.cat] ? a.notice.cat : 'dept';
+      if (cat === 'special') { // v0.27: events show their rules on the board until the end day
+        const { start, end } = a.notice; const day = /^\d{4}-\d{2}-\d{2}$/;
+        if (!start || !end || !day.test(start) || !day.test(end)) return fail('กิจกรรมต้องระบุวันเริ่มและวันจบ');
+        if (end < start) return fail('วันจบต้องไม่ก่อนวันเริ่ม');
+        if (end < bkkDateKey(new Date(a.notice.at))) return fail('วันจบต้องไม่อยู่ในอดีต');
+        const until = end + 'T23:59:59+07:00'; const days = Math.max(1, Math.ceil((Date.parse(until) - Date.parse(a.notice.at)) / 86400000));
+        return ok({ notices: [...(s.notices ?? []), { ...a.notice, cat, days, until: new Date(until).toISOString(), start, end, title: a.notice.title.trim(), text: a.notice.text.trim(), by: a.by }] });
+      }
       const days = a.notice.days ?? 7;
       if (!Number.isInteger(days) || days < 1 || days > 30) return fail('ระยะเวลาประกาศ 1–30 วัน');
-      const cat = a.notice.cat && NEWS_CATS[a.notice.cat] ? a.notice.cat : 'dept';
       const until = a.notice.until ?? new Date(Date.parse(a.notice.at) + days * 86400000).toISOString();
       return ok({ notices: [...(s.notices ?? []), { ...a.notice, cat, days, until, title: a.notice.title.trim(), text: a.notice.text.trim(), by: a.by }] });
     }

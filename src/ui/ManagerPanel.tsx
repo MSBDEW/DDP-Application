@@ -19,7 +19,6 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
   const s = useGame(); const store = useStore(); const now = useNow(10000);
   const pending = s.users.filter(u => u.status === 'pending');
   const players = s.users.filter(u => u.status === 'approved' && u.role === 'player');
-  const [evTitle, setEvTitle] = useState('');
   const [delId, setDelId] = useState<string | null>(null);
   const [profit, setProfit] = useState(s.profitActual == null ? '' : String(s.profitActual));
   const [wig, setWig] = useState<Record<string, string>>(Object.fromEntries(DEPARTMENTS.map(d => [d.id, s.wigActual[d.id] == null ? '' : String(s.wigActual[d.id])])));
@@ -32,7 +31,7 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
   const done = (s.announcements ?? []).find(a => a.month === am);
   const [nt, setNt] = useState({ title: '', text: '' });
   const [ann, setAnn] = useState({ title: `ประกาศรางวัลประจำเดือน ${monthTh(am)}`, text: '', user: '', ucoins: 100, ubricks: 0, dept: '', dcoins: 20, dbricks: 100 });
-  const sp = specialOf(s, now); const [spk, setSpk] = useState<{ kind: 'quiz' | 'hunt'; coins: number; bricks: number }>({ kind: 'hunt', coins: 50, bricks: 20 });
+  const sp = specialOf(s, now);
   const lmReqs = (s.lmRequests ?? []).filter(r => r.status === 'pending'); const [lmNote, setLmNote] = useState<Record<string, string>>({});
   const resets = (s.pwResets ?? []).filter(r => r.status === 'pending');
   const others = s.users.filter(u => u.status === 'approved' && u.role !== 'manager').sort((a, b) => a.deptId.localeCompare(b.deptId) || a.gameName.localeCompare(b.gameName));
@@ -40,8 +39,7 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
   return (
     <aside className="sheet">
       <div className="sheet-head"><h3>🛠️ Manager</h3><button className="x" onClick={onClose}>✕</button></div>
-      <EventReminderCard s={s} now={now} title={evTitle} setTitle={setEvTitle}
-        onDone={() => { d(store.dispatch({ type: 'markEventDone', by: user.id, at: nowIso(), title: evTitle }), 'บันทึกว่าสร้างกิจกรรมแล้ว ระบบจะเตือนรอบถัดไปใน 14 วัน ✅'); setEvTitle(''); }} />
+      <EventReminderCard s={s} now={now} />
       <h4>📈 ความสนใจในเกม (ดูคนเดียว)</h4>
       <EngagementPanel s={s} now={now} />
       <h4>รออนุมัติ ({pending.length})</h4>
@@ -95,11 +93,8 @@ export function ManagerPanel({ user, onClose, onTeam, toast }: { user: User; onC
       </div>}
       <h4>📢 ลงประกาศ (เลือกหมวด + จำนวนวัน)</h4>
       <NoticeForm user={user} toast={toast} />
-      <h4>🎯 กิจกรรมพิเศษประจำเดือน {monthTh(monthKey(now))}</h4>
-      {sp ? <small className="muted">{sp.kind === 'hunt' ? `🔍 หาตัวละครลับ (คำใบ้: ${hidingSpot(sp.month).hintTh})` : '❓ ตอบคำถาม DDP 5 ข้อ'} · รางวัล 🪙{sp.coins} 🧱{sp.bricks} · ร่วมแล้ว {Object.keys(sp.done).length} คน</small> : <div className="form row3">
-        <select value={spk.kind} onChange={e => setSpk({ ...spk, kind: e.target.value as any })}><option value="hunt">🔍 หาตัวละครลับในเมือง</option><option value="quiz">❓ ตอบคำถาม DDP 5 ข้อ</option></select>
-        <label>🪙<NumInput value={spk.coins} onChange={n => setSpk({ ...spk, coins: n })} /></label><label>🧱<NumInput value={spk.bricks} onChange={n => setSpk({ ...spk, bricks: n })} /></label>
-        <button className="primary" onClick={() => d(store.dispatch({ type: 'startSpecial', by: user.id, month: monthKey(now), kind: spk.kind, coins: spk.coins, bricks: spk.bricks, at: nowIso() }), 'เริ่มกิจกรรมพิเศษแล้ว 🎯')}>เริ่ม</button></div>}
+      {sp && <><h4>🎯 กิจกรรมพิเศษประจำเดือน {monthTh(monthKey(now))}</h4>
+      <small className="muted">{sp.kind === 'hunt' ? `🔍 หาตัวละครลับ (คำใบ้: ${hidingSpot(sp.month).hintTh})` : '❓ ตอบคำถาม DDP 5 ข้อ'} · รางวัล 🪙{sp.coins} 🧱{sp.bricks} · ร่วมแล้ว {Object.keys(sp.done).length} คน</small></>}
       <h4>🎤 ผู้ดำเนินรายการประจำ (Default)</h4>
       <div className="form row3">
         <select value={host} onChange={e => setHost(e.target.value)}><option value="">เลือกพนักงาน</option>{players.map(p => <option key={p.id} value={p.id}>{p.gameName} · {deptById(p.deptId).nameTh}</option>)}</select>

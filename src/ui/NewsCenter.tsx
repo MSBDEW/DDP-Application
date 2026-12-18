@@ -7,6 +7,7 @@ import { monthLabel } from '../game/summary';
 import { bkkDateKey } from '../game/time';
 import { nowIso, useGame, useNow, useStore } from './hooks';
 
+const ymd = (d: string) => d.split('-').reverse().join('/');
 const dmy = (iso: string) => new Date(Date.parse(iso) + 7 * 3600000).toISOString().slice(0, 10).split('-').reverse().join('/');
 
 /** Sci-fi news terminal opened from the plaza board: every item must be expanded (read) each day. */
@@ -49,7 +50,7 @@ export function NewsCenter({ user, onClose, onSpecial, toast }: { user: User; on
           return <section key={i.id} className={`news-card ${i.kind} ${isOpen ? 'open' : ''} ${tab === 'old' || read.includes(i.id) ? 'read' : 'unread'}`} style={{ borderColor: k.color }}>
             <button className="news-head" onClick={() => expand(i.id)}>
               <span className="news-tag" style={{ background: k.color }}>{k.tag}</span><b>{k.icon} {i.title}</b>
-              <small>{k.th} · {dmy(i.at)} · โดย {poster(i.by)}{i.until ? ` · ${tab === 'old' ? 'หมดอายุ' : 'ถึง'} ${dmy(i.until)}` : ''}</small>
+              <small>{k.th} · {dmy(i.at)} · โดย {poster(i.by)}{nt?.start && nt.end ? ` · 📅 ${ymd(nt.start)} – ${ymd(nt.end)}` : i.until ? ` · ${tab === 'old' ? 'หมดอายุ' : 'ถึง'} ${dmy(i.until)}` : ''}</small>
               <span className="news-dot">{tab === 'old' ? '🗄️' : read.includes(i.id) ? '✔' : '●'}</span>
             </button>
             {isOpen && <div className="news-body">
@@ -63,6 +64,7 @@ export function NewsCenter({ user, onClose, onSpecial, toast }: { user: User; on
                 <p>รางวัล 🪙{sp.coins} 🧱{sp.bricks} · เดือนละครั้ง · ร่วมแล้ว {Object.keys(sp.done).length} คน</p>
                 {sp.done[user.id] == null ? <button className="primary" onClick={onSpecial}>เริ่มภารกิจ ▶</button> : <p className="ok">✔ คุณร่วมแล้ว</p>}
               </>}
+              {nt?.start && nt.end && <p><b>📅 เริ่ม {ymd(nt.start)} · จบ {ymd(nt.end)}</b></p>}
               {nt && <p className="pre">{nt.text || '—'}</p>}
               {nt?.until && nt.id.startsWith('lm-') && <small className="muted">📌 ปักประกาศไว้จนถึงประชุม WIG {dmy(nt.until)} 16:00</small>}
             </div>}
