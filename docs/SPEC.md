@@ -442,3 +442,8 @@ Dew: when someone leaves, the dept head presses it; a cheerful "thanks for the j
 - UI: HeadPanel ✈️ per member → summary → password step. City: `ThankYouGarden` at THANKS_POS [30,0,3] — one Wall-of-Thanks board of name cards (team colour, "ร่วมทาง <joined> – <left>", "🚀 ขอให้ก้าวต่อไปอย่างสดใส"), balloons, bunting, signpost; nav pill "✈️ Thank-you" (view `thanks`).
 - Hourly gimmick: on the hour the open-top plane taxis (6–13 s) and flies off east (to 42 s), a new one lands at 1:50–2:00. Riders = `flightCrew(hour)`: 2–4 random made-up characters, same for every device in that hour (Dew: not the people who left).
 - BUILD=28.
+
+## §46 v0.29.0 — One combined release + one update-patch announcement (18 Dec 2026)
+Dew: put PR #2 (resignation + Thank-you Station), PR #3 (meeting board clear), PR #5 (team Lv80, character Lv30, costumes, decor, pets) and PR #6 (RPS duel) live as ONE version with ONE announcement.
+- Version 0.29.0, BUILD raised once (27 → 28); older tabs must refresh before writing.
+- Update-patch announcements are coded by อีวี่ in `src/game/patches.ts` (`PATCH_NOTES`), shown on the plaza board under 🛠️ อัปเดตในเกม by "🤖 อีวี่" (counted for the daily read bonus) until `until`, then in "ประกาศเก่า". v0.29.0's note runs 18 Dec 22:00 – 1 Jan 23:59 BKK.

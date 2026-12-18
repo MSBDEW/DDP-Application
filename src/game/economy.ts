@@ -1,6 +1,7 @@
 import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREWORKS_COST, LeadMeasure, LEVEL_MULT, lmById, LMS, minLmsFor, nextLmCode, PET_LEVEL, PETS, SEASON_START, setLmRegistry, TEAM_MAX_LEVEL, teamLevelCost, teamStage } from './catalog';
 import { dailyQuiz, specialQuiz } from './quiz';
 import { layoutZone } from './zoneGrid';
+import { PATCH_NOTES } from './patches';
 import { Duel, DUEL, duelStatus, Hand, HANDS, HAND_INFO, handOf, resolveDuel } from './duel';
 import { festivalOf, SANTA_BRICKS } from './festival';
 import { EVENTS, eventEndIso, eventLive, eventStartIso, GameEvent } from './events';
@@ -1175,7 +1176,7 @@ export function giftEligible(s: GameState, userId: string) {
 export const giftClaimed = (s: GameState, userId: string) => !!s.gifts?.[LAUNCH_GIFT.id]?.users[userId];
 
 /** Everything on the plaza news board: monthly award announcements, this month's special activity, Manager notices. */
-export interface NewsItem { id: string; kind: 'award' | 'special' | 'notice' | 'event'; cat: NewsCat; title: string; at: string; by: string; until?: string }
+export interface NewsItem { id: string; kind: 'award' | 'special' | 'notice' | 'event' | 'patch'; cat: NewsCat; title: string; at: string; by: string; until?: string }
 function allNews(s: GameState, now: Date, events: GameEvent[] = EVENTS): (NewsItem & { live: boolean })[] {
   const t = now.getTime(); const started = (at: string) => Date.parse(at) <= t + 60000;
   const out: (NewsItem & { live: boolean })[] = [];
@@ -1183,6 +1184,7 @@ function allNews(s: GameState, now: Date, events: GameEvent[] = EVENTS): (NewsIt
   const sp = specialOf(s, now); if (sp) out.push({ id: `sp-${sp.month}`, kind: 'special', cat: 'special', title: sp.kind === 'hunt' ? 'กิจกรรมพิเศษ: หาน้องพาเลททอง' : 'กิจกรรมพิเศษ: ตอบคำถาม DDP 5 ข้อ', at: sp.at, by: sp.by, live: true });
   const today = bkkDateKey(now); // v0.26.5: coded events (by อีวี่) show from their start day to their end day
   for (const e of events) if (e.start <= today) out.push({ id: `ev-${e.id}`, kind: 'event', cat: 'special', title: e.title, at: eventStartIso(e), by: 'อีวี่', until: eventEndIso(e), live: eventLive(e, today) });
+  for (const p of PATCH_NOTES) if (started(p.at)) out.push({ id: `pt-${p.id}`, kind: 'patch', cat: 'update', title: p.title, at: p.at, by: 'อีวี่', until: p.until, live: Date.parse(p.until) > t }); // v0.29.0: update patches by อีวี่
   for (const n of s.notices ?? []) if (started(n.at)) {
     const until = n.until ?? new Date(Date.parse(n.at) + 30 * 86400000).toISOString();
     out.push({ id: `nt-${n.id}`, kind: 'notice', cat: n.cat ?? (n.id.startsWith('lm-') ? 'update' : 'dept'), title: n.title, at: n.at, by: n.by, until, live: Date.parse(until) > t });
