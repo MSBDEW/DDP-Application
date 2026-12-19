@@ -16,7 +16,7 @@ import type { View } from './App';
 import { ZonePanel } from './ZonePanel';
 import { MeetingPanel } from './MeetingPanel';
 import { ManagerPanel } from './ManagerPanel';
-import { DuelPanel, useDuelUnread } from './DuelPanel';
+import { DuelPanel, DuelQuizPop, useDuelUnread } from './DuelPanel';
 import { eventReminder } from '../game/eventReminder';
 import { MenuPanel } from './MenuPanel';
 import { AvatarEditor, ownedOnly } from './AvatarEditor';
@@ -248,6 +248,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </aside>
       )}
       {sheet === 'quiz' && <QuizSheet s={s} user={user} now={now} onClose={() => setSheet(null)} onAnswer={c => { const e = store.dispatch({ type: 'answerQuiz', userId: user.id, at: nowIso(), choice: c }); if (e) show(e); return e; }} />}
+      {user.role === 'player' && <DuelQuizPop user={user} />}
       {sheet === 'duel' && <DuelPanel user={user} target={duelTarget} onClose={() => setSheet(null)} toast={show} />}
       {sheet === 'chat' && <ChatPanel user={user} onClose={() => setSheet(null)} toast={show} />}
       {sheet === 'news' && <NewsCenter user={user} onClose={() => setSheet(null)} onSpecial={() => setSheet('special')} toast={show} />}

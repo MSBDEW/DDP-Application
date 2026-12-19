@@ -1,5 +1,6 @@
 import { Action, applyAction, coinsOf, emptyState, GameState, ranking } from './economy';
-import { beats, defaultHand, DUEL, duelStatus, handOf } from './duel';
+import { beats, defaultHand, DUEL, duelStatus, handOf, pendingQuiz } from './duel';
+import { duelQuiz } from './quiz';
 
 const run = (s: GameState, ...as: Action[]) => as.reduce((st, a) => { const r = applyAction(st, a); if (r.error) throw new Error(r.error); return r.state; }, s);
 const err = (s: GameState, a: Action) => applyAction(s, a).error;
@@ -25,9 +26,10 @@ describe('RPS duel', () => {
   });
   test('win takes the stake, loss pays the same stake, draw changes nothing', () => {
     let s = run(base(), hand('b', 'scissors'), hand('c', 'paper'), hand('d', 'rock'));
-    s = run(s, duel('a', 'b', 'rock', 40)); expect(coinsOf(s, 'a')).toBe(240); expect(coinsOf(s, 'b')).toBe(160);
-    s = run(s, duel('a', 'c', 'rock', 30, MON(10))); expect(coinsOf(s, 'a')).toBe(210); expect(coinsOf(s, 'c')).toBe(230);
-    s = run(s, duel('a', 'd', 'rock', 10, MON(11))); expect(coinsOf(s, 'a')).toBe(210); expect(coinsOf(s, 'd')).toBe(200);
+    s = run(s, duel('a', 'b', 'rock', 40, MON(9), 'w1')); expect(coinsOf(s, 'a')).toBe(240); expect(coinsOf(s, 'b')).toBe(160);
+    s = run(s, { type: 'answerDuelQuiz', userId: 'a', duelId: 'w1', choice: duelQuiz('w1', 'admin').answer, at: MON(9) }); // +10 bonus
+    s = run(s, duel('a', 'c', 'rock', 30, MON(10))); expect(coinsOf(s, 'a')).toBe(220); expect(coinsOf(s, 'c')).toBe(230);
+    s = run(s, duel('a', 'd', 'rock', 10, MON(11))); expect(coinsOf(s, 'a')).toBe(220); expect(coinsOf(s, 'd')).toBe(200);
     expect(s.duels!.map(x => x.result)).toEqual(['win', 'lose', 'draw']);
     expect(s.duels![0]).toMatchObject({ from: 'a', to: 'b', a: 'rock', d: 'scissors', stake: 40, coins: 40, shield: false });
   });
@@ -77,5 +79,38 @@ describe('RPS duel', () => {
   test('duel coins never count toward rankings', () => {
     const s = run(base(), hand('b', 'scissors'), duel('a', 'b', 'rock', 40));
     expect(ranking(s, () => true).find(r => r.user.id === 'a')!.points).toBe(0);
+  });
+});
+
+describe('v0.30 bonus question after a won duel', () => {
+  const won = () => run(base(), hand('b', 'scissors'), duel('a', 'b', 'rock', 20, MON(9), 'd1'));
+  const q = (s: GameState) => duelQuiz('d1', 'admin');
+  test('only a win by the attacker owes a question, and the next duel waits for it', () => {
+    const s = won(); expect(pendingQuiz(s, 'a')?.id).toBe('d1'); expect(pendingQuiz(s, 'b')).toBeUndefined();
+    expect(err(s, duel('a', 'd', 'rock', 10, MON(10)))).toMatch('คำถามโบนัส');
+    const lost = run(base(), hand('b', 'paper'), duel('a', 'b', 'rock', 20));
+    expect(pendingQuiz(lost, 'a')).toBeUndefined();
+  });
+  test('right answer within 30 s: +10 from the system', () => {
+    const s0 = won(); const s = run(s0, { type: 'answerDuelQuiz', userId: 'a', duelId: 'd1', choice: q(s0).answer, at: MON(9, 0) });
+    expect(coinsOf(s, 'a')).toBe(230); expect(coinsOf(s, 'b')).toBe(180); expect(pendingQuiz(s, 'a')).toBeUndefined();
+    expect(err(s, { type: 'answerDuelQuiz', userId: 'a', duelId: 'd1', choice: 0, at: MON(9, 0) })).toBeTruthy();
+    expect(err(s, duel('a', 'd', 'rock', 10, MON(10)))).toBeUndefined();
+  });
+  test('wrong answer gives 10 back to the beaten player', () => {
+    const s0 = won(); const s = run(s0, { type: 'answerDuelQuiz', userId: 'a', duelId: 'd1', choice: (q(s0).answer + 1) % 4, at: MON(9, 0) });
+    expect(coinsOf(s, 'a')).toBe(210); expect(coinsOf(s, 'b')).toBe(190);
+  });
+  test('answering after the time limit counts as wrong, even with the right choice', () => {
+    const s0 = won(); const s = run(s0, { type: 'answerDuelQuiz', userId: 'a', duelId: 'd1', choice: q(s0).answer, at: MON(9, 1) });
+    expect(coinsOf(s, 'a')).toBe(210); expect(s.duels![0].quiz?.ok).toBe(false);
+  });
+  test('a wrong answer may take coins below zero', () => {
+    const s0 = run(won(), { type: 'donate', userId: 'a', coins: 215, at: MON(9) } as Action);
+    const s = run(s0, { type: 'answerDuelQuiz', userId: 'a', duelId: 'd1', choice: (q(s0).answer + 1) % 4, at: MON(9, 0) });
+    expect(coinsOf(s, 'a')).toBe(-5); expect(coinsOf(s, 'b')).toBe(190);
+  });
+  test('the bonus question has 4 choices and one right answer', () => {
+    const qq = duelQuiz('x1', 'asset'); expect(qq.choices).toHaveLength(4); expect(qq.choices[qq.answer]).toBeTruthy();
   });
 });

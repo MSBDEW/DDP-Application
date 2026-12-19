@@ -8,9 +8,9 @@ describe('v0.29.0 update-patch announcement (Dew 18 Dec: one version, one announ
     expect(new Set(PATCH_NOTES.map(p => p.id)).size).toBe(PATCH_NOTES.length);
     for (const p of PATCH_NOTES) { expect(p.text.trim()).not.toBe(''); expect(Date.parse(p.at)).toBeLessThan(Date.parse(p.until)); }
   });
-  test('the current version has exactly one patch announcement, and BUILD rose once (27 → 28)', () => {
+  test('the current version has exactly one patch announcement, and BUILD rose once per data change (v0.29 → 28, v0.30 duel quiz → 29)', () => {
     expect(PATCH_NOTES.filter(p => p.version === pkg.version.replace(/\.\d+$/, '.0'))).toHaveLength(1); // patch releases (0.29.x) share their minor version's announcement
-    expect(BUILD).toBe(28);
+    expect(BUILD).toBe(29);
   });
   test('it sits on the board under อัปเดตในเกม by อีวี่ until it expires, then moves to old news', () => {
     const s = emptyState();

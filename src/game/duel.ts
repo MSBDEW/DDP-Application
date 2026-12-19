@@ -5,9 +5,12 @@ import { bkkDateKey } from './time';
 export type Hand = 'rock' | 'paper' | 'scissors';
 export const HANDS: Hand[] = ['rock', 'scissors', 'paper'];
 export const HAND_INFO: Record<Hand, { emoji: string; th: string }> = { rock: { emoji: '✊', th: 'ค้อน' }, scissors: { emoji: '✌️', th: 'กรรไกร' }, paper: { emoji: '✋', th: 'กระดาษ' } };
-export const DUEL = { perDay: 3, incomingPerDay: 3, stakes: [10, 20, 30, 40], shieldCost: 40, shieldCharges: 2, keep: 1500 };
+export const DUEL = { perDay: 3, incomingPerDay: 3, stakes: [10, 20, 30, 40], shieldCost: 40, shieldCharges: 2, keep: 1500,
+  /** v0.30 bonus question after a win: right +10 from the system, wrong or late gives 10 back to the beaten player. */ quizCoins: 10, quizSec: 30, quizGraceSec: 5 };
 export interface Duel { id: string; at: string; from: string; to: string; stake: number; a: Hand; d: Hand; shield: boolean;
-  result: 'win' | 'lose' | 'draw' | 'reflect'; /** attacker's coin change; the defender gets the opposite */ coins: number }
+  result: 'win' | 'lose' | 'draw' | 'reflect'; /** attacker's coin change; the defender gets the opposite */ coins: number;
+  /** v0.30: a bonus question is owed (attacker won) */ q?: boolean;
+  /** v0.30: answered — right or wrong, attacker's coin change, when */ quiz?: { ok: boolean; coins: number; choice: number; at: string } }
 
 export const beats = (x: Hand, y: Hand) => (x === 'rock' && y === 'scissors') || (x === 'scissors' && y === 'paper') || (x === 'paper' && y === 'rock');
 /** Same pick on every device for a player who never chose a hand: from their id and the day. */
@@ -28,3 +31,6 @@ export function resolveDuel(a: Hand, d: Hand, stake: number, shield: boolean): P
   return { result: 'lose', coins: -stake };
 }
 export const duelLog = (s: GameState, userId: string, n = 30) => (s.duels ?? []).filter(d => d.from === userId || d.to === userId).slice(-n).reverse();
+/** v0.30: the attacker's won duel whose bonus question is still unanswered. */
+export const pendingQuiz = (s: GameState, userId: string) => (s.duels ?? []).find(d => d.from === userId && d.q && !d.quiz);
+export const quizLeftSec = (d: Duel, nowMs: number) => Math.max(0, DUEL.quizSec - Math.floor((nowMs - Date.parse(d.at)) / 1000));

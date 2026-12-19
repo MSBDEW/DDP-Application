@@ -32,8 +32,11 @@ const RULE_BANK: [string, string, string[], string][] = [
 export const RULE_QUESTIONS = RULE_BANK.length;
 
 /** One quick question per person per day (DDP knowledge + their department's data). */
-export function dailyQuiz(userId: string, deptId: DeptId, day: string): QuizQ {
-  const seed = hash(`${userId}|${day}`); const d = deptById(deptId); const kind = seed % 4;
+export const dailyQuiz = (userId: string, deptId: DeptId, day: string): QuizQ => quizFor(hash(`${userId}|${day}`), deptId);
+/** v0.30 (Dew 2026-12-19): bonus question after winning a duel — about the beaten player's team or DDP rules. */
+export const duelQuiz = (duelId: string, deptId: DeptId): QuizQ => quizFor(hash(`duel|${duelId}`), deptId);
+function quizFor(seed: number, deptId: DeptId): QuizQ {
+  const d = deptById(deptId); const kind = seed % 4;
   if (kind === 0) {
     const others = DEPARTMENTS.filter(x => x.id !== d.id).map(x => x.wig.titleTh);
     return make(`wig-${d.id}`, `WIG ของแผนก ${d.nameTh} คืออะไร`, d.wig.titleTh, others, `${d.wig.titleTh} จาก ${d.wig.from} → ${d.wig.to} ${d.wig.unit}`, seed);
