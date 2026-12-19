@@ -1,8 +1,8 @@
 import { sfx } from '../audio/sound';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { MapControls, PerformanceMonitor } from '@react-three/drei';
-import { BufferAttribute, BufferGeometry, Color, Points, PointsMaterial, Sprite, Texture, Vector3 } from 'three';
+import { MapControls, PerformanceMonitor, Preload } from '@react-three/drei';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Points, PointsMaterial, Sprite, Texture, Vector3 } from 'three';
 import { DEPARTMENTS, deptById, DeptId, PROFIT_TARGET, SEASON_START, teamStage } from '../game/catalog';
 import { PetMesh } from './Pets';
 import { deptScore, disciplinedPlayers, FxEvent, GameState, playerLevel, ranking, teamLevel, teamTitle, weekFilter, User } from '../game/economy';
@@ -191,7 +191,6 @@ function ProfitTower({ profit, flags = [] }: { profit: number | null; flags?: st
         <mesh><octahedronGeometry args={[0.9]} /><meshStandardMaterial color="#fde68a" emissive="#fbbf24" emissiveIntensity={1.2} /></mesh>
       </group>
       {flags.map((c, i) => <TeamFlag key={c} i={i} color={c} position={[[-0.85, 0.85, -0.85, 0.85][i], 0.5 + floors * FH - 0.1, [0.85, 0.85, -0.85, -0.85][i]]} />)}
-      <pointLight position={[0, floors * FH + 2, 3]} intensity={30} color="#fbbf24" distance={18} />
       <Label tex={label} position={[0, floors * FH + 5.2, 0]} height={2.2} />
       <Label tex={sub} position={[0, floors * FH + 3.4, 0]} height={1.3} />
     </group>
@@ -223,7 +222,6 @@ function ClockTower({ now, night, position }: { now: Date; night: boolean; posit
       <mesh position={[0, 15, 0.62]}><planeGeometry args={[8, 5.6]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
       <mesh position={[0, 19.6, -0.4]}><coneGeometry args={[4.2, 2, 4]} /><meshStandardMaterial color="#b91c1c" flatShading /></mesh>
       <mesh position={[0, 20.9, -0.4]}><sphereGeometry args={[0.35, 12, 8]} /><meshStandardMaterial color="#fbbf24" emissive="#fbbf24" emissiveIntensity={1} /></mesh>
-      {night && <pointLight position={[0, 14, 4]} intensity={25} color="#22d3ee" distance={14} />}
     </group>
   );
 }
@@ -308,7 +306,8 @@ const District = memo(function District({ dept, s, now, members, onClick, me, ni
       <mesh position={[0, 0.112, 2.7]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[5, 2]} /><meshStandardMaterial color={d.color} transparent opacity={0.18} /></mesh>
       <House dept={dept} level={st} color={d.color} name={d.nameTh} night={night} />
       <ZoneLamps half={half} night={night} />
-      <pointLight position={[0, 6, 1]} intensity={onTrack == null ? 6 : onTrack ? 18 : 4} color={onTrack === false ? '#64748b' : d.color} distance={12} />
+      {/* v0.29.2 perf: team-colour glow on the zone floor replaces the real point light (same on/off-track brightness cue) */}
+      <mesh position={[0, 0.114, 1]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[half * 0.95, 32]} /><meshBasicMaterial color={onTrack === false ? '#64748b' : d.color} transparent opacity={onTrack == null ? 0.07 : onTrack ? 0.16 : 0.05} blending={AdditiveBlending} depthWrite={false} toneMapped={false} /></mesh>
       {lay.placed.map(x => { const [px, pz] = decoPos(x.decoId, x.gx, x.gz); const big = BIG_DECOS.has(x.decoId);
         return <group key={x.id} onClick={decor ? e => { e.stopPropagation(); if (e.delta < 8) selectDeco(x.id); } : undefined}>
           <group position={[px, 0.1, pz]} rotation={[0, -(x.rot ?? 0) * Math.PI / 2, 0]}><Decoration id={x.decoId} color={d.color} position={[0, 0, 0]} /></group>
@@ -530,6 +529,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
       <ThankYouGarden position={THANKS_POS} night={night} demoFlight={new URLSearchParams(location.search).has('tyfly')} list={farewells} onClick={() => onView({ kind: 'thanks' })} />
       {hunt && <HiddenPallet position={hunt.pos} onFind={onFind} />}
       <Festive festival={festivalOf(now)} plaza={PLAZA} onSanta={onSanta} />
+      <Preload all />{/* v0.29.2: compile shaders + upload textures once at start, so the first pans don't stutter */}
       <MapControls makeDefault maxPolarAngle={1.3} minDistance={8} maxDistance={110} enableDamping />
       <CameraRig view={view} />
     </Canvas>

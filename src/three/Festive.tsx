@@ -38,7 +38,6 @@ function ChristmasTree({ position }: { position: [number, number, number] }) {
     {baubles.map((b, i) => <mesh key={i} position={b.p}><sphereGeometry args={[0.13, 10, 8]} /><meshStandardMaterial color={b.c} metalness={0.7} roughness={0.2} /></mesh>)}
     <group ref={star} position={[0, 4.65, 0]}>
       {[0, 1, 2, 3, 4].map(i => <mesh key={i} rotation={[0, 0, (i / 5) * Math.PI * 2]} position={[0, 0, 0]}><coneGeometry args={[0.12, 0.55, 4]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={2} toneMapped={false} /></mesh>)}
-      <pointLight intensity={6} distance={7} color="#fde68a" />
     </group>
     {/* gifts under the tree */}
     {[[-1.3, 0, 1.2], [-0.5, 0, 1.6], [0.5, 0, 1.55], [1.3, 0, 1.1], [0.1, 0, 2.2]].map((p, i) =>
@@ -106,7 +105,7 @@ function Santa({ onClaim }: { onClaim: () => void }) {
     {/* reindeer */}
     <Reindeer position={[2.0, 0.2, 0]} /><Reindeer position={[3.3, 0.35, 0]} />
     <mesh position={[1.6, 0.25, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.015, 0.015, 3.2]} /><meshStandardMaterial color="#fbbf24" /></mesh>
-    <pointLight intensity={hit ? 30 : 0} distance={10} color="#fde047" />
+    
   </group>;
 }
 
