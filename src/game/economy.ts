@@ -1,8 +1,8 @@
 import { activeLms, COSMETICS, DeptId, DEPARTMENTS, DECORATIONS, deptById, FIREWORKS_COST, LeadMeasure, LEVEL_MULT, lmById, LMS, minLmsFor, nextLmCode, PET_LEVEL, PETS, SEASON_START, setLmRegistry, TEAM_MAX_LEVEL, teamLevelCost, teamStage } from './catalog';
-import { dailyQuiz, specialQuiz } from './quiz';
+import { dailyQuiz, duelQuiz, specialQuiz } from './quiz';
 import { layoutZone } from './zoneGrid';
 import { PATCH_NOTES } from './patches';
-import { Duel, DUEL, duelStatus, Hand, HANDS, HAND_INFO, handOf, resolveDuel } from './duel';
+import { Duel, DUEL, duelStatus, pendingQuiz, Hand, HANDS, HAND_INFO, handOf, resolveDuel } from './duel';
 import { festivalOf, SANTA_BRICKS } from './festival';
 import { EVENTS, eventEndIso, eventLive, eventStartIso, GameEvent } from './events';
 import { beforeFridayMeeting, bkkDateKey, bkkWeekday, isRestDay, isRestKey, isWorkday, workdaysPerWeek, fridaysOfMonth, isoWeekKey, meetingStatus, MeetingStatus, nextMeetingDay, occurrenceKey, prevDateKey, prevWeekKey } from './time';
@@ -185,6 +185,7 @@ export type Action =
   | { type: 'setHand'; userId: string; hand: Hand; at: string }
   | { type: 'buyShield'; userId: string; at: string }
   | { type: 'duel'; id: string; from: string; to: string; hand: Hand; stake: number; at: string }
+  | { type: 'answerDuelQuiz'; userId: string; duelId: string; choice: number; at: string }
   | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
 
 const zeroDept = <T,>(v: T) => Object.fromEntries(DEPARTMENTS.map(d => [d.id, v])) as Record<DeptId, T>;
@@ -334,7 +335,7 @@ export function lmShare(u: User, dayKey = '9999-12-31') {
 
 // ---------- reducer ----------
 /** Observers (executives / DDP team) watch and join meetings but never log LMs, spend team bricks or count toward a department. */
-const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue', 'setHand', 'buyShield', 'duel']);
+const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue', 'setHand', 'buyShield', 'duel', 'answerDuelQuiz']);
 /** v0.22: Sunday is a rest day — no LMs and no daily-mission rewards (weekly totals are spread over Mon–Sat). */
 export const REST_MSG = 'วันอาทิตย์เป็นวันพัก 😴 ไม่ต้องทำ LM หรือภารกิจ พรุ่งนี้ค่อยลุยกันใหม่';
 const REST_BLOCKED = new Set<Action['type']>(['logLm', 'readBoard', 'answerQuiz', 'nudge', 'logCases', 'duel']);
@@ -1011,6 +1012,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (!HANDS.includes(a.hand)) return fail('เลือกค้อน กรรไกร หรือกระดาษ');
       if (!DUEL.stakes.includes(a.stake)) return fail(`เดิมพันได้ ${DUEL.stakes.join(' / ')} เหรียญ`);
       if ((s.duels ?? []).some(d => d.id === a.id)) return fail('ดวลนี้บันทึกแล้ว');
+      if (pendingQuiz(s, f.id)) return fail('ตอบคำถามโบนัสของดวลที่แล้วก่อนนะ 🎓');
       const me = duelStatus(s, f.id, a.at), them = duelStatus(s, t.id, a.at);
       if (me.left <= 0) return fail(`วันนี้ท้าครบ ${DUEL.perDay} ครั้งแล้ว พรุ่งนี้มาใหม่นะ`);
       if (me.targets.includes(t.id)) return fail(`วันนี้ท้า ${t.gameName} ไปแล้ว เลือกคนอื่นนะ`);
@@ -1019,12 +1021,29 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (coinsOf(s, t.id) < a.stake) return fail(`${t.gameName} มีเหรียญไม่พอสำหรับเดิมพันนี้ ลองเดิมพันน้อยลง`);
       const d = handOf(s, t.id, a.at), shield = them.shield > 0;
       const r = resolveDuel(a.hand, d, a.stake, shield);
-      const duel: Duel = { id: a.id, at: a.at, from: f.id, to: t.id, stake: a.stake, a: a.hand, d, shield, ...r };
+      const duel: Duel = { id: a.id, at: a.at, from: f.id, to: t.id, stake: a.stake, a: a.hand, d, shield, ...r, ...(r.result === 'win' ? { q: true } : {}) };
       const vs = `${HAND_INFO[a.hand].emoji} vs ${HAND_INFO[d].emoji}`;
       const ledger = r.coins ? [...s.ledger,
         { userId: f.id, deptId: f.deptId, coins: r.coins, bricks: 0, duel: true, reason: `⚔️ ท้าดวล ${t.gameName} ${vs}${r.result === 'reflect' ? ' (เจอโล่)' : ''}`, at: a.at },
         { userId: t.id, deptId: t.deptId, coins: -r.coins, bricks: 0, duel: true, reason: `⚔️ ถูก ${f.gameName} ท้าดวล ${vs}${shield ? ' (โล่)' : ''}`, at: a.at }] : s.ledger;
       return ok({ ledger, duels: [...(s.duels ?? []), duel].slice(-DUEL.keep), ...(shield ? { shields: { ...(s.shields ?? {}), [t.id]: them.shield - 1 } } : {}) });
+    }
+    case 'answerDuelQuiz': {
+      const u = userById(s, a.userId); if (!u) return fail('ไม่พบผู้ใช้');
+      const d = (s.duels ?? []).find(x => x.id === a.duelId);
+      if (!d || d.from !== u.id || !d.q) return fail('ไม่มีคำถามโบนัสนี้'); if (d.quiz) return fail('ตอบคำถามนี้แล้ว');
+      const loser = userById(s, d.to); const q = duelQuiz(d.id, loser?.deptId ?? u.deptId);
+      const late = Date.parse(a.at) - Date.parse(d.at) > (DUEL.quizSec + DUEL.quizGraceSec) * 1000;
+      const right = !late && q.answer === a.choice;
+      const back = right ? 0 : DUEL.quizCoins; // Dew 2026-12-19: always the full 10, coins may go below zero
+      const coins = right ? DUEL.quizCoins : -back;
+      const ledger = [...s.ledger];
+      if (right) ledger.push({ userId: u.id, deptId: u.deptId, coins, bricks: 0, duel: true, reason: '🎓 คำถามโบนัสหลังดวล: ตอบถูก', at: a.at });
+      else if (back) {
+        ledger.push({ userId: u.id, deptId: u.deptId, coins: -back, bricks: 0, duel: true, reason: `🎓 คำถามโบนัสหลังดวล: ${late ? 'หมดเวลา' : 'ตอบผิด'} คืน ${loser?.gameName ?? 'คู่ดวล'}`, at: a.at });
+        if (loser) ledger.push({ userId: loser.id, deptId: loser.deptId, coins: back, bricks: 0, duel: true, reason: `🎓 ${u.gameName} ตอบคำถามโบนัสไม่ถูก ได้เหรียญคืน`, at: a.at });
+      }
+      return ok({ ledger, duels: (s.duels ?? []).map(x => x.id === d.id ? { ...x, quiz: { ok: right, coins, choice: a.choice, at: a.at } } : x) });
     }
     case 'setActuals':
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');

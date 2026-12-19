@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { deptById, DEPARTMENTS } from '../game/catalog';
 import { coinsOf, User, userById } from '../game/economy';
-import { Duel, DUEL, duelLog, duelStatus, Hand, HAND_INFO, HANDS, handOf } from '../game/duel';
+import { Duel, DUEL, duelLog, duelStatus, Hand, HAND_INFO, HANDS, handOf, pendingQuiz } from '../game/duel';
+import { duelQuiz } from '../game/quiz';
 import { isRestDay } from '../game/time';
 import { local } from '../data/safeStorage';
 import { sfx } from '../audio/sound';
@@ -99,5 +100,44 @@ export function DuelPanel({ user, target: initTarget, onClose, toast }: { user: 
           {att ? <>คุณท้า <b>{name(d.to)}</b></> : <><b>{name(d.from)}</b> ท้าคุณ</>} · {HAND_INFO[att ? d.a : d.d].emoji} vs {HAND_INFO[att ? d.d : d.a].emoji} · เดิมพัน {d.stake}{d.shield ? ' · 🛡️' : ''}</span>
           <span className={'result ' + r.cls}>{r.text}<br />{r.coins ? `${r.coins > 0 ? '+' : ''}${r.coins}🪙` : '±0'}</span></li>); })}</ul>}
     </aside>
+  );
+}
+
+/** v0.30 (Dew 2026-12-19): after winning a duel the attacker must answer one question about the beaten player's team or DDP.
+ *  Right +10 from the system · wrong or out of time gives 10 back to the beaten player (coins may go below zero). Cannot be closed. */
+const SHOW_AFTER_MS = 2000; // let the duel result play first; the server allows 30 s + 5 s grace from the duel
+export function DuelQuizPop({ user }: { user: User }) {
+  const s = useGame(); const store = useStore(); const now = useNow(250).getTime();
+  const pend = pendingQuiz(s, user.id); const [done, setDone] = useState<{ duelId: string; ok: boolean; pick: number } | null>(null);
+  const sent = useRef('');
+  const d = pend ?? (done ? (s.duels ?? []).find(x => x.id === done.duelId) : undefined);
+  const loser = d ? userById(s, d.to) : undefined;
+  const q = d ? duelQuiz(d.id, loser?.deptId ?? user.deptId) : undefined;
+  const elapsed = d ? now - Date.parse(d.at) : 0;
+  const left = Math.max(0, Math.min(DUEL.quizSec, Math.ceil((DUEL.quizSec * 1000 + SHOW_AFTER_MS - elapsed) / 1000)));
+  const answer = (choice: number) => {
+    if (!pend || sent.current === pend.id) return; sent.current = pend.id;
+    const e = store.dispatch({ type: 'answerDuelQuiz', userId: user.id, duelId: pend.id, choice, at: nowIso() });
+    if (e) { sent.current = ''; return; }
+    const r = (store.getState().duels ?? []).find(x => x.id === pend.id)?.quiz;
+    setDone({ duelId: pend.id, ok: !!r?.ok, pick: choice }); sfx(r?.ok ? 'award' : 'error');
+  };
+  useEffect(() => { if (pend && elapsed >= SHOW_AFTER_MS && left <= 0) answer(-1); }, [pend?.id, left]);
+  if (!d || !q || (pend && elapsed < SHOW_AFTER_MS)) return null;
+  const res = done && done.duelId === d.id ? done : null;
+  return (
+    <div className="gift-pop duel-quiz"><div className="gift-card">
+      <h2>🎓 คำถามโบนัส</h2>
+      <small>ชนะดวลแล้ว! ตอบถูก +{DUEL.quizCoins}🪙 · ตอบผิดหรือหมดเวลา คืน {DUEL.quizCoins}🪙 ให้ {loser?.gameName ?? 'คู่ดวล'}</small>
+      {!res && <div className="dq-timer"><i style={{ width: `${(left / DUEL.quizSec) * 100}%` }} /><b>{left} วินาที</b></div>}
+      <p className="dq-q">{q.q}</p>
+      <div className="dq-choices">{q.choices.map((c, i) => <button key={i} disabled={!!res}
+        className={res ? (i === q.answer ? 'right' : i === res.pick ? 'wrong' : '') : ''} onClick={() => answer(i)}>{c}</button>)}</div>
+      {res && <>
+        <p className={'result ' + (res.ok ? 'win' : 'lose')}>{res.ok ? `ถูกต้อง! +${DUEL.quizCoins}🪙` : res.pick < 0 ? `หมดเวลา −${DUEL.quizCoins}🪙` : `ยังไม่ถูก −${DUEL.quizCoins}🪙`}</p>
+        <small className="dq-explain">💡 {q.explain}</small>
+        <button className="primary big" onClick={() => setDone(null)}>เข้าใจแล้ว</button>
+      </>}
+    </div></div>
   );
 }
