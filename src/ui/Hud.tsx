@@ -232,8 +232,8 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
       )}
 
       {view.kind === 'hq' && sheet === null && <div className="zone-pills mail-pills">
-        <button className="mail-letter" onClick={() => onView({ kind: 'mail', box: 'letter' })}>💌 จดหมายลับถึง Manager{mailCounts.letter > 0 && <b className="badge">{mailCounts.letter}</b>}</button>
-        <button className="mail-report" onClick={() => onView({ kind: 'mail', box: 'report' })}>🐞 แจ้ง Bug · ข้อเสนอแนะ{mailCounts.report > 0 && <b className="badge">{mailCounts.report}</b>}</button></div>}
+        <button className="mail-letter" onClick={() => onView({ kind: 'mail', box: 'letter' })}>💬 กล่องรับความคิดเห็น (ไม่ระบุชื่อ){mailCounts.letter > 0 && <b className="badge">{mailCounts.letter}</b>}</button>
+        <button className="mail-report" onClick={() => onView({ kind: 'mail', box: 'report' })}>💡 ข้อเสนอแนะปรับปรุงกิจกรรม (มีรางวัล){mailCounts.report > 0 && <b className="badge">{mailCounts.report}</b>}</button></div>}
       {view.kind === 'mail' && <MailboxPanel user={user} box={view.box} onBox={b => onView({ kind: 'mail', box: b })} onClose={() => onView({ kind: 'hq' })} toast={show} />}
       {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} onHead={() => { setHeadDept(view.dept); setSheet('head'); }} onDuel={openDuel} toast={show} />}
       {view.kind === 'city' && sheet === null && (

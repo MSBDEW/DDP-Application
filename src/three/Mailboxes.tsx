@@ -8,8 +8,8 @@ import { makeTexture, FONT, textTexture } from './labels';
  *  Emissive trims only, no real lights (v0.29.2 rule). A red bubble shows a count (Manager: unread / waiting; player: status updates). */
 export type Box = 'letter' | 'report';
 const STYLE: Record<Box, { body: string; trim: string; label: string; sub: string; bg: string }> = {
-  letter: { body: '#7c3aed', trim: '#f0abfc', label: '💌 จดหมายลับ', sub: 'ไม่ระบุชื่อ · ถึง Manager', bg: 'rgba(76,29,149,0.92)' },
-  report: { body: '#ea580c', trim: '#fde68a', label: '🐞 Bug · ไอเดีย', sub: 'ระบุชื่อ · มีรางวัล', bg: 'rgba(194,65,12,0.92)' },
+  letter: { body: '#7c3aed', trim: '#f0abfc', label: '💬 กล่องรับความคิดเห็น', sub: 'ไม่ระบุชื่อ · ถึง Manager', bg: 'rgba(76,29,149,0.92)' },
+  report: { body: '#ea580c', trim: '#fde68a', label: '💡 ข้อเสนอแนะปรับปรุงกิจกรรม', sub: 'ระบุชื่อ · มีรางวัล 🪙', bg: 'rgba(194,65,12,0.92)' },
 };
 
 function Badge({ n }: { n: number }) {
@@ -67,14 +67,13 @@ function Mailbox({ box, position, count, night, onClick }: { box: Box; position:
   </group>;
 }
 
-/** Dew 2026-12-20: beside the HQ (left side, away from the zones), not in front of the door. HQ-local coords. */
-export const MAILBOX_SPOT: [number, number, number] = [-6.9, 0, 2.2];
+/** Dew 2026-12-20: one box each side of the HQ, not in front of the door. HQ-local coords. */
+export const MAILBOX_SPOT: Record<Box, [number, number, number]> = { letter: [-6.2, 0, 1.9], report: [6.2, 0, 1.9] };
 /** Placed inside the ManagerHQ group (local coords). */
 export function Mailboxes({ night, counts, onOpen }: { night: boolean; counts: Record<Box, number>; onOpen: (b: Box) => void }) {
   return <>
-    <group position={MAILBOX_SPOT} rotation={[0, 0.35, 0]}>
-      <Mailbox box="letter" position={[-1.15, 0, 0]} count={counts.letter} night={night} onClick={() => onOpen('letter')} />
-      <Mailbox box="report" position={[1.15, 0, 0]} count={counts.report} night={night} onClick={() => onOpen('report')} />
-    </group>
+    {/* left of the HQ: anonymous comments · right of the HQ: named suggestions (Dew 2026-12-20) */}
+    <group position={MAILBOX_SPOT.letter} rotation={[0, 0.3, 0]}><Mailbox box="letter" position={[0, 0, 0]} count={counts.letter} night={night} onClick={() => onOpen('letter')} /></group>
+    <group position={MAILBOX_SPOT.report} rotation={[0, 0.3, 0]}><Mailbox box="report" position={[0, 0, 0]} count={counts.report} night={night} onClick={() => onOpen('report')} /></group>
   </>;
 }

@@ -28,10 +28,10 @@ export function MailboxPanel({ user, box, onBox, onClose, toast }: { user: User;
   const counts = useMailCounts(user.id);
   return (
     <aside className="sheet tall mailbox">
-      <div className="sheet-head"><h3>📮 ตู้จดหมายข้าง Manager HQ</h3><button className="x" onClick={onClose}>✕</button></div>
+      <div className="sheet-head"><h3>📮 กล่องข้อความ Manager HQ</h3><button className="x" onClick={onClose}>✕</button></div>
       <div className="mb-switch">
-        <button className={'letter ' + (box === 'letter' ? 'on' : '')} onClick={() => onBox('letter')}>💌 จดหมายลับ<small>ไม่ระบุชื่อ</small>{counts.letter > 0 && <b className="badge">{counts.letter}</b>}</button>
-        <button className={'report ' + (box === 'report' ? 'on' : '')} onClick={() => onBox('report')}>🐞 Bug · ข้อเสนอแนะ<small>ระบุชื่อ · มีรางวัล</small>{counts.report > 0 && <b className="badge">{counts.report}</b>}</button>
+        <button className={'letter ' + (box === 'letter' ? 'on' : '')} onClick={() => onBox('letter')}>💬 กล่องรับความคิดเห็น<small>ไม่ระบุชื่อ · ถึง Manager</small>{counts.letter > 0 && <b className="badge">{counts.letter}</b>}</button>
+        <button className={'report ' + (box === 'report' ? 'on' : '')} onClick={() => onBox('report')}>💡 ข้อเสนอแนะปรับปรุงกิจกรรม<small>ระบุชื่อ · มีรางวัล</small>{counts.report > 0 && <b className="badge">{counts.report}</b>}</button>
       </div>
       {box === 'letter' ? (user.role === 'manager' ? <LetterInbox user={user} toast={toast} /> : <LetterForm toast={toast} />)
         : <ReportBox user={user} toast={toast} />}
@@ -46,14 +46,14 @@ function LetterForm({ toast }: { toast: (t: string, g?: boolean) => void }) {
     const e = store.dispatch({ type: 'sendLetter', id: uid(), title, detail, at: nowIso() }); if (e) return toast(e);
     sfx('notify'); setSent(true); setTitle(''); setDetail('');
   };
-  if (sent) return <div className="mb-sent"><div className="env">✉️</div><b>ส่งจดหมายถึง Manager แล้ว</b><p className="muted">ระบบไม่ได้บันทึกว่าใครเป็นคนส่ง ขอบคุณที่ช่วยบอกนะ</p><button onClick={() => setSent(false)}>เขียนอีกฉบับ</button></div>;
+  if (sent) return <div className="mb-sent"><div className="env">✉️</div><b>ส่งความคิดเห็นถึง Manager แล้ว</b><p className="muted">ระบบไม่ได้บันทึกว่าใครเป็นคนส่ง ขอบคุณที่ช่วยบอกนะ</p><button onClick={() => setSent(false)}>เขียนอีกฉบับ</button></div>;
   return <div className="paper">
     <div className="paper-to">ถึง: <b>👑 Manager</b><span>จาก: <b>🕶️ ไม่ระบุชื่อ</b></span></div>
     <label>หัวเรื่อง<input value={title} maxLength={FEEDBACK.titleMax} placeholder="เช่น อยากให้ปรับวิธีแจ้งงานด่วน" onChange={e => setTitle(e.target.value)} /></label>
     <label>รายละเอียด<textarea rows={7} value={detail} maxLength={FEEDBACK.detailMax} placeholder="เล่าปัญหาหรือสิ่งที่อยากให้ Manager รู้ได้เลย" onChange={e => setDetail(e.target.value)} /></label>
     <small className="muted right">{[...detail].length}/{FEEDBACK.detailMax}</small>
-    <div className="lock-note">🔒 จดหมายนี้ <b>ไม่เก็บชื่อผู้ส่ง</b> · มีแค่ Manager ที่เปิดอ่านได้ · ไม่มีการตอบกลับ</div>
-    <button className="primary big" disabled={!title.trim() || !detail.trim()} onClick={send}>✉️ หย่อนจดหมายลงตู้</button>
+    <div className="lock-note">🔒 ความคิดเห็นนี้ <b>ไม่เก็บชื่อผู้ส่ง</b> · มีแค่ Manager ที่เปิดอ่านได้ · ไม่มีการตอบกลับ</div>
+    <button className="primary big" disabled={!title.trim() || !detail.trim()} onClick={send}>✉️ ส่งความคิดเห็น</button>
   </div>;
 }
 
@@ -78,7 +78,7 @@ function LetterInbox({ user, toast }: { user: User; toast: (t: string, g?: boole
     </div>
   </div>;
   return <>
-    <p className="muted">จดหมายจากพนักงานแบบไม่ระบุชื่อ · เห็นได้เฉพาะ Manager · ระบบไม่รู้ว่าใครส่ง</p>
+    <p className="muted">ความคิดเห็นจากพนักงานแบบไม่ระบุชื่อ · เห็นได้เฉพาะ Manager · ระบบไม่รู้ว่าใครส่ง</p>
     <div className="chips"><button className={tab === 'inbox' ? 'on' : ''} onClick={() => setTab('inbox')}>📬 กล่องจดหมาย ({all.filter(l => !l.kept).length})</button><button className={tab === 'kept' ? 'on' : ''} onClick={() => setTab('kept')}>📁 แฟ้มที่เก็บไว้ ({all.filter(l => l.kept).length})</button></div>
     {list.length === 0 ? <p className="muted center">ยังไม่มีจดหมาย</p> : <ul className="env-list">{list.map(l => <li key={l.id} className={l.read ? '' : 'unread'} onClick={() => view(l)}>
       <span className="env-ic">{l.read ? '📭' : '💌'}</span><span className="env-txt"><b>{l.title}</b><small>{l.detail.slice(0, 60)}{l.detail.length > 60 ? '…' : ''}</small></span><small className="env-at">{when(l.at)}</small></li>)}</ul>}
