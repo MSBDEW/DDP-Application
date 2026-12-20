@@ -66,7 +66,7 @@ export function drawScoreboard(c: CanvasRenderingContext2D, s: GameState, now: D
   c.fillStyle = '#22d3ee'; c.font = `800 46px ${FONT}`; c.fillText('📋 DDP Scoreboard', 36, 50);
   c.fillStyle = '#e2e8f0'; c.font = `600 34px ${FONT}`; c.textAlign = 'right';
   c.fillText(`สัปดาห์ ${thDate(days[0])} – ${thDate(days[days.length - 1])}`, W - 36, 50); c.textAlign = 'left';
-  const title = view === 'overview' ? 'ภาพรวมทุกแผนก (ไม่พลาด LM + ไม่มีเคส = GOOD · แตะวงเพื่อดูเคส)' : `${deptById(view as DeptId).nameTh} · รายคน (ทำ LM รายวันครบ = GOOD · แตะเพื่อดูเคส)`;
+  const title = view === 'overview' ? 'ภาพรวมทุกแผนก (ไม่พลาด LM + ไม่มีเคส = GOOD · เปิดบอร์ดแล้วแตะวงเพื่อดูเคส)' : `${deptById(view as DeptId).nameTh} · รายคน (ทำ LM รายวันครบ = GOOD)`;
   c.fillStyle = view === 'overview' ? '#fde68a' : deptById(view as DeptId).color; c.font = `700 32px ${FONT}`; c.fillText(title, 36, 108);
   // one name size for every row, small enough that the longest name never reaches the first stamp
   const nameMaxW = colX - Math.min(rowH * 0.44, colW * 0.4) - 74; let nameFs = Math.min(40, rowH * 0.36);

@@ -462,8 +462,8 @@ Dew (Windows notebook, Chrome): laggy when panning right after opening; OK to lo
 - `<Preload all />` compiles shaders and uploads textures at start, so the first pans don't stutter.
 
 ## §49 v0.31.0 — Case details on the Good/Bad board + cases per person (20 Dec 2026, BUILD 30)
-- Dew: tap the Good/Bad table to see each case and its fix, so the Friday meeting can discuss quickly. Works on the board tab and on the stage screen in the meeting (small side window, never covers the main board; phones: bottom sheet).
-- Tap a day stamp → that team's cases that day (detail, 💡 fix, who, time) + names of people who missed daily LMs. Tap the "เคสงาน" total (or the team name) → the whole week so far. Elsewhere on the stage screen still opens the full Good/Bad board.
+- Dew: tap the Good/Bad table to see each case and its fix, so the Friday meeting can discuss quickly. Details open ONLY inside the board's Good/Bad tab (small side window; phones: bottom sheet). Dew 20 Dec: tapping the 3D stage screen must always just open the board (as before), so details never get in the way of opening the main board.
+- Tap a day stamp → that team's cases that day (detail, 💡 fix, who, time) + names of people who missed daily LMs. Tap the "เคสงาน" total (or the team name) → the whole week so far. The 3D stage screen itself is not tappable per cell.
 - Cases are now one entry each (`caseLog`: id, deptId, day, userId, note, fix, at), kept per person per week; a person can add several the same day. Actions `addCase` / `editCase` / `removeCase` (author, dept head or Manager edit/remove). Old per-day `workCases` records still count and show as one line ("บันทึกแบบเดิม n เคส").
 - Fix is always required: detail ≥ 5 and fix ≥ 10 characters (trimmed), checked in the form (save disabled) and in the reducer. Everyone can read every team's cases, any past week.
 - Board count per day = old record n + entries. Reward unchanged: +5 once per person per case-day.

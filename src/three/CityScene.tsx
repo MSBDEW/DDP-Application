@@ -21,7 +21,7 @@ import { decoPos, layoutZone, plazaSpots, standSpot, ZONE_CAPACITY, zoneHalf, zo
 import { floorsOf, House } from './House';
 import { PlazaLights, ZoneLamps } from './Lights';
 import { FreeRect, meetingFrame, meetingFreeRect } from './meetingFrame';
-import { drawScoreboard, scoreboardHit, HiddenPallet, NewsBoard, SeasonSign, ShiftDepot } from './StageBoard';
+import { drawScoreboard, HiddenPallet, NewsBoard, SeasonSign, ShiftDepot } from './StageBoard';
 import { nextMeetingDay } from '../game/time';
 import { hidingSpot } from '../game/quiz';
 import { isOnline, specialOf } from '../game/economy';
@@ -29,7 +29,6 @@ import { FONT, makeTexture, textTexture } from './labels';
 import { ChatBubble } from './ChatBubble';
 import { chatBubbleOf, resignedUsers, ROUND_PRIZE } from '../game/economy';
 import { ThankYouGarden, type Farewell } from './ThankYouGarden';
-import { openCaseDetail } from '../ui/CaseDetail';
 
 const DOT = makeTexture(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
 export const DISTRICT_POS: Record<DeptId, [number, number, number]> = {
@@ -437,10 +436,7 @@ function Plaza({ s, now, me, night, shiftUsers }: { s: GameState; now: Date; me:
       {/* raised screen on posts: people on stage never cover the data */}
       {[-4.3, 4.3].map(x => <mesh key={x} position={[x, 4.5, PLAZA[2] - 6.35]}><boxGeometry args={[0.3, 9, 0.3]} /><meshStandardMaterial color="#334155" metalness={0.5} /></mesh>)}
       <mesh position={[0, 5.65, PLAZA[2] - 6.3]}><boxGeometry args={[8.4, 4.75, 0.3]} /><meshStandardMaterial color="#0f172a" /></mesh>
-      <mesh position={[0, 5.65, PLAZA[2] - 6.13]} onClick={e => { e.stopPropagation(); if (e.delta >= 8) return;
-          // v0.31 (Dew): a stamp or the case total opens the small case window; elsewhere opens the full Good/Bad board
-          const hit = e.uv ? scoreboardHit(s, now, {}, e.uv.x * 1280, (1 - e.uv.y) * 720) : null;
-          if (hit) openCaseDetail(hit); else window.dispatchEvent(new CustomEvent('ddp:open-board', { detail: { tab: 'goodbad' } })); }}
+      <mesh position={[0, 5.65, PLAZA[2] - 6.13]} onClick={e => { e.stopPropagation(); if (e.delta < 8) window.dispatchEvent(new CustomEvent('ddp:open-board', { detail: { tab: 'goodbad' } })); }}
         onPointerOver={() => (document.body.style.cursor = 'pointer')} onPointerOut={() => (document.body.style.cursor = '')}><planeGeometry args={[8.1, 4.556]} /><meshBasicMaterial map={screen} toneMapped={false} /></mesh>
       <SeasonSign s={s} now={now} position={[0, 9.18, PLAZA[2] - 6.2]} width={8.6} />
       <PlazaLights plaza={PLAZA} night={night} />

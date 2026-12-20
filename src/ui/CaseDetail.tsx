@@ -4,7 +4,7 @@ import { caseDetail } from '../game/scoreboard';
 import { bkkDateKey } from '../game/time';
 import { useGame, useNow } from './hooks';
 
-/** v0.31 (Dew 20 Dec 2026): tap a scoreboard stamp (board page or the stage screen in the meeting) to see that team's
+/** v0.31 (Dew 20 Dec 2026): tap a scoreboard stamp inside the board's Good/Bad tab (the stage screen only opens the board) to see that team's
  *  work cases with their fixes, and who missed daily LMs. A small side window so the meeting board stays visible. */
 export type CaseDetailReq = { deptId: DeptId; days: string[] };
 export const openCaseDetail = (req: CaseDetailReq) => window.dispatchEvent(new CustomEvent('ddp:case-detail', { detail: req }));
