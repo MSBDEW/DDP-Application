@@ -205,4 +205,16 @@ describe('v0.26 a tab left open on an old version can never write old data over 
     expect(parts.every(k => db.docs.get(k).ver === head.ver)).toBe(true);
     expect(a.getState().profitActual).toBe(4);
   });
+  it('v0.32.0: an anonymous letter is written without this tab\'s client id and without any user id', async () => {
+    const db = new FakeDb(); const pc = new SharedStore(db, { compact: false }); await settle(10);
+    const at = new Date().toISOString();
+    expect(pc.dispatch({ type: 'chat', userId: 'oat', text: 'สวัสดี', at, id: 'c1' })).toBeUndefined();
+    expect(pc.dispatch({ type: 'sendLetter', id: 'L-anon', title: 'หัวเรื่อง', detail: 'รายละเอียด', at })).toBeUndefined();
+    await settle();
+    const acts = [...db.docs.entries()].filter(([k]) => k.startsWith('acts/'));
+    const lm = acts.find(([, v]) => v.a.type === 'chat')!; const letter = acts.find(([, v]) => v.a.type === 'sendLetter')!;
+    expect(letter[0].split('-')[1]).not.toBe(lm[0].split('-')[1]);
+    expect(JSON.stringify(letter[1])).not.toContain('oat');
+    expect(pc.getState().letters?.[0].title).toBe('หัวเรื่อง');
+  });
 });

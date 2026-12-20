@@ -4,6 +4,7 @@ import { layoutZone } from './zoneGrid';
 import { PATCH_NOTES } from './patches';
 import { Duel, DUEL, duelStatus, pendingQuiz, Hand, HANDS, HAND_INFO, handOf, resolveDuel } from './duel';
 import { festivalOf, SANTA_BRICKS } from './festival';
+import { cleanLetter, FEEDBACK, Letter, Report, REWARD_TIERS, RewardTier, ReportKind } from './feedback';
 import { EVENTS, eventEndIso, eventLive, eventStartIso, GameEvent } from './events';
 import { beforeFridayMeeting, bkkDateKey, bkkWeekday, isRestDay, isRestKey, isWorkday, workdaysPerWeek, fridaysOfMonth, isoWeekKey, meetingStatus, MeetingStatus, nextMeetingDay, occurrenceKey, prevDateKey, prevWeekKey } from './time';
 
@@ -38,7 +39,8 @@ export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; br
   /** v0.19: team-fund points from a donation (coins × headcount factor); fair = bricks already headcount-adjusted. */ fund?: number; fair?: boolean;
   /** v0.20.2: exact (unrounded) LM pay [coins, bricks] before rounding; whole-number pay carries the remainder within the week. */ lmExact?: [number, number];
   /** v0.20.3: LM pay before the team multiplier, counted toward the weekly LM cap. */ lmBase?: number;
-  /** v0.28: RPS duel coins and shield buys — personal coins only, never counted in rankings or team points. */ duel?: boolean }
+  /** v0.28: RPS duel coins and shield buys — personal coins only, never counted in rankings or team points. */ duel?: boolean;
+  /** v0.32.0: reward for a bug report / game suggestion — personal coins only, never counted in rankings, LM or team points. */ fb?: boolean }
 export interface Quest { id: string; deptId: DeptId | 'all'; titleTh: string; rewardCoins: number; rewardBricks: number; completedBy: string[]; at: string }
 export interface Commitment { id: string; userId: string; weekKey: string; text: string; result?: string }
 export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
@@ -106,6 +108,8 @@ export interface GameState {
   rounds?: Round[];
   /** v0.28 RPS duel: standing hand, shield charges left, recent duels. */
   rpsHand?: Record<string, Hand>; shields?: Record<string, number>; duels?: Duel[];
+  /** v0.32.0 mailboxes at the Manager HQ: anonymous letters (no sender stored, Manager-only) and named game reports. */
+  letters?: Letter[]; reports?: Report[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
 }
 export interface RoundScore { userId: string; lmPct: number; att: number; main: number; speed: number; play: number; donate: number; bonus: number; total: number; lastAt: string }
@@ -199,6 +203,12 @@ export type Action =
   | { type: 'buyShield'; userId: string; at: string }
   | { type: 'duel'; id: string; from: string; to: string; hand: Hand; stake: number; at: string }
   | { type: 'answerDuelQuiz'; userId: string; duelId: string; choice: number; at: string }
+  | { type: 'sendLetter'; id: string; title: string; detail: string; at: string }
+  | { type: 'markLetter'; by: string; letterId: string; read?: boolean; kept?: boolean }
+  | { type: 'deleteLetter'; by: string; letterId: string }
+  | { type: 'sendReport'; id: string; userId: string; kind: ReportKind; title: string; detail: string; at: string }
+  | { type: 'decideReport'; by: string; reportId: string; accept: boolean; tier?: RewardTier; note?: string; at: string }
+  | { type: 'fixReport'; by: string; reportId: string; note?: string; at: string }
   | { type: 'setActuals'; by: string; profit?: number | null; wig?: Partial<Record<DeptId, number | null>> };
 
 const zeroDept = <T,>(v: T) => Object.fromEntries(DEPARTMENTS.map(d => [d.id, v])) as Record<DeptId, T>;
@@ -254,7 +264,7 @@ export function deptScore(s: GameState, deptId: DeptId, now: Date) {
 /** Points = coins earned (not spent) within a period prefix of dateKey, e.g. '2026-12' or a week key. */
 export function ranking(s: GameState, filter: (e: LedgerEntry) => boolean, deptId?: DeptId) {
   const pts: Record<string, number> = {};
-  for (const e of s.ledger) if (filter(e) && e.coins > 0 && !e.gift && !e.duel && (!deptId || e.deptId === deptId)) pts[e.userId] = (pts[e.userId] ?? 0) + e.coins;
+  for (const e of s.ledger) if (filter(e) && e.coins > 0 && !e.gift && !e.duel && !e.fb && (!deptId || e.deptId === deptId)) pts[e.userId] = (pts[e.userId] ?? 0) + e.coins;
   return s.users.filter(u => u.status === 'approved' && u.role === 'player' && (!deptId || u.deptId === deptId))
     .map(u => ({ user: u, points: pts[u.id] ?? 0 }))
     .sort((a, b) => b.points - a.points || a.user.gameName.localeCompare(b.user.gameName));
@@ -307,7 +317,7 @@ export function deptRankByPct(s: GameState, now: Date, period: Period, points: (
 /** Members' average points this week: fair across departments of different size. */
 export function deptAvgPoints(s: GameState, deptId: DeptId, filter: (e: LedgerEntry) => boolean) {
   const members = s.users.filter(u => u.deptId === deptId && u.status === 'approved' && u.role === 'player');
-  const total = s.ledger.filter(e => e.deptId === deptId && e.coins > 0 && !e.duel && filter(e) && members.some(m => m.id === e.userId)).reduce((a, e) => a + e.coins, 0);
+  const total = s.ledger.filter(e => e.deptId === deptId && e.coins > 0 && !e.duel && !e.fb && filter(e) && members.some(m => m.id === e.userId)).reduce((a, e) => a + e.coins, 0);
   return { total, members: members.length, avg: members.length ? Math.round(total / members.length) : 0 };
 }
 
@@ -1077,6 +1087,47 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
         if (loser) ledger.push({ userId: loser.id, deptId: loser.deptId, coins: back, bricks: 0, duel: true, reason: `🎓 ${u.gameName} ตอบคำถามโบนัสไม่ถูก ได้เหรียญคืน`, at: a.at });
       }
       return ok({ ledger, duels: (s.duels ?? []).map(x => x.id === d.id ? { ...x, quiz: { ok: right, coins, choice: a.choice, at: a.at } } : x) });
+    }
+    // ---------- v0.32.0 mailboxes at the Manager HQ ----------
+    case 'sendLetter': { // anonymous: the action carries no user id, the letter stores no sender
+      const c = cleanLetter(a.title, a.detail); if (c.error) return fail(c.error);
+      if ((s.letters ?? []).some(l => l.id === a.id)) return fail('ส่งจดหมายนี้แล้ว');
+      return ok({ letters: [...(s.letters ?? []), { id: a.id, title: c.title, detail: c.detail, at: a.at }].slice(-FEEDBACK.keepLetters) });
+    }
+    case 'markLetter': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      if (!(s.letters ?? []).some(l => l.id === a.letterId)) return fail('ไม่พบจดหมาย');
+      return ok({ letters: (s.letters ?? []).map(l => l.id === a.letterId ? { ...l, ...(a.read !== undefined ? { read: a.read } : {}), ...(a.kept !== undefined ? { kept: a.kept, read: true } : {}) } : l) });
+    }
+    case 'deleteLetter':
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      return ok({ letters: (s.letters ?? []).filter(l => l.id !== a.letterId) });
+    case 'sendReport': {
+      const u = userById(s, a.userId); if (!u || u.status !== 'approved') return fail('ไม่ได้รับอนุญาต');
+      if (a.kind !== 'bug' && a.kind !== 'idea') return fail('เลือกประเภทก่อนนะ');
+      const c = cleanLetter(a.title, a.detail); if (c.error) return fail(c.error);
+      if ((s.reports ?? []).some(r => r.id === a.id)) return fail('ส่งรายการนี้แล้ว');
+      return ok({ reports: [...(s.reports ?? []), { id: a.id, userId: u.id, kind: a.kind, title: c.title, detail: c.detail, at: a.at, status: 'new' as const }].slice(-FEEDBACK.keepReports) });
+    }
+    case 'decideReport': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const r = (s.reports ?? []).find(x => x.id === a.reportId); if (!r) return fail('ไม่พบรายการ');
+      if (r.status !== 'new') return fail('ตัดสินรายการนี้ไปแล้ว');
+      const note = a.note?.trim() || undefined;
+      if (!a.accept) {
+        if (!note) return fail('ใส่เหตุผลที่ไม่รับก่อนนะ');
+        return ok({ reports: (s.reports ?? []).map(x => x.id === r.id ? { ...x, status: 'rejected' as const, note, decidedAt: a.at } : x) });
+      }
+      const tier = a.tier && REWARD_TIERS[a.tier] ? a.tier : undefined; if (!tier) return fail('เลือกระดับรางวัลก่อนนะ');
+      const coins = REWARD_TIERS[tier].coins; const u = userById(s, r.userId);
+      const ledger = u ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins, bricks: 0, fb: true, reason: `📮 รางวัลแจ้ง${r.kind === 'bug' ? ' Bug' : 'ข้อเสนอแนะ'}: ${r.title}`, at: a.at }] : s.ledger;
+      return ok({ ledger, reports: (s.reports ?? []).map(x => x.id === r.id ? { ...x, status: 'accepted' as const, tier, coins, note, decidedAt: a.at } : x) });
+    }
+    case 'fixReport': {
+      if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
+      const r = (s.reports ?? []).find(x => x.id === a.reportId); if (!r) return fail('ไม่พบรายการ');
+      if (r.status !== 'accepted') return fail('ต้องรับเรื่องก่อน จึงจะแจ้งว่าแก้ไขแล้วได้');
+      return ok({ reports: (s.reports ?? []).map(x => x.id === r.id ? { ...x, status: 'fixed' as const, fixedAt: a.at, fixNote: a.note?.trim() || undefined } : x) });
     }
     case 'setActuals':
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');

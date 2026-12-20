@@ -14,6 +14,8 @@ import { Decoration } from './Decorations';
 import { Festive } from './Festive';
 import { palette, World } from './World';
 import { ManagerHQ } from './ManagerHQ';
+import { MAILBOX_SPOT, Mailboxes } from './Mailboxes';
+import { useMailCounts } from '../ui/MailboxPanel';
 import { useSky, usePlacing, useLevelPreview, stopPlacing, Placing, selectDeco, useDecoSel, useDecoTrial, setDecoTrial, DecoTrial } from '../ui/hooks';
 import { BIG_DECOS } from '../game/catalog';
 import { TeamStageV27, DiamondCrown } from './TeamStageV27';
@@ -62,6 +64,8 @@ function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   if (tc === 'plane') return at(new Vector3(27, 1, 6.8), new Vector3(-3.5, 3.6, 8.5));
   if (tc === 'wide') return at(new Vector3(18, 0, 2), new Vector3(-6, 22, 34));
   if (v.kind === 'thanks') return aspect < 1 ? at(new Vector3(THANKS_POS[0], 3, THANKS_POS[2]), new Vector3(-5, 8, 20)) : at(new Vector3(THANKS_POS[0] + 0.6, 2.6, THANKS_POS[2] - 1.5), new Vector3(-4.5, 5, 16));
+  // v0.32.0: the two mailboxes beside the HQ (sheet covers the bottom on phones / the right on PC)
+  if (v.kind === 'mail') { const sp = MAILBOX_SPOT[v.box]; const m = new Vector3(HQ_POS[0] + sp[0], 0, HQ_POS[2] + sp[2]); return aspect < 1 ? at(m.clone().add(new Vector3(0, -0.6, 0)), new Vector3(v.box === 'report' ? -2 : 2, 2.4, 5.6)) : at(m.clone().add(new Vector3(2.4, 1.3, 0)), new Vector3(v.box === 'report' ? -2.5 : 3.2, 2.4, 9)); }
   if (v.kind === 'hq') return aspect < 1 ? at(new Vector3(HQ_POS[0], 9.5, HQ_POS[2]), new Vector3(7, 1, 15)) : at(new Vector3(HQ_POS[0] + 1, 8, HQ_POS[2]), new Vector3(10, 3, 22));
   if (v.kind === 'decor') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], 0, p[2] + 2.6), new Vector3(0, 13.5, 6.5)) : at(new Vector3(p[0], 0, p[2] + 2.2), new Vector3(0, 13, 7)); }
   if (v.kind === 'zone') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], -2.5, p[2]), new Vector3(p[0] * 0.1, 8, 10)) : at(new Vector3(p[0] + 3, 2, p[2]), new Vector3(p[0] * 0.15, 9, 12)); }
@@ -474,7 +478,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
   // v0.29.1 perf: the city itself (zones, HQ, billboard, clock) only needs minute precision; only the plaza effects follow the 1 s tick
   const minute = Math.floor(now.getTime() / 60000); const mNow = useMemo(() => now, [minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, MAX_DPR)); const store = useStore(); const placing = usePlacing(); const preview = useLevelPreview(); const sel = useDecoSel(); const trial = useDecoTrial();
-  const night = !sky.isDay;
+  const night = !sky.isDay; const mailCounts = useMailCounts(me);
   const onPlace = useCallback((instId: string, gx: number, gz: number) => {
     const err = store.dispatch({ type: 'placeDecoration', userId: me, instId, gx, gz, at: new Date().toISOString() });
     if (!err) stopPlacing();
@@ -513,6 +517,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
       {(() => { const mgr = s.users.filter(u => u.role === 'manager' && u.status === 'approved'); const on = mgr.filter(u => isOnline(s, u.id, mNow));
         return <ManagerHQ onClick={() => onView({ kind: 'hq' })} position={HQ_POS} online={on.length > 0} night={night} name={on[0]?.gameName ?? 'Manager'}>
           {on.filter(u => !s.inMeeting.includes(u.id)).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color="#fde68a" position={[i * 0.9, 0.15, 2.4]} scale={0.95} />)}
+          <Mailboxes night={night} counts={mailCounts} onOpen={box => onView({ kind: 'mail', box })} />
         </ManagerHQ>; })()}
       {/* HAVI warehouse zone in front of the Inventory team's house: staff on shift during the meeting stand here */}
       {(() => { const ist = teamStage(preview || teamLevel(s, 'inventory', mNow).level); const ip = districtPos('inventory', ist); return <group position={[DISTRICT_POS.inventory[0], 0, ip[2] + zoneHalf(ist) + 8]}>

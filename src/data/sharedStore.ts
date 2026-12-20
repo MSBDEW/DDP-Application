@@ -126,7 +126,9 @@ export class SharedStore implements DataStore {
     let r; try { r = applyAction(this.state, a); } catch { return 'ข้อมูลไม่ถูกต้อง'; } if (r.error) return r.error;
     // v0.21.1: never write an id below the snapshot point, even if this device's clock is behind
     const ts = Math.max(this.now(), this.lastTs + 1, (Number(this.upto.slice(0, 14)) || 0) + 1); this.lastTs = ts;
-    const id = `${pad(ts)}-${this.client}-${String(this.seq++).padStart(4, '0')}`;
+    // v0.32.0: an anonymous letter must not carry this tab's client id (it would link it to the sender's other actions)
+    const anon = a.type === 'sendLetter';
+    const id = anon ? `${pad(ts)}-${Math.random().toString(36).slice(2, 8)}-0000` : `${pad(ts)}-${this.client}-${String(this.seq++).padStart(4, '0')}`;
     const act: Act = { id, a: clone(a), ts };
     this.pending.set(id, act); this.saveOutbox(); this.refold(false);
     this.send(act);
