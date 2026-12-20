@@ -460,3 +460,10 @@ Dew (Windows notebook, Chrome): laggy when panning right after opening; OK to lo
 - Night scene went from ~23 real lights to ~8: decorative point lights removed (zone warm light, team-colour zone light, profit tower, billboard, HQ ×2, news board, Thank-you Station, Christmas star, Santa). Kept: hemisphere/sun/ambient, the two plaza spotlight towers, the stage spotlight, ceremony/podium spotlights, HQ online spotlight.
 - Replaced with cheap additive ground glows (warm on zones and Thank-you Station; team colour by WIG on/off track, same brightness cue). Night ambient/hemisphere raised (hemi 0.7→0.85, amb 0.25→0.38, moon 0.35→0.45) so the city is not darker.
 - `<Preload all />` compiles shaders and uploads textures at start, so the first pans don't stutter.
+
+## §49 v0.31.0 — Case details on the Good/Bad board + cases per person (20 Dec 2026, BUILD 30)
+- Dew: tap the Good/Bad table to see each case and its fix, so the Friday meeting can discuss quickly. Works on the board tab and on the stage screen in the meeting (small side window, never covers the main board; phones: bottom sheet).
+- Tap a day stamp → that team's cases that day (detail, 💡 fix, who, time) + names of people who missed daily LMs. Tap the "เคสงาน" total (or the team name) → the whole week so far. Elsewhere on the stage screen still opens the full Good/Bad board.
+- Cases are now one entry each (`caseLog`: id, deptId, day, userId, note, fix, at), kept per person per week; a person can add several the same day. Actions `addCase` / `editCase` / `removeCase` (author, dept head or Manager edit/remove). Old per-day `workCases` records still count and show as one line ("บันทึกแบบเดิม n เคส").
+- Fix is always required: detail ≥ 5 and fix ≥ 10 characters (trimmed), checked in the form (save disabled) and in the reducer. Everyone can read every team's cases, any past week.
+- Board count per day = old record n + entries. Reward unchanged: +5 once per person per case-day.

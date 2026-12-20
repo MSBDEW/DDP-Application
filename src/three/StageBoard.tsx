@@ -37,23 +37,37 @@ export const screenViewOf = (s: GameState): ScreenView => {
 
 /** The stage screen: weekly Good/Bad scoreboard — overview per department or one department's people. */
 const TOT_W = 180; // width of the weekly total column
-export function drawScoreboard(c: CanvasRenderingContext2D, s: GameState, now: Date, opts: { week?: string; view?: ScreenView } = {}, W = 1280, H = 720) {
+type Row = { label: string; color: string; days: Stamp[]; extra: number; work?: number[]; dept: DeptId };
+/** Rows and geometry of the scoreboard, shared by the drawing and by tap hit-testing so both always agree. */
+function scoreboardLayout(s: GameState, now: Date, opts: { week?: string; view?: ScreenView }, W: number, H: number) {
   const today = bkkDateKey(now); const monday = opts.week || s.meeting.screenWeek || weekMonday(now); const days = weekDays(monday);
   const view = opts.view ?? screenViewOf(s); const board = weekBoard(s, monday, today);
+  const dv = board.find(b => b.dept.id === view);
+  const rowsData: Row[] = view === 'overview'
+    ? board.map(b => ({ label: b.dept.nameTh, color: b.dept.color, days: b.days.map(d => d.stamp), extra: weekWorkCases(b.days), work: b.days.map(d => d.workCases), dept: b.dept.id }))
+    : [...(dv?.people ?? []).map(p => ({ label: p.user.gameName, color: deptById(view as DeptId).color, days: p.days, extra: -1, dept: view as DeptId })),
+       ...(dv ? [{ label: '📌 เคสงาน', color: '#f87171', days: dv.days.map(d => (d.stamp === 'future' ? 'future' : d.workCases ? 'bad' : d.stamp === 'none' ? 'none' : 'good') as Stamp), extra: dv.days.reduce((a, d) => a + d.workCases, 0), work: dv.days.map(d => d.workCases), dept: view as DeptId }] : [])];
+  const top = 140, colX = 380, colW = (W - colX - TOT_W - 20) / days.length; const totX = W - 20 - TOT_W / 2; const n = Math.max(1, rowsData.length); const rowH = Math.min(140, (H - top - 20) / (n + 0.6));
+  return { today, days, view, rowsData, top, colX, colW, totX, n, rowH };
+}
+/** v0.31 (Dew): which department and days a tap at (x, y) on the scoreboard picture points at — a day stamp gives that day,
+ *  the total column gives the whole week. Null outside the rows. */
+export function scoreboardHit(s: GameState, now: Date, opts: { week?: string; view?: ScreenView }, x: number, y: number, W = 1280, H = 720): { deptId: DeptId; days: string[] } | null {
+  const L = scoreboardLayout(s, now, opts, W, H);
+  const ri = Math.floor((y - L.top - L.rowH * 0.6) / L.rowH); const r = L.rowsData[ri]; if (!r || ri < 0) return null;
+  if (x >= W - 20 - TOT_W && x <= W - 20) return { deptId: r.dept, days: L.days.filter(d => d <= L.today) };
+  const ci = Math.floor((x - L.colX) / L.colW); if (ci < 0 || ci >= L.days.length) return x >= 20 && x < L.colX ? { deptId: r.dept, days: L.days.filter(d => d <= L.today) } : null;
+  return { deptId: r.dept, days: [L.days[ci]] };
+}
+export function drawScoreboard(c: CanvasRenderingContext2D, s: GameState, now: Date, opts: { week?: string; view?: ScreenView } = {}, W = 1280, H = 720) {
+  const { days, view, rowsData, top, colX, colW, totX, n, rowH } = scoreboardLayout(s, now, opts, W, H);
   const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0b1230'); g.addColorStop(1, '#020617'); c.fillStyle = g; c.fillRect(0, 0, W, H);
   c.textBaseline = 'middle';
   c.fillStyle = '#22d3ee'; c.font = `800 46px ${FONT}`; c.fillText('📋 DDP Scoreboard', 36, 50);
   c.fillStyle = '#e2e8f0'; c.font = `600 34px ${FONT}`; c.textAlign = 'right';
   c.fillText(`สัปดาห์ ${thDate(days[0])} – ${thDate(days[days.length - 1])}`, W - 36, 50); c.textAlign = 'left';
-  type Row = { label: string; color: string; days: Stamp[]; extra: number; work?: number[] };
-  const dv = board.find(b => b.dept.id === view);
-  const rowsData: Row[] = view === 'overview'
-    ? board.map(b => ({ label: b.dept.nameTh, color: b.dept.color, days: b.days.map(d => d.stamp), extra: weekWorkCases(b.days), work: b.days.map(d => d.workCases) }))
-    : [...(dv?.people ?? []).map(p => ({ label: p.user.gameName, color: deptById(view as DeptId).color, days: p.days, extra: -1 })),
-       ...(dv ? [{ label: '📌 เคสงาน', color: '#f87171', days: dv.days.map(d => (d.stamp === 'future' ? 'future' : d.workCases ? 'bad' : d.stamp === 'none' ? 'none' : 'good') as Stamp), extra: dv.days.reduce((a, d) => a + d.workCases, 0), work: dv.days.map(d => d.workCases) }] : [])];
-  const title = view === 'overview' ? 'ภาพรวมทุกแผนก (ไม่มีคนพลาด LM และไม่มีเคสงาน = GOOD · 🔴 = เคสงาน)' : `${deptById(view as DeptId).nameTh} · รายคน (ทำ LM รายวันครบ = GOOD)`;
+  const title = view === 'overview' ? 'ภาพรวมทุกแผนก (ไม่พลาด LM + ไม่มีเคส = GOOD · แตะวงเพื่อดูเคส)' : `${deptById(view as DeptId).nameTh} · รายคน (ทำ LM รายวันครบ = GOOD · แตะเพื่อดูเคส)`;
   c.fillStyle = view === 'overview' ? '#fde68a' : deptById(view as DeptId).color; c.font = `700 32px ${FONT}`; c.fillText(title, 36, 108);
-  const top = 140, colX = 380, colW = (W - colX - TOT_W - 20) / days.length; const totX = W - 20 - TOT_W / 2; const n = Math.max(1, rowsData.length); const rowH = Math.min(140, (H - top - 20) / (n + 0.6));
   // one name size for every row, small enough that the longest name never reaches the first stamp
   const nameMaxW = colX - Math.min(rowH * 0.44, colW * 0.4) - 74; let nameFs = Math.min(40, rowH * 0.36);
   const widest = () => { c.font = `800 ${nameFs}px ${FONT}`; return Math.max(0, ...rowsData.map((r: any) => c.measureText(r.label).width)); };

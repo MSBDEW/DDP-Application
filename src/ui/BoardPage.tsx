@@ -4,7 +4,8 @@ import { monthStars } from '../game/economy';
 import { useEffect, useRef, useState } from 'react';
 import { allDeptSummary, monthLabel, personSummary, rangeOf, seasonMonths } from '../game/summary';
 import { shiftWeek, weekDays, weekMonday } from '../game/scoreboard';
-import { drawScoreboard, ScreenView } from '../three/StageBoard';
+import { drawScoreboard, scoreboardHit, ScreenView } from '../three/StageBoard';
+import { openCaseDetail } from './CaseDetail';
 import type { DeptId } from '../game/catalog';
 import { activeLms, DEPARTMENTS, deptById, lmById } from '../game/catalog';
 import { deptAvgPoints, deptDailyStrip, deptLmPct, deptScore, monthPeriod, weekPeriod, levelMult, ranking, streakOf, weekFilter, weeklyStreakOf, playerLevel, teamLevel } from '../game/economy';
@@ -24,8 +25,10 @@ function GoodBadView() {
     <div className="gb-ctl"><button onClick={() => setWeek(shiftWeek(week, -1))}>◀</button><b>{d[0].slice(8)}/{d[0].slice(5, 7)} – {d[4].slice(8)}/{d[4].slice(5, 7)}</b>
       <button disabled={week >= weekMonday(now)} onClick={() => setWeek(shiftWeek(week, 1))}>▶</button>
       <select value={view} onChange={e => setView(e.target.value as ScreenView)}><option value="overview">ภาพรวมทุกแผนก</option>{DEPARTMENTS.map(x => <option key={x.id} value={x.id}>รายคน · {x.nameTh}</option>)}</select></div>
-    <canvas ref={ref} width={1280} height={720} className="gb-canvas" />
-    <p className="hint">👍 GOOD รายคน = ทำ LM รายวันครบ · แผนก GOOD = ไม่มีใครพลาด LM และไม่มีเคสงาน · 🔴 ตัวเลขแดง = จำนวนเคสงาน</p>
+    <canvas ref={ref} width={1280} height={720} className="gb-canvas" style={{ cursor: 'pointer' }} onClick={e => {
+      const r = e.currentTarget.getBoundingClientRect(); const hit = scoreboardHit(s, now, { week, view }, ((e.clientX - r.left) / r.width) * 1280, ((e.clientY - r.top) / r.height) * 720);
+      if (hit) openCaseDetail(hit); }} />
+    <p className="hint">👍 GOOD รายคน = ทำ LM รายวันครบ · แผนก GOOD = ไม่มีใครพลาด LM และไม่มีเคสงาน · 🔴 ตัวเลขแดง = จำนวนเคสงาน · 👆 แตะวงวันหรือตัวเลขเคสงาน เพื่อดูรายละเอียดเคสและแนวทางแก้</p>
   </div>;
 }
 
