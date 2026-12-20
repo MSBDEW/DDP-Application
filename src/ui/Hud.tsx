@@ -26,6 +26,7 @@ import { NewsCenter } from './NewsCenter';
 import { DecorMode } from './DecorMode';
 import { HeadPanel } from './HeadPanel';
 import { ChatPanel, useChatUnread } from './ChatPanel';
+import { MailboxPanel, useMailCounts } from './MailboxPanel';
 import type { DeptId } from '../game/catalog';
 
 const AvatarPreview = lazy(() => import('./AvatarPreview').then(m => ({ default: m.AvatarPreview })));
@@ -35,6 +36,7 @@ export const EMPTY_CLICK = 'ddp:empty-click';
 export function Hud({ user, view, onView, onLogout }: { user: User; view: View; onView: (v: View) => void; onLogout: () => void }) {
   const s = useGame(); const store = useStore(); const now = useNow(5000);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const mailCounts = useMailCounts(user.id);
   const chatUnread = useChatUnread(user.id, sheet === 'chat');
   const duelUnread = useDuelUnread(user.id, sheet === 'duel'); const [duelTarget, setDuelTarget] = useState<string | undefined>();
   const openDuel = (to?: string) => { setDuelTarget(to); setSheet('duel'); };
@@ -100,7 +102,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
 
   // tap on empty city space closes whatever is open (zone view falls back to the city)
   useEffect(() => {
-    const h = () => { if (view.kind === 'decor') return selectDeco(null); setSheet(cur => { if (cur) return null; if (view.kind === 'zone' || view.kind === 'hq' || view.kind === 'thanks') onView({ kind: 'city' }); return null; }); };
+    const h = () => { if (view.kind === 'decor') return selectDeco(null); setSheet(cur => { if (cur) return null; if (view.kind === 'mail') onView({ kind: 'hq' }); else if (view.kind === 'zone' || view.kind === 'hq' || view.kind === 'thanks') onView({ kind: 'city' }); return null; }); };
     window.addEventListener(EMPTY_CLICK, h); return () => window.removeEventListener(EMPTY_CLICK, h);
   }, [view, onView]);
 
@@ -172,7 +174,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         const sp = specialOf(s, now); const am = awardMonth(now); const day = +new Date(now.getTime() + 7 * 3600000).toISOString().slice(8, 10);
         const latest = [...(s.announcements ?? [])].sort((a, b) => b.at.localeCompare(a.at))[0];
         const minNeed = minLmsFor(user.deptId, s.deptMinLms?.[user.deptId]);
-        if (placing || view.kind === 'meeting' || view.kind === 'hq' || view.kind === 'thanks') return null;
+        if (placing || view.kind === 'meeting' || view.kind === 'hq' || view.kind === 'thanks' || view.kind === 'mail') return null;
         const lmPending = (s.lmRequests ?? []).filter(r => r.status === 'pending').length;
         const pw = (s.pwResets ?? []).filter(r => r.status === 'pending').length;
         if (!isMgr && wd === 0) return <div className="banner">😴 วันอาทิตย์เป็นวันพัก ไม่ต้องทำ LM หรือภารกิจ เดินเล่นในเมืองได้ตามสบาย แล้วพบกันวันจันทร์</div>;
@@ -197,7 +199,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         <MeetingPanel user={user} onLeave={() => { store.dispatch({ type: 'leaveMeeting', userId: user.id }); onView({ kind: 'city' }); }} toast={show} />
       ) : (
         <>
-          {!isMgr && lms.length > 0 && sheet === null && (
+          {!isMgr && lms.length > 0 && sheet === null && view.kind !== 'mail' && (
             (lmMin || view.kind === 'hq') ? <button className={'lm-mini ' + (open.length === 0 ? 'done' : '')} onClick={view.kind === 'hq' ? () => { onView({ kind: 'city' }); if (lmMin) toggleLm(); } : toggleLm}>
               🎯 ภารกิจวันนี้ <b>{lms.length - open.length}/{lms.length}</b>{open.length === 0 ? ' ✅' : ''} · 📋 ประจำวัน <b>{dailyDone.done}/{dailyDone.total}</b><span className="chev">▲ ขยาย</span></button> :
             <section className={'lm-card ' + (open.length === 0 ? 'done' : '')}>
@@ -229,6 +231,10 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
         </>
       )}
 
+      {view.kind === 'hq' && sheet === null && <div className="zone-pills mail-pills">
+        <button className="mail-letter" onClick={() => onView({ kind: 'mail', box: 'letter' })}>💌 จดหมายลับถึง Manager{mailCounts.letter > 0 && <b className="badge">{mailCounts.letter}</b>}</button>
+        <button className="mail-report" onClick={() => onView({ kind: 'mail', box: 'report' })}>🐞 แจ้ง Bug · ข้อเสนอแนะ{mailCounts.report > 0 && <b className="badge">{mailCounts.report}</b>}</button></div>}
+      {view.kind === 'mail' && <MailboxPanel user={user} box={view.box} onBox={b => onView({ kind: 'mail', box: b })} onClose={() => onView({ kind: 'hq' })} toast={show} />}
       {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} onHead={() => { setHeadDept(view.dept); setSheet('head'); }} onDuel={openDuel} toast={show} />}
       {view.kind === 'city' && sheet === null && (
         <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button><button className="hq-btn" onClick={() => { onView({ kind: 'hq' }); setSheet(null); }}>👑 HQ</button><button className="ty-btn" onClick={() => { onView({ kind: 'thanks' }); setSheet(null); }}>✈️ Thank-you</button>{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
