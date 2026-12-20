@@ -60,6 +60,16 @@ export interface Notice { id: string; title: string; text: string; by: string; a
 export interface LmRequest { id: string; deptId: DeptId; by: string; at: string; op: 'add' | 'edit' | 'remove'; lmId?: string; titleTh: string; kind: 'check' | 'quantity'; unit?: string; frequency?: 'daily' | 'weekly'; reason: string;
   status: 'pending' | 'approved' | 'rejected'; decidedBy?: string; decidedAt?: string; note?: string; resultLmId?: string; before?: string }
 export interface WorkCase { n: number; note: string; fix?: string; by: string; at: string }
+/** v0.31 (Dew 20 Dec 2026): one work case = one entry, kept per person per day (a person can add several the same day).
+ *  The fix is required and both texts have a minimum length so nobody types just "-". Kept forever, viewable by everyone. */
+export interface CaseEntry { id: string; deptId: DeptId; day: string; userId: string; note: string; fix: string; at: string; editedBy?: string; editedAt?: string }
+export const CASE_MIN = { note: 5, fix: 10 } as const;
+/** Error text for a case form, or '' when both fields are long enough (counted on trimmed text). */
+export function caseTextError(note: string, fix: string): string {
+  if ([...note.trim()].length < CASE_MIN.note) return `ใส่รายละเอียดเคสอย่างน้อย ${CASE_MIN.note} ตัวอักษร`;
+  if ([...fix.trim()].length < CASE_MIN.fix) return `ต้องบอกแนวทางการแก้ไขอย่างน้อย ${CASE_MIN.fix} ตัวอักษร`;
+  return '';
+}
 export interface Announcement { id: string; month: string; title: string; text: string; winners: { kind: 'user' | 'dept'; id: string; coins: number; bricks: number }[]; by: string; at: string }
 export interface Special { month: string; kind: 'quiz' | 'hunt'; coins: number; bricks: number; by: string; at: string; done: Record<string, number> }
 export interface PlacedDeco { id: string; deptId: DeptId; decoId: string; by: string; at: string; gx?: number; gz?: number; stored?: boolean; paid?: number;
@@ -76,7 +86,7 @@ export interface GameState {
   quests: Quest[]; attendance: Record<string, Record<string, MeetingStatus>>; inMeeting: string[];
   issues: Issue[]; meeting: MeetingState; weeksClosed: string[];
   fx: FxEvent[]; commitments: Commitment[]; nudges?: Nudge[];
-  daily?: Record<string, Record<string, DailyRec>>; deptHead?: Partial<Record<DeptId, string>>; deptMinLms?: Partial<Record<DeptId, number>>; workCases?: Partial<Record<DeptId, Record<string, WorkCase>>>; shifts?: Record<string, Record<string, string>>; notices?: Notice[];
+  daily?: Record<string, Record<string, DailyRec>>; deptHead?: Partial<Record<DeptId, string>>; deptMinLms?: Partial<Record<DeptId, number>>; workCases?: Partial<Record<DeptId, Record<string, WorkCase>>>; caseLog?: CaseEntry[]; shifts?: Record<string, Record<string, string>>; notices?: Notice[];
   announcements?: Announcement[]; specials?: Special[];
   /** Last time each user had the game open (playTick / seen), for showing who is in the city right now. */
   seen?: Record<string, string>;
@@ -149,6 +159,9 @@ export type Action =
   | { type: 'decideLm'; by: string; reqId: string; approve: boolean; note?: string; at: string }
   | { type: 'setDeptMinLms'; by: string; deptId: DeptId; n: number }
   | { type: 'logCases'; by: string; deptId: DeptId; day: string; n: number; note: string; fix?: string; at: string }
+  | { type: 'addCase'; id: string; by: string; deptId: DeptId; day: string; note: string; fix: string; at: string }
+  | { type: 'editCase'; id: string; by: string; note: string; fix: string; at: string }
+  | { type: 'removeCase'; id: string; by: string; at: string }
   | { type: 'markShift'; by: string; day: string; userId: string; on: boolean; at: string }
   | { type: 'postNotice'; by: string; notice: Omit<Notice, 'by'> }
   | { type: 'readNews'; userId: string; itemId: string; at: string }
@@ -920,6 +933,26 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       const reason = `บันทึกเคสงาน+แนวทางแก้ ${a.deptId} ${a.day}`;
       const pay = n > 0 && u.role === 'player' && !s.ledger.some(e => e.userId === u.id && e.reason === reason);
       return ok({ workCases: { ...(s.workCases ?? {}), [a.deptId]: cur }, ledger: pay ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.caseReport, bricks: 0, reason, at: a.at }] : s.ledger });
+    }
+    case 'addCase': {
+      const u = userById(s, a.by); if (!u || u.status !== 'approved' || u.role === 'observer') return fail('ไม่ได้รับอนุญาต');
+      if (u.role !== 'manager' && u.deptId !== a.deptId) return fail('บันทึกเคสได้เฉพาะแผนกตัวเอง');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(a.day) || a.day > bkkDateKey(new Date(a.at))) return fail('วันที่ไม่ถูกต้อง');
+      if (new Date(a.day + 'T00:00:00Z').getUTCDay() === 0) return fail('วันอาทิตย์เป็นวันหยุด เลือกวันทำงาน (จ.–ส.)');
+      if ((s.caseLog ?? []).some(c => c.id === a.id)) return fail('บันทึกเคสนี้ไปแล้ว');
+      const err = caseTextError(a.note, a.fix); if (err) return fail(err);
+      const entry: CaseEntry = { id: a.id, deptId: a.deptId, day: a.day, userId: u.id, note: a.note.trim(), fix: a.fix.trim(), at: a.at };
+      // honesty reward: same rule as before, once per person per case-day, so nobody wants to hide cases
+      const reason = `บันทึกเคสงาน+แนวทางแก้ ${a.deptId} ${a.day}`;
+      const pay = u.role === 'player' && !s.ledger.some(e => e.userId === u.id && e.reason === reason);
+      return ok({ caseLog: [...(s.caseLog ?? []), entry], ledger: pay ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins: REWARD.caseReport, bricks: 0, reason, at: a.at }] : s.ledger });
+    }
+    case 'editCase': case 'removeCase': {
+      const c = (s.caseLog ?? []).find(x => x.id === a.id); if (!c) return fail('ไม่พบเคสนี้');
+      if (c.userId !== a.by && !isManager(s, a.by) && s.deptHead?.[c.deptId] !== a.by) return fail('แก้ได้เฉพาะคนบันทึก หัวหน้าแผนก หรือ Manager');
+      if (a.type === 'removeCase') return ok({ caseLog: (s.caseLog ?? []).filter(x => x.id !== a.id) });
+      const err = caseTextError(a.note, a.fix); if (err) return fail(err);
+      return ok({ caseLog: (s.caseLog ?? []).map(x => (x.id === a.id ? { ...x, note: a.note.trim(), fix: a.fix.trim(), editedBy: a.by, editedAt: a.at } : x)) });
     }
     case 'markShift': {
       const by = userById(s, a.by); const u = userById(s, a.userId);
