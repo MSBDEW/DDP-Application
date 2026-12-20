@@ -67,10 +67,14 @@ function Mailbox({ box, position, count, night, onClick }: { box: Box; position:
   </group>;
 }
 
-/** Placed inside the ManagerHQ group (local coords): in front of the door, just outside the deck edge. */
+/** Dew 2026-12-20: beside the HQ (left side, away from the zones), not in front of the door. HQ-local coords. */
+export const MAILBOX_SPOT: [number, number, number] = [-6.9, 0, 2.2];
+/** Placed inside the ManagerHQ group (local coords). */
 export function Mailboxes({ night, counts, onOpen }: { night: boolean; counts: Record<Box, number>; onOpen: (b: Box) => void }) {
   return <>
-    <Mailbox box="letter" position={[-1.6, 0, 5.3]} count={counts.letter} night={night} onClick={() => onOpen('letter')} />
-    <Mailbox box="report" position={[1.6, 0, 5.3]} count={counts.report} night={night} onClick={() => onOpen('report')} />
+    <group position={MAILBOX_SPOT} rotation={[0, 0.35, 0]}>
+      <Mailbox box="letter" position={[-1.15, 0, 0]} count={counts.letter} night={night} onClick={() => onOpen('letter')} />
+      <Mailbox box="report" position={[1.15, 0, 0]} count={counts.report} night={night} onClick={() => onOpen('report')} />
+    </group>
   </>;
 }

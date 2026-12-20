@@ -14,7 +14,7 @@ import { Decoration } from './Decorations';
 import { Festive } from './Festive';
 import { palette, World } from './World';
 import { ManagerHQ } from './ManagerHQ';
-import { Mailboxes } from './Mailboxes';
+import { MAILBOX_SPOT, Mailboxes } from './Mailboxes';
 import { useMailCounts } from '../ui/MailboxPanel';
 import { useSky, usePlacing, useLevelPreview, stopPlacing, Placing, selectDeco, useDecoSel, useDecoTrial, setDecoTrial, DecoTrial } from '../ui/hooks';
 import { BIG_DECOS } from '../game/catalog';
@@ -65,7 +65,7 @@ function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   if (tc === 'wide') return at(new Vector3(18, 0, 2), new Vector3(-6, 22, 34));
   if (v.kind === 'thanks') return aspect < 1 ? at(new Vector3(THANKS_POS[0], 3, THANKS_POS[2]), new Vector3(-5, 8, 20)) : at(new Vector3(THANKS_POS[0] + 0.6, 2.6, THANKS_POS[2] - 1.5), new Vector3(-4.5, 5, 16));
   // v0.31: the two mailboxes in front of the HQ door (sheet covers the bottom on phones / the right on PC)
-  if (v.kind === 'mail') return aspect < 1 ? at(new Vector3(HQ_POS[0], -0.6, HQ_POS[2] + 5.3), new Vector3(0, 2.4, 5.6)) : at(new Vector3(HQ_POS[0] + 2.6, 1.3, HQ_POS[2] + 5.3), new Vector3(0, 2.4, 9.5));
+  if (v.kind === 'mail') { const m = new Vector3(HQ_POS[0] + MAILBOX_SPOT[0], 0, HQ_POS[2] + MAILBOX_SPOT[2]); return aspect < 1 ? at(m.clone().add(new Vector3(0, -0.6, 0)), new Vector3(2, 2.4, 5.6)) : at(m.clone().add(new Vector3(2.4, 1.3, 0)), new Vector3(3.2, 2.4, 9)); }
   if (v.kind === 'hq') return aspect < 1 ? at(new Vector3(HQ_POS[0], 9.5, HQ_POS[2]), new Vector3(7, 1, 15)) : at(new Vector3(HQ_POS[0] + 1, 8, HQ_POS[2]), new Vector3(10, 3, 22));
   if (v.kind === 'decor') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], 0, p[2] + 2.6), new Vector3(0, 13.5, 6.5)) : at(new Vector3(p[0], 0, p[2] + 2.2), new Vector3(0, 13, 7)); }
   if (v.kind === 'zone') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], -2.5, p[2]), new Vector3(p[0] * 0.1, 8, 10)) : at(new Vector3(p[0] + 3, 2, p[2]), new Vector3(p[0] * 0.15, 9, 12)); }

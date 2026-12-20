@@ -28,7 +28,7 @@ export function MailboxPanel({ user, box, onBox, onClose, toast }: { user: User;
   const counts = useMailCounts(user.id);
   return (
     <aside className="sheet tall mailbox">
-      <div className="sheet-head"><h3>📮 ตู้จดหมายหน้า HQ</h3><button className="x" onClick={onClose}>✕</button></div>
+      <div className="sheet-head"><h3>📮 ตู้จดหมายข้าง Manager HQ</h3><button className="x" onClick={onClose}>✕</button></div>
       <div className="mb-switch">
         <button className={'letter ' + (box === 'letter' ? 'on' : '')} onClick={() => onBox('letter')}>💌 จดหมายลับ<small>ไม่ระบุชื่อ</small>{counts.letter > 0 && <b className="badge">{counts.letter}</b>}</button>
         <button className={'report ' + (box === 'report' ? 'on' : '')} onClick={() => onBox('report')}>🐞 Bug · ข้อเสนอแนะ<small>ระบุชื่อ · มีรางวัล</small>{counts.report > 0 && <b className="badge">{counts.report}</b>}</button>
