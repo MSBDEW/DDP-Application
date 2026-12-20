@@ -3,7 +3,7 @@ import { useMemo, useRef } from 'react';
 import { Group } from 'three';
 import { makeTexture, FONT, textTexture } from './labels';
 
-/** v0.31 prototype (Dew 2026-12-20): two mailboxes in front of the Manager HQ door.
+/** v0.32.0 (Dew 2026-12-20): two mailboxes in front of the Manager HQ door.
  *  Left 💌 = anonymous letter to the Manager, right 🐞 = bug report / game suggestion (with name).
  *  Emissive trims only, no real lights (v0.29.2 rule). A red bubble shows a count (Manager: unread / waiting; player: status updates). */
 export type Box = 'letter' | 'report';

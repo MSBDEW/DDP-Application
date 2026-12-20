@@ -1,5 +1,5 @@
 /**
- * v0.31 PROTOTYPE (Dew 2026-12-20): two mailboxes in front of the Manager HQ.
+ * v0.32.0 (Dew 2026-12-20): two mailboxes beside the Manager HQ (left: anonymous, right: named).
  *  1. 💌 Anonymous letter box: a letter (subject + detail) to the Manager. No name is stored anywhere; only the Manager can read it.
  *     No reply, no limit, no category. The Manager can keep letters in a folder or delete them.
  *  2. 🐞 Game report box (with name): bug reports and game suggestions. The Manager accepts (and picks a reward tier) or

@@ -6,7 +6,7 @@ import { local } from '../data/safeStorage';
 import { sfx } from '../audio/sound';
 import { nowIso, uid, useGame, useStore } from './hooks';
 
-/** v0.31 prototype (Dew 2026-12-20): the two mailboxes at the Manager HQ. */
+/** v0.32.0 (Dew 2026-12-20): the two mailboxes at the Manager HQ. */
 const seenKey = (userId: string) => 'ddp:reportSeen:' + userId;
 const SEEN_EVT = 'ddp:reportSeen';
 const when = (iso: string) => new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

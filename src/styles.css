@@ -355,7 +355,7 @@ button.danger { background:#b91c1c; border-color:#ef4444; color:#fff; }
 .duel-quiz .result.win { color:#4ade80; } .duel-quiz .result.lose { color:#f87171; }
 .dq-explain { display:block; margin:4px 0 12px; color:#cbd5e1; }
 
-/* v0.31 prototype: mailboxes at the Manager HQ */
+/* v0.32.0: mailboxes at the Manager HQ */
 .mail-pills { top:calc(env(safe-area-inset-top) + 130px); }
 .mail-pills button { position:relative; font-size:13px; font-weight:700; padding:7px 12px; }
 .mail-pills .mail-letter { border-color:#d946ef; background:linear-gradient(135deg,#4c1d95,#701a75); color:#fdf4ff; }

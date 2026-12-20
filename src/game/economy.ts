@@ -40,7 +40,7 @@ export interface LedgerEntry { userId: string; deptId: DeptId; coins: number; br
   /** v0.20.2: exact (unrounded) LM pay [coins, bricks] before rounding; whole-number pay carries the remainder within the week. */ lmExact?: [number, number];
   /** v0.20.3: LM pay before the team multiplier, counted toward the weekly LM cap. */ lmBase?: number;
   /** v0.28: RPS duel coins and shield buys — personal coins only, never counted in rankings or team points. */ duel?: boolean;
-  /** v0.31: reward for a bug report / game suggestion — personal coins only, never counted in rankings, LM or team points. */ fb?: boolean }
+  /** v0.32.0: reward for a bug report / game suggestion — personal coins only, never counted in rankings, LM or team points. */ fb?: boolean }
 export interface Quest { id: string; deptId: DeptId | 'all'; titleTh: string; rewardCoins: number; rewardBricks: number; completedBy: string[]; at: string }
 export interface Commitment { id: string; userId: string; weekKey: string; text: string; result?: string }
 export interface Issue { id: string; userId: string; deptId: DeptId; title: string; detail: string; fix: string; status: 'open' | 'presented' | 'resolved'; at: string; note?: string }
@@ -108,7 +108,7 @@ export interface GameState {
   rounds?: Round[];
   /** v0.28 RPS duel: standing hand, shield charges left, recent duels. */
   rpsHand?: Record<string, Hand>; shields?: Record<string, number>; duels?: Duel[];
-  /** v0.31 mailboxes at the Manager HQ: anonymous letters (no sender stored, Manager-only) and named game reports. */
+  /** v0.32.0 mailboxes at the Manager HQ: anonymous letters (no sender stored, Manager-only) and named game reports. */
   letters?: Letter[]; reports?: Report[];
   profitActual: number | null; wigActual: Record<DeptId, number | null>;
 }
@@ -1088,7 +1088,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       }
       return ok({ ledger, duels: (s.duels ?? []).map(x => x.id === d.id ? { ...x, quiz: { ok: right, coins, choice: a.choice, at: a.at } } : x) });
     }
-    // ---------- v0.31 mailboxes at the Manager HQ ----------
+    // ---------- v0.32.0 mailboxes at the Manager HQ ----------
     case 'sendLetter': { // anonymous: the action carries no user id, the letter stores no sender
       const c = cleanLetter(a.title, a.detail); if (c.error) return fail(c.error);
       if ((s.letters ?? []).some(l => l.id === a.id)) return fail('ส่งจดหมายนี้แล้ว');
