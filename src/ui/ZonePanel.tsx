@@ -3,6 +3,7 @@ import { deptById, DEPARTMENTS, DeptId, LEVEL_MULT, lmById, TEAM_MAX_LEVEL, lmCo
 import { activeOn, bricksOf, TRIAL_LEVEL_GIFT, whole, deptScore, headcountFactor, isOnline, lmDoneNow, pendingDailyLms, playerLevel, REWARD, streakOf, TEAM_PERKS, teamLevel, teamTitle, User } from '../game/economy';
 import { bkkDateKey, nextMeetingDay } from '../game/time';
 import { zoneSize } from '../game/zoneGrid';
+import { CaseLog } from './CaseLog';
 import { fmt, fmtInt, nowIso, uid, useGame, useNow, useStore } from './hooks';
 
 export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHead, onDuel, toast }: { user: User; dept: DeptId; onClose: () => void; onSwitch: (d: DeptId) => void; onDecor: () => void; onHead: () => void; onDuel?: (userId: string) => void; toast: (t: string, g?: boolean) => void }) {
@@ -18,9 +19,6 @@ export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHe
   const decos = s.decorations.filter(x => x.deptId === deptId);
   const report = () => { const e = store.dispatch({ type: 'reportIssue', issue: { id: uid(), userId: user.id, ...iss, at: nowIso() } }); if (e) return toast(e); toast('บันทึกปัญหาแล้ว จะขึ้นนำเสนอในประชุม ⚠️', true); setIss({ title: '', detail: '', fix: '' }); setForm(false); };
   const today = bkkDateKey(now);
-  const [cs, setCs] = useState<{ day: string; n: number; note: string; fix: string } | null>(null);
-  const casesMap = s.workCases?.[deptId] ?? {}; const caseDays = Object.keys(casesMap).sort().reverse().slice(0, 5);
-  const saveCase = () => { if (!cs) return; const e = store.dispatch({ type: 'logCases', by: user.id, deptId, day: cs.day, n: cs.n, note: cs.note, fix: cs.fix, at: nowIso() }); if (e) return toast(e); toast(cs.n ? `📌 บันทึกเคสงาน ${cs.n} เคส · ขอบคุณที่กล้าบอก! +${REWARD.caseReport}🪙 (ครั้งแรกของวันนั้น)` : 'ล้างเคสของวันนั้นแล้ว', true); setCs(null); };
   const canNudge = (m: User) => (mine || isMgr) && m.id !== user.id && pendingDailyLms(s, m.id, today).length > 0 && !(s.nudges ?? []).some(n => n.from === user.id && n.to === m.id && bkkDateKey(new Date(n.at)) === today);
   const nudge = (m: User) => { const e = store.dispatch({ type: 'nudge', from: user.id, to: m.id, at: nowIso() }); e ? toast(e) : toast(`สะกิด ${m.gameName} แล้ว ถ้าเพื่อนทำ LM ครบวันนี้ คุณได้ +${REWARD.helpFriend} 🪙`, true); };
   const buy = (decoId: string) => { const e = store.dispatch({ type: 'buyDecoration', userId: user.id, decoId, at: nowIso() }); e ? toast(e) : toast('ซื้อแล้ว! วางให้อัตโนมัติ กด "ย้าย" เพื่อจัดวางเองบนพื้นโซน 🎉', true); };
@@ -77,19 +75,7 @@ export function ZonePanel({ user, dept: deptId, onClose, onSwitch, onDecor, onHe
               onClick={() => { const e = store.dispatch({ type: 'markShift', by: user.id, day: md, userId: m.id, on: !on, at: nowIso() }); e ? toast(e) : toast(on ? `ยกเลิกเข้ากะ ${m.gameName}` : `🏭 ${m.gameName} เข้ากะ · นับว่าเข้าประชุม`, true); }}>{on ? '🏭 ' : ''}{m.gameName}</button>; })}
             {!canMark && !list.length && <small className="muted">ยังไม่มีคนเข้ากะ</small>}</div>
         </div>; })()}
-      <h4>📌 เคสงานรายวัน (นับเป็น BAD บนจอเวที)</h4>
-      <small className="muted">เช่น {dept.wig.unit === 'เคส' ? 'Run Order error ที่เกิดขึ้น' : `วันที่ ${dept.wig.titleTh} ไม่ได้ตามเป้า`} · วันไหนมีเคส แผนกจะได้ 👎 BAD แม้ทุกคนทำ LM ครบ</small>
-      <ul className="members">{caseDays.map(d => <li key={d}><span><b>{d.slice(8)}/{d.slice(5, 7)}</b> · {casesMap[d].n} เคส <small>{casesMap[d].note}{casesMap[d].fix ? ` · 💡 ${casesMap[d].fix}` : ''}</small></span>
-        {(mine || isMgr) && <button className="sm ghost" onClick={() => setCs({ day: d, n: casesMap[d].n, note: casesMap[d].note, fix: casesMap[d].fix ?? '' })}>แก้</button>}</li>)}
-        {!caseDays.length && <li className="muted">ยังไม่มีเคสงาน 👍</li>}</ul>
-      {(mine || isMgr) && (cs ? <div className="form">
-        <div className="head-row"><input type="date" value={cs.day} max={today} onChange={e => setCs({ ...cs, day: e.target.value })} style={{ width: 'auto' }} />
-          <span className="stepper"><button className="sm" disabled={cs.n <= 0} onClick={() => setCs({ ...cs, n: cs.n - 1 })}>−</button><b>{cs.n} เคส</b><button className="sm" onClick={() => setCs({ ...cs, n: cs.n + 1 })}>+</button></span></div>
-        <input placeholder="รายละเอียดสั้นๆ เช่น Order ซ้ำใน SOA 2 รายการ" value={cs.note} onChange={e => setCs({ ...cs, note: e.target.value })} />
-        <input placeholder="💡 แนวทางแก้ เช่น เช็ก Plan Shipment ก่อน Runwave" value={cs.fix} onChange={e => setCs({ ...cs, fix: e.target.value })} />
-        <small className="muted">บอกเคสพร้อมแนวทางแก้ รับ +{REWARD.caseReport}🪙 · กล้าบอกเคส = ทีมเก่งขึ้น ไม่มีการลงโทษคนบันทึก</small>
-        <div className="lm-act"><button className="ghost" onClick={() => setCs(null)}>ยกเลิก</button><button className="primary" onClick={saveCase}>บันทึกเคส</button></div>
-      </div> : <button onClick={() => setCs({ day: today, n: casesMap[today]?.n ?? 1, note: casesMap[today]?.note ?? '', fix: casesMap[today]?.fix ?? '' })}>📌 บันทึกเคสงาน</button>)}
+      <CaseLog user={user} deptId={deptId} canAdd={mine || isMgr} toast={toast} />
       <h4>⚠️ ปัญหาที่แจ้ง ({issues.length})</h4>
       <ul className="members">{issues.map(i => <li key={i.id}><span><b>{i.title}</b> <small>💡 {i.fix}</small></span><small>{i.status === 'presented' ? 'นำเสนอแล้ว' : 'รอนำเสนอ'}</small></li>)}
         {!issues.length && <li className="muted">ไม่มีปัญหาค้าง</li>}</ul>

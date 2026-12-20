@@ -28,6 +28,7 @@ import { HeadPanel } from './HeadPanel';
 import { ChatPanel, useChatUnread } from './ChatPanel';
 import { MailboxPanel, useMailCounts } from './MailboxPanel';
 import type { DeptId } from '../game/catalog';
+import { CaseDetailHost } from './CaseDetail';
 
 const AvatarPreview = lazy(() => import('./AvatarPreview').then(m => ({ default: m.AvatarPreview })));
 type Sheet = null | 'zone' | 'head' | 'manager' | 'menu' | 'avatar' | 'lms' | 'quiz' | 'guide' | 'special' | 'news' | 'chat' | 'duel';
@@ -264,6 +265,7 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
       {sheet === 'head' && <HeadPanel user={user} dept={headDept} onClose={() => setSheet(null)} toast={show} />}
       {sheet === 'menu' && <MenuPanel user={user} onClose={() => setSheet(null)} onLogout={onLogout} onAvatar={openAvatar} onLms={isMgr ? undefined : openLms} onGuide={() => setSheet('guide')} />}
       {board && <BoardPage key={boardTab ?? 'x'} me={user.id} initialTab={boardTab as any} onClose={() => { setBoard(false); setBoardTab(undefined); }} />}
+      <CaseDetailHost />
       {toast && <div className={'toast ' + (toast.good ? 'good' : '')}>{toast.text}</div>}
     </>
   );

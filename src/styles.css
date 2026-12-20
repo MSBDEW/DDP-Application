@@ -423,3 +423,16 @@ button.danger { background:#b91c1c; border-color:#ef4444; color:#fff; }
 .mailbox .tiers { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 .mailbox .tiers button { display:flex; flex-direction:column; align-items:center; font-size:12px; padding:6px 4px; }
 .mailbox .tiers button b { color:#fde68a; } .mailbox .tiers button.on { border-color:#fde68a; background:rgba(250,204,21,.18); }
+/* v0.31 case window: small side panel so the meeting board stays visible */
+.case-pop { position:fixed; z-index:45; top:calc(env(safe-area-inset-top) + 64px); right:12px; width:min(420px, calc(100vw - 24px)); max-height:min(72vh, 640px); display:flex; flex-direction:column; background:#0b1230f5; border:1px solid #334155; border-radius:14px; box-shadow:0 12px 40px #0009; animation:up .2s; }
+.case-pop header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border-bottom:3px solid; }
+.case-pop header .case-x { flex:0 0 auto; width:auto; font-size:18px; padding:2px 10px; }
+.case-body { overflow:auto; padding:8px 12px 12px; }
+.case-day h5 { margin:10px 0 6px; font-size:14px; } .case-day .bad { color:#f87171; }
+.case-card { background:#ffffff0d; border-left:3px solid #f87171; border-radius:8px; padding:8px 10px; margin-bottom:8px; }
+.case-card p { margin:4px 0; white-space:pre-wrap; word-break:break-word; } .case-card .fix { color:#fde68a; }
+.case-meta { display:flex; justify-content:space-between; gap:8px; }
+.case-missed { color:#fca5a5; font-size:13px; margin:4px 0 8px; }
+.req { color:#f87171; } .case-count { font-size:12px; text-align:right; } .case-count.ok { color:#4ade80; }
+@media (max-width:600px) { .case-pop { top:auto; bottom:calc(env(safe-area-inset-bottom) + 10px); max-height:60vh; } }
+.case-act { display:flex; gap:6px; flex:0 0 auto; } .case-act button { width:auto; margin:0; padding:3px 10px; }
