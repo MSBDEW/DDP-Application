@@ -101,7 +101,7 @@ function Lightning() {
   return <directionalLight ref={l} position={[-20, 40, -30]} color="#e0e7ff" intensity={0} />;
 }
 
-export function World({ sky }: { sky: SkyState }) {
+export function World({ sky, clear }: { sky: SkyState; clear?: [number, number, number] }) {
   const p = palette(sky);
   const sunPos: [number, number, number] = sky.isDay ? [40 - ((sky.hour - 6) / 12) * 80, 55, -70] : [-30, 48, -80];
   return (
@@ -116,7 +116,7 @@ export function World({ sky }: { sky: SkyState }) {
       {!sky.isDay && sky.season !== 'rainy' && <Stars />}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.21, -60]}><planeGeometry args={[400, 260]} /><meshStandardMaterial color={sky.season === 'cold' && sky.isDay ? '#5b6f94' : p.ground} /></mesh>
       <Backdrop sky={sky} />
-      <CityTrees sky={sky} />
+      <CityTrees sky={sky} clear={clear} />
       <Clouds sky={sky} color={p.cloud} />
       {sky.season === 'cold' && <Precip kind="snow" />}
       {sky.season === 'rainy' && <><Precip kind="rain" />{!sky.isDay && <Lightning />}</>}

@@ -60,8 +60,28 @@ export function SpecialSheet({ s, user, now, onDone, onClose }: { s: GameState; 
   </aside>;
 }
 
+/** v0.33: observers have no LM, coins or bricks, so they get their own short guide. */
+function ObserverGuide({ onClose }: { onClose: () => void }) {
+  return <aside className="sheet tall guide">
+    <div className="sheet-head"><h3>📖 คู่มือผู้สังเกตการณ์</h3><button className="x" onClick={onClose}>✕</button></div>
+    <h4>👁 ทำอะไรได้บ้าง</h4>
+    <ul>
+      <li><b>🎈 โซนฉัน</b> บอลลูนสังเกตการณ์ ด้านหลัง Thank-you Station · กด <b>🔭 ขึ้นบอลลูนชมเมือง</b> เพื่อดูเมืองจากมุมสูง</li>
+      <li><b>📊 บอร์ด</b> ดูคะแนนแผนก GOOD/BAD และสรุปรายเดือน · <b>📡 ประกาศ</b> อ่านข่าวและกิจกรรม</li>
+      <li>เข้าประชุมวันศุกร์ ส่งอีโมจิ แชท และแต่งตัวด้วยของฟรี</li>
+      <li><b>💡 กล่องข้อเสนอแนะ</b> (ระบุชื่อ) ส่งไอเดียหรือแจ้งปัญหาในเกมได้ Manager จะแจ้งผลกลับ</li>
+    </ul>
+    <h4>🔒 สงวนไว้สำหรับพนักงาน</h4>
+    <ul>
+      <li>เหรียญ 🪙 และอิฐ 🧱 ทุกกรณี</li>
+      <li>กล่องรับความคิดเห็นแบบไม่ระบุชื่อ</li>
+    </ul>
+  </aside>;
+}
+
 export function GuideSheet({ s, user, onClose }: { s: GameState; user: User; onClose: () => void }) {
   const min = minLmsFor(user.deptId, s.deptMinLms?.[user.deptId]); const head = s.deptHead?.[user.deptId];
+  if (user.role === 'observer') return <ObserverGuide onClose={onClose} />;
   return <aside className="sheet tall guide">
     <div className="sheet-head"><h3>📖 คู่มือ HAVI Solution DDP City</h3><button className="x" onClick={onClose}>✕</button></div>
     <h4>📋 ภารกิจประจำวัน (ทำครบ = ได้คะแนนเต็มของวัน)</h4>

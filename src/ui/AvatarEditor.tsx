@@ -22,7 +22,7 @@ export function AvatarEditor({ user, value, onChange, toast }: { user: User; val
   const s = useGame(); const store = useStore(); const dept = deptById(user.deptId);
   const [tab, setTab] = useState<(typeof TABS)[number]>('ตัว');
   const me = s.users.find(u => u.id === user.id) ?? user; const coins = coinsOf(s, user.id);
-  const isMgr = me.role === 'manager'; const lvl = playerLevel(s, user.id).level;
+  const isMgr = me.role === 'manager'; const isObs = me.role === 'observer'; const lvl = playerLevel(s, user.id).level; // v0.33: observers wear free items and what they already own
   const set = (p: Partial<Avatar>) => onChange({ ...value, ...p });
   // v0.23 (Dew): try a costume on before buying; bought costumes can be sold back at the same price
   const [trial, setTrial] = useState<{ id: string; prev: Avatar } | null>(null);
@@ -49,13 +49,13 @@ export function AvatarEditor({ user, value, onChange, toast }: { user: User; val
     <div className="shop-grid">
       {slots.length === 1 && <button className={'shop ' + (!value[slots[0]] ? 'on' : '')} onClick={() => set({ [slots[0]]: undefined } as any)}><span className="emo">🚫</span>ไม่ใส่<b> </b></button>}
       {slots.includes('back') && <button className={'shop ' + (!value.back && !value.suit ? 'on' : '')} onClick={() => set({ back: undefined, suit: undefined })}><span className="emo">🚫</span>ไม่ใส่<b> </b></button>}
-      {COSMETICS.filter(c => slots.includes(c.slot)).map(c => {
+      {COSMETICS.filter(c => slots.includes(c.slot) && (!isObs || me.owned.includes(c.id) || (c.price === 0 && lvl >= c.minLevel))).map(c => {
         const locked = !isMgr && lvl < c.minLevel;
         const owned = isMgr || (!locked && (c.price === 0 || me.owned.includes(c.id))); const on = value[c.slot] === c.id;
         const trying = trial?.id === c.id;
         return <button key={c.id} className={'shop ' + (on ? 'on ' : '') + (c.price ? 'rare ' : '') + (locked ? 'locked' : '')} onClick={() => {
           setSure(false);
-          if (owned) { const base = trial ? trial.prev : value; setTrial(null); setFocus(c.price > 0 && !isMgr ? c.id : null); return onChange({ ...base, [c.slot]: on && !trying ? undefined : c.id } as any); }
+          if (owned) { const base = trial ? trial.prev : value; setTrial(null); setFocus(c.price > 0 && !isMgr && !isObs ? c.id : null); return onChange({ ...base, [c.slot]: on && !trying ? undefined : c.id } as any); }
           const base = trial ? trial.prev : value; setFocus(null);
           setTrial({ id: c.id, prev: base }); onChange({ ...base, [c.slot]: c.id } as any); // try it on first
         }}><span className="emo">{c.emoji}</span>{c.nameTh}<b>{trying ? '👀 กำลังลอง' : locked ? `🔒 Lv${c.minLevel} · ลองได้` : owned ? (on ? 'ใส่อยู่' : 'ใส่') : `👀 ลอง · 🪙${c.price}`}</b></button>;
@@ -64,8 +64,8 @@ export function AvatarEditor({ user, value, onChange, toast }: { user: User; val
   );
   return (
     <div className="editor">
-      <div className="avatar-box"><Suspense fallback={null}><AvatarPreview avatar={value} color={dept.color} pet={me.pet} /></Suspense><span className="coins-tag">🪙 {fmt(coins)}</span></div>
-      <div className="cat-tabs">{TABS.map(t => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
+      <div className="avatar-box"><Suspense fallback={null}><AvatarPreview avatar={value} color={dept.color} pet={me.pet} /></Suspense>{!isObs && <span className="coins-tag">🪙 {fmt(coins)}</span>}</div>
+      <div className="cat-tabs">{TABS.filter(t => !isObs || t !== 'สัตว์เลี้ยง').map(t => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
       <div className="opt-title">เลือก{tab === 'ตัว' ? 'รูปร่างและสีผิว' : tab}</div>
       {trialDef && <div className="try-bar"><span>👀 ลองใส่ <b>{trialDef.emoji} {trialDef.nameTh}</b></span>
         {!isMgr && lvl < trialDef.minLevel ? <small>🔒 ซื้อได้เมื่อถึง Lv{trialDef.minLevel}</small> : <button className="primary sm" onClick={buyTrial}>✅ ซื้อ 🪙{trialDef.price}</button>}
@@ -95,7 +95,7 @@ export function AvatarEditor({ user, value, onChange, toast }: { user: User; val
           if (!has && coins < p.price) return toast(`ต้องใช้ 🪙${p.price} (มี ${fmt(coins)})`);
           const e = store.dispatch({ type: 'setPet', userId: user.id, pet: p.id, at: nowIso() }); e ? toast(e) : toast(`${p.emoji} ${p.nameTh} จะเดินตามคุณทุกที่แล้ว!`, true);
         }}><span className="emo">{p.emoji}</span>{p.nameTh}<b>{locked ? `🔒 Lv${need}` : on ? 'ตัวของฉัน' : has ? 'สลับฟรี' : `ซื้อ 🪙${p.price}`}</b></button>; })}</div>}
-      <p className="hint">{isMgr ? '👑 Manager ใช้ชุดได้ทุกแบบ' : `ตัวละคร Lv${lvl}/${PLAYER_MAX_LEVEL} · ชุดพิเศษลองใส่ได้ก่อนซื้อ ปลดล็อกตามเลเวล แลกด้วยเหรียญ 🪙 และขายคืนได้ราคาเดิม`}</p>
+      <p className="hint">{isMgr ? '👑 Manager ใช้ชุดได้ทุกแบบ' : isObs ? '👁 ผู้สังเกตการณ์แต่งตัวด้วยของฟรีได้ทุกอย่าง' : `ตัวละคร Lv${lvl}/${PLAYER_MAX_LEVEL} · ชุดพิเศษลองใส่ได้ก่อนซื้อ ปลดล็อกตามเลเวล แลกด้วยเหรียญ 🪙 และขายคืนได้ราคาเดิม`}</p>
     </div>
   );
 }

@@ -25,15 +25,16 @@ function markSeen(userId: string, reports: Report[] | undefined) {
 }
 
 export function MailboxPanel({ user, box, onBox, onClose, toast }: { user: User; box: Box; onBox: (b: Box) => void; onClose: () => void; toast: (t: string, g?: boolean) => void }) {
-  const counts = useMailCounts(user.id);
+  const counts = useMailCounts(user.id); const obs = user.role === 'observer'; // v0.33: letters carry no sender, so this box can only be closed here on the screen
   return (
     <aside className="sheet tall mailbox">
       <div className="sheet-head"><h3>📮 กล่องข้อความ Manager HQ</h3><button className="x" onClick={onClose}>✕</button></div>
       <div className="mb-switch">
-        <button className={'letter ' + (box === 'letter' ? 'on' : '')} onClick={() => onBox('letter')}>💬 กล่องรับความคิดเห็น<small>ไม่ระบุชื่อ · ถึง Manager</small>{counts.letter > 0 && <b className="badge">{counts.letter}</b>}</button>
-        <button className={'report ' + (box === 'report' ? 'on' : '')} onClick={() => onBox('report')}>💡 ข้อเสนอแนะปรับปรุงกิจกรรม<small>ระบุชื่อ · มีรางวัล</small>{counts.report > 0 && <b className="badge">{counts.report}</b>}</button>
+        <button className={'letter ' + (box === 'letter' ? 'on' : '')} onClick={() => onBox('letter')}>💬 กล่องรับความคิดเห็น<small>{obs ? '🔒 เฉพาะพนักงาน' : 'ไม่ระบุชื่อ · ถึง Manager'}</small>{counts.letter > 0 && <b className="badge">{counts.letter}</b>}</button>
+        <button className={'report ' + (box === 'report' ? 'on' : '')} onClick={() => onBox('report')}>💡 ข้อเสนอแนะปรับปรุงกิจกรรม<small>{obs ? 'ระบุชื่อ · Observer ส่งได้' : 'ระบุชื่อ · มีรางวัล'}</small>{counts.report > 0 && <b className="badge">{counts.report}</b>}</button>
       </div>
-      {box === 'letter' ? (user.role === 'manager' ? <LetterInbox user={user} toast={toast} /> : <LetterForm toast={toast} />)
+      {box === 'letter' && obs ? <div className="mb-sent"><div className="env">🔒</div><b>กล่องนี้สำหรับพนักงานในแผนก</b><p className="muted">ผู้สังเกตการณ์ส่งความคิดเห็นแบบไม่ระบุชื่อไม่ได้ แต่ส่งข้อเสนอแนะเกี่ยวกับเกมแบบระบุชื่อได้</p><button className="primary" onClick={() => onBox('report')}>💡 ไปกล่องข้อเสนอแนะ</button></div>
+        : box === 'letter' ? (user.role === 'manager' ? <LetterInbox user={user} toast={toast} /> : <LetterForm toast={toast} />)
         : <ReportBox user={user} toast={toast} />}
     </aside>
   );
@@ -133,6 +134,7 @@ function ReportBox({ user, toast }: { user: User; toast: (t: string, g?: boolean
 }
 
 function ReportForm({ user, toast, onSent }: { user: User; toast: (t: string, g?: boolean) => void; onSent: () => void }) {
+  const obs = user.role === 'observer';
   const store = useStore(); const [kind, setKind] = useState<ReportKind>('bug'); const [title, setTitle] = useState(''); const [detail, setDetail] = useState('');
   const send = () => {
     const e = store.dispatch({ type: 'sendReport', id: uid(), userId: user.id, kind, title, detail, at: nowIso() }); if (e) return toast(e);
@@ -142,24 +144,26 @@ function ReportForm({ user, toast, onSent }: { user: User; toast: (t: string, g?
     <div className="kind-pick">{(['bug', 'idea'] as ReportKind[]).map(k => <button key={k} className={kind === k ? 'on ' + k : k} onClick={() => setKind(k)}>{KIND_TH[k]}</button>)}</div>
     <label>หัวเรื่อง<input value={title} maxLength={FEEDBACK.titleMax} placeholder={kind === 'bug' ? 'เช่น กดปุ่มทำแล้วแต่เหรียญไม่ขึ้น' : 'เช่น อยากให้มีโหมดมืดในบอร์ด'} onChange={e => setTitle(e.target.value)} /></label>
     <label>รายละเอียด<textarea rows={5} value={detail} maxLength={FEEDBACK.detailMax} placeholder={kind === 'bug' ? 'เกิดตอนไหน ทำอะไรก่อนเกิด ใช้มือถือหรือคอม' : 'อธิบายไอเดีย และช่วยให้เกมดีขึ้นอย่างไร'} onChange={e => setDetail(e.target.value)} /></label>
-    <div className="reward-box"><b>🎁 รางวัลเมื่อ Manager รับเรื่อง</b>
+    {obs ? <div className="reward-box"><b>🙏 ทุกข้อเสนอแนะมีค่า</b><small className="muted">เมื่อ Manager รับเรื่อง คุณจะได้รับแจ้งผลและคำขอบคุณ (ผู้สังเกตการณ์ไม่ได้รับเหรียญ)</small></div> : <div className="reward-box"><b>🎁 รางวัลเมื่อ Manager รับเรื่อง</b>
       <ul>{(Object.keys(REWARD_TIERS) as RewardTier[]).map(t => <li key={t}><span>{REWARD_TIERS[t].th}</span><b>+{REWARD_TIERS[t].coins}🪙</b></li>)}</ul>
-      <small className="muted">เหรียญเข้ากระเป๋าส่วนตัว ไม่มีผลกับอันดับ LM หรือคะแนนทีม</small></div>
+      <small className="muted">เหรียญเข้ากระเป๋าส่วนตัว ไม่มีผลกับอันดับ LM หรือคะแนนทีม</small></div>}
     <button className="primary big" disabled={!title.trim() || !detail.trim()} onClick={send}>📨 ส่งให้ Manager</button>
   </div>;
 }
 
 function Judge({ user, r, toast }: { user: User; r: Report; toast: (t: string, g?: boolean) => void }) {
+  const obs = userById(useGame(), r.userId)?.role === 'observer'; // v0.33: thanks only, no coins
   const store = useStore(); const [tier, setTier] = useState<RewardTier | null>(r.kind === 'idea' ? 'idea' : null); const [note, setNote] = useState(''); const [mode, setMode] = useState<'accept' | 'reject'>('accept');
   const go = () => {
-    const e = store.dispatch({ type: 'decideReport', by: user.id, reportId: r.id, accept: mode === 'accept', tier: tier ?? undefined, note, at: nowIso() }); if (e) return toast(e);
-    sfx(mode === 'accept' ? 'award' : 'tap'); toast(mode === 'accept' ? `รับเรื่องแล้ว ให้รางวัล +${REWARD_TIERS[tier!].coins}🪙` : 'แจ้งผู้ส่งว่าไม่รับเรื่องแล้ว', true);
+    const e = store.dispatch({ type: 'decideReport', by: user.id, reportId: r.id, accept: mode === 'accept', tier: obs ? undefined : tier ?? undefined, note, at: nowIso() }); if (e) return toast(e);
+    sfx(mode === 'accept' ? 'award' : 'tap'); toast(mode === 'accept' && obs ? 'รับเรื่องแล้ว ส่งคำขอบคุณให้ผู้สังเกตการณ์' : mode === 'accept' ? `รับเรื่องแล้ว ให้รางวัล +${REWARD_TIERS[tier!].coins}🪙` : 'แจ้งผู้ส่งว่าไม่รับเรื่องแล้ว', true);
   };
   return <div className="judge">
     <div className="chips"><button className={mode === 'accept' ? 'on' : ''} onClick={() => setMode('accept')}>✅ รับเรื่อง</button><button className={mode === 'reject' ? 'on bad' : ''} onClick={() => setMode('reject')}>❌ ไม่รับ</button></div>
-    {mode === 'accept' && <div className="tiers">{(Object.keys(REWARD_TIERS) as RewardTier[]).map(t => <button key={t} className={tier === t ? 'on' : ''} onClick={() => setTier(t)}>{REWARD_TIERS[t].th}<b>+{REWARD_TIERS[t].coins}🪙</b></button>)}</div>}
+    {mode === 'accept' && obs && <small className="muted">👁 ผู้สังเกตการณ์: ส่งคำขอบคุณและแจ้งผล ไม่มีเหรียญ</small>}
+    {mode === 'accept' && !obs && <div className="tiers">{(Object.keys(REWARD_TIERS) as RewardTier[]).map(t => <button key={t} className={tier === t ? 'on' : ''} onClick={() => setTier(t)}>{REWARD_TIERS[t].th}<b>+{REWARD_TIERS[t].coins}🪙</b></button>)}</div>}
     <input value={note} placeholder={mode === 'accept' ? 'ข้อความถึงผู้แจ้ง (ไม่บังคับ)' : 'เหตุผลที่ไม่รับ (ต้องใส่)'} onChange={e => setNote(e.target.value)} />
-    <button className="primary" disabled={mode === 'accept' ? !tier : !note.trim()} onClick={go}>{mode === 'accept' ? `ยืนยันรับเรื่อง${tier ? ` · ให้ ${REWARD_TIERS[tier].coins}🪙` : ''}` : 'ยืนยันไม่รับ'}</button>
+    <button className="primary" disabled={mode === 'accept' ? !obs && !tier : !note.trim()} onClick={go}>{mode === 'accept' ? `ยืนยันรับเรื่อง${tier && !obs ? ` · ให้ ${REWARD_TIERS[tier].coins}🪙` : ''}` : 'ยืนยันไม่รับ'}</button>
   </div>;
 }
 

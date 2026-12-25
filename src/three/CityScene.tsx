@@ -14,6 +14,7 @@ import { Decoration } from './Decorations';
 import { Festive } from './Festive';
 import { palette, World } from './World';
 import { ManagerHQ } from './ManagerHQ';
+import { deckSpot, groundSpot, ObserverZone } from './ObserverZone';
 import { MAILBOX_SPOT, Mailboxes } from './Mailboxes';
 import { useMailCounts } from '../ui/MailboxPanel';
 import { useSky, usePlacing, useLevelPreview, stopPlacing, Placing, selectDeco, useDecoSel, useDecoTrial, setDecoTrial, DecoTrial } from '../ui/hooks';
@@ -54,6 +55,11 @@ const TY_DEMO: Farewell[] = [
   { id: 'f3', name: 'ปิยะ รักงาน', gameName: 'Piya', deptId: 'inventory', from: 'ธ.ค. 69', to: 'พ.ค. 70' },
 ];
 
+/** v0.33 (Dew 25 Dec): the observation balloon stands behind the Thank-you Station, a little to its left so neither hides the other in the city view.
+ *  Clear of the System Admin zone even at 15×15 (its corner reaches x 22.5, z -14.5). */
+const OBS_POS: [number, number, number] = [28, 0, -18.5];
+const OBS_CLEAR: [number, number, number] = [OBS_POS[0], OBS_POS[2], 7]; // no trees on that spot
+
 function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   // portrait phones need the camera further back to keep the 80M tower top in frame
   const k = aspect < 1 ? Math.min(1.9, 0.85 / aspect) : 1;
@@ -63,9 +69,12 @@ function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   if (tc === 'fly') return at(new Vector3(THANKS_POS[0] + 6, 4, THANKS_POS[2]), new Vector3(-12, 6, 24));
   if (tc === 'plane') return at(new Vector3(27, 1, 6.8), new Vector3(-3.5, 3.6, 8.5));
   if (tc === 'wide') return at(new Vector3(18, 0, 2), new Vector3(-6, 22, 34));
-  if (v.kind === 'thanks') return aspect < 1 ? at(new Vector3(THANKS_POS[0], 3, THANKS_POS[2]), new Vector3(-5, 8, 20)) : at(new Vector3(THANKS_POS[0] + 0.6, 2.6, THANKS_POS[2] - 1.5), new Vector3(-4.5, 5, 16));
+  if (v.kind === 'thanks') return aspect < 1 ? at(new Vector3(THANKS_POS[0], 3, THANKS_POS[2]), new Vector3(-7, 8, 19)) : at(new Vector3(THANKS_POS[0] - 4.5, 2.8, THANKS_POS[2] - 1.5), new Vector3(-8.5, 5, 15)); // a little more from the left, so the Observer zone shows beside the sign, not behind it
   // v0.32.0: the two mailboxes beside the HQ (sheet covers the bottom on phones / the right on PC)
   if (v.kind === 'mail') { const sp = MAILBOX_SPOT[v.box]; const m = new Vector3(HQ_POS[0] + sp[0], 0, HQ_POS[2] + sp[2]); return aspect < 1 ? at(m.clone().add(new Vector3(0, -0.6, 0)), new Vector3(v.box === 'report' ? -2 : 2, 2.4, 5.6)) : at(m.clone().add(new Vector3(2.4, 1.3, 0)), new Vector3(v.box === 'report' ? -2.5 : 3.2, 2.4, 9)); }
+  if (v.kind === 'observer') { const [x, , z] = OBS_POS; return aspect < 1 ? at(new Vector3(x, 6.5, z), new Vector3(-2.6, 4.5, 13.5)) : at(new Vector3(x + 1, 5.8, z), new Vector3(-6, 3, 18)); }
+  // the boards face the front of the city, so the tour view floats to the front-right corner instead of looking at their backs
+  if (v.kind === 'lookout') return at(new Vector3(-1, 3, 1), new Vector3(24, 14, 29));
   if (v.kind === 'hq') return aspect < 1 ? at(new Vector3(HQ_POS[0], 9.5, HQ_POS[2]), new Vector3(7, 1, 15)) : at(new Vector3(HQ_POS[0] + 1, 8, HQ_POS[2]), new Vector3(10, 3, 22));
   if (v.kind === 'decor') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], 0, p[2] + 2.6), new Vector3(0, 13.5, 6.5)) : at(new Vector3(p[0], 0, p[2] + 2.2), new Vector3(0, 13, 7)); }
   if (v.kind === 'zone') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], -2.5, p[2]), new Vector3(p[0] * 0.1, 8, 10)) : at(new Vector3(p[0] + 3, 2, p[2]), new Vector3(p[0] * 0.15, 9, 12)); }
@@ -282,7 +291,7 @@ function PlaceTiles({ cells, big, onPick }: { cells: [number, number][]; big: bo
   </mesh>)}</group>;
 }
 
-const District = memo(function District({ dept, s, now, members, onClick, me, night, placing, preview, onPlace, trial, decor, sel }: { dept: DeptId; s: GameState; now: Date; members: User[]; onClick: () => void; me: string; night: boolean; placing: Placing; preview: number; onPlace: (instId: string, gx: number, gz: number) => void; trial?: DecoTrial; decor?: boolean; sel?: string | null }) {
+const District = memo(function District({ dept, s, now, members, onClick, me, night, placing, preview, onPlace, trial, decor, sel, quiet }: { dept: DeptId; s: GameState; now: Date; members: User[]; onClick: () => void; me: string; night: boolean; placing: Placing; preview: number; onPlace: (instId: string, gx: number, gz: number) => void; trial?: DecoTrial; decor?: boolean; sel?: string | null; quiet?: boolean }) {
   const d = deptById(dept); const sc = deptScore(s, dept, now);
   const wig = s.wigActual[dept]; const onTrack = wig == null ? null : d.wig.better === 'lower' ? wig <= d.wig.to + (d.wig.from - d.wig.to) * 0.5 : wig >= d.wig.from + (d.wig.to - d.wig.from) * 0.5;
   const weather = onTrack == null ? '' : onTrack ? ' ☀️' : ' ⛅';
@@ -326,12 +335,12 @@ const District = memo(function District({ dept, s, now, members, onClick, me, ni
         </group>; })()}
       </>}
       {!decor && members.slice(0, ZONE_CAPACITY).map((m, i) => { const [x, z] = standSpot(i); return <Person key={m.id} s={s} u={m} me={me} color={d.color} position={[x, 0.1, z]} />; })}
-      {!decor && <Label tex={name} position={[0, roofTop + 1.1, -1]} height={0.9} />}
+      {!decor && !quiet && <Label tex={name} position={[0, roofTop + 1.1, -1]} height={0.9} />}
       {st >= 8 && <mesh position={[0, 0.13, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[half * 1.414 + 0.5, half * 1.414 + 0.9, 4, 1, Math.PI / 4]} /><meshBasicMaterial color={d.color} transparent opacity={0.85} toneMapped={false} /></mesh>}
       {st >= 10 && st < 16 && <Crown color={d.color} y={roofTop + 3.3} />}
       {st >= 16 && <DiamondCrown color={d.color} y={roofTop + 3.3} />}
       {!decor && <TeamStageV27 st={st} half={half} color={d.color} night={night} roofTop={roofTop} />}
-      {!decor && s.issues.some(i => i.deptId === dept && i.status !== 'resolved') && <IssueMarker y={roofTop + 2.2} />}
+      {!decor && !quiet && s.issues.some(i => i.deptId === dept && i.status !== 'resolved') && <IssueMarker y={roofTop + 2.2} />}
     </group>
   );
 });
@@ -503,7 +512,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
     <Canvas className="scene" onPointerMissed={emptyClick} camera={{ position: [0, 25, 37], fov: 45, far: 400 }} dpr={dpr} gl={{ antialias: true, powerPreference: 'high-performance' }}>
       {/* v0.29.1 perf: drop the render resolution on devices that can't keep up, raise it again when they can */}
       <PerformanceMonitor onDecline={() => setDpr(d => Math.max(MIN_DPR, +(d - 0.25).toFixed(2)))} onIncline={() => setDpr(d => Math.min(Math.min(window.devicePixelRatio || 1, MAX_DPR), +(d + 0.25).toFixed(2)))} flipflops={4} onFallback={() => setDpr(1)} />
-      <World sky={sky} />
+      <World sky={sky} clear={OBS_CLEAR} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.2, 0]} onClick={e => { if (e.delta < 8) emptyClick(); }}><planeGeometry args={[80, 66]} /><meshStandardMaterial color={palette(sky).ground} /></mesh>
       <gridHelper args={[80, 40, sky.isDay ? '#60a5fa' : '#1e3a8a', sky.isDay ? '#4b6a9b' : '#111c44']} position={[0, -0.19, 0]} />
       {/* roads */}
@@ -512,7 +521,7 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
       <ProfitTower profit={s.profitActual} flags={DEPARTMENTS.filter(d => teamStage(preview || teamLevel(s, d.id, mNow).level) >= 4).map(d => d.color)} />
       <Billboard s={s} now={mNow} />
       <ClockTower now={mNow} night={night} position={[-10, 0, -19]} />
-      {DEPARTMENTS.map(d => <District key={d.id} dept={d.id} s={s} now={mNow} members={membersByDept[d.id]} me={me} night={night} placing={placing} preview={preview} onPlace={onPlace} trial={trial} decor={view.kind === 'decor' && view.dept === d.id} sel={sel} onClick={zoneClick[d.id]} />)}
+      {DEPARTMENTS.map(d => <District key={d.id} dept={d.id} s={s} now={mNow} members={membersByDept[d.id]} me={me} night={night} placing={placing} preview={preview} onPlace={onPlace} trial={trial} decor={view.kind === 'decor' && view.dept === d.id} sel={sel} quiet={view.kind === 'observer' || view.kind === 'thanks'} onClick={zoneClick[d.id]} />)}
       <Plaza s={s} now={now} me={me} night={night} shiftUsers={shiftUsers} />
       {(() => { const mgr = s.users.filter(u => u.role === 'manager' && u.status === 'approved'); const on = mgr.filter(u => isOnline(s, u.id, mNow));
         return <ManagerHQ onClick={() => onView({ kind: 'hq' })} position={HQ_POS} online={on.length > 0} night={night} name={on[0]?.gameName ?? 'Manager'}>
@@ -531,6 +540,12 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
           {shiftUsers.slice(0, 12).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color={deptById(u.deptId).color} position={[-3 + (i % 6) * 1.2, 0, 1.6 + Math.floor(i / 6) * 1.1]} scale={0.8} />)}
         </ShiftDepot>
       </group>; })()}
+      {view.kind !== 'lookout' && (() => {
+        const all = s.users.filter(u => u.role === 'observer' && u.status === 'approved'); const here = all.filter(u => !s.inMeeting.includes(u.id));
+        const on = here.filter(u => isOnline(s, u.id, mNow)).slice(0, 8), off = here.filter(u => !on.includes(u)).slice(0, 12);
+        const who = (list: User[], spot: (i: number) => [number, number, number]) => list.map((u, i) => <Person key={u.id} s={s} u={u} me={me} color="#14b8a6" position={spot(i)} />);
+        return <ObserverZone position={OBS_POS} night={night} online={on.length} total={all.length} onClick={() => onView({ kind: 'observer' })}
+          up={who(on, i => deckSpot(i, on.length))} down={who(off, i => groundSpot(i, off.length))} />; })()}
       <ThankYouGarden position={THANKS_POS} night={night} demoFlight={new URLSearchParams(location.search).has('tyfly')} list={farewells} onClick={() => onView({ kind: 'thanks' })} />
       {hunt && <HiddenPallet position={hunt.pos} onFind={onFind} />}
       <Festive festival={festivalOf(now)} plaza={PLAZA} onSanta={onSanta} />
