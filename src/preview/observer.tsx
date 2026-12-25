@@ -19,7 +19,7 @@ OBS.forEach(([id, name, body, hair], i) => {
   act({ type: 'register', user: { id, username: id, passHash: 'x', firstName: 'ผู้สังเกตการณ์', lastName: String(i + 1), gameName: name, deptId: 'solution', role: 'observer', avatar: { body, hair, skin: ['#f2c9a1', '#e8b996', '#c98f63'][i % 3], hairColor: i % 4, eyes: i % 3, mouth: i % 3, face: i % 2 ? undefined : 'glasses' } } } as Action);
   act({ type: 'approveUser', by: 'dew', userId: id });
 });
-s = { ...s, teamLv: { asset: 51, solution: 42, admin: 39, inventory: 36 }, seen: { ...(s.seen ?? {}), ...Object.fromEntries(['o1', 'o2', 'o3', 'dew', 'nok', 'fah'].map(id => [id, new Date(Date.now() + 86400000).toISOString()])) } };
+s = { ...s, teamLv: q.has('max') ? { asset: 80, solution: 80, admin: 80, inventory: 80 } : { asset: 51, solution: 42, admin: 39, inventory: 36 }, seen: { ...(s.seen ?? {}), ...Object.fromEntries(['o1', 'o2', 'o3', 'dew', 'nok', 'fah'].map(id => [id, new Date(Date.now() + 86400000).toISOString()])) } };
 const subs = new Set<() => void>();
 const store: DataStore = { mode: 'local', ready: true, getState: () => s, dispatch: (a: Action) => { if (a.type === 'seen') return undefined; const r = applyAction(s, a); if (r.error) return r.error; s = r.state; subs.forEach(f => f()); return undefined; }, subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; }, reset: () => {} } as any;
 

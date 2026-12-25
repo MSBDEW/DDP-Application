@@ -27,8 +27,9 @@ function Sway({ children, i }: { children: React.ReactNode; i: number }) {
   return <group ref={g}>{children}</group>;
 }
 
-export function CityTrees({ sky, spots }: { sky: SkyState; spots?: T[] }) {
-  const all = useTreeSpots(); const pts = spots ?? all;
+/** `clear` = [x, z, radius]: no trees there (a building stands on that spot). */
+export function CityTrees({ sky, spots, clear }: { sky: SkyState; spots?: T[]; clear?: [number, number, number] }) {
+  const all = useTreeSpots(); const pts = (spots ?? all).filter(p => !clear || Math.hypot(p.x - clear[0], p.z - clear[1]) > clear[2]);
   const cold = sky.season === 'cold', hot = sky.season === 'hot';
   const pine = cold ? '#2f6b4f' : '#166534', broad = hot ? '#65a30d' : cold ? '#4d8a5a' : '#16a34a', broad2 = hot ? '#84cc16' : '#22c55e';
   const flowers = ['#facc15', '#f472b6'];

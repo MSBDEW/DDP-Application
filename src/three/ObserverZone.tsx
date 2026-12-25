@@ -5,7 +5,7 @@ import { FONT, makeTexture, textTexture } from './labels';
 import { ZoneLamps } from './Lights';
 import type { ObsVariant } from '../ui/observerProposal';
 
-/** PROPOSAL (Dew 2026-12-25): Observer zone in front of the Asset zone, mirroring the HAVI warehouse on the other side.
+/** PROPOSAL (Dew 2026-12-25): Observer zone behind the Thank-you Station.
  *  A = tethered observation balloon, B = guest house with a roof deck. Emissive only, no real lights (v0.29.2 rule).
  *  Observers who are online stand up on the deck; the others stand on the ground in front. */
 const TEAL = '#14b8a6', CREAM = '#fef3c7', NAVY = '#0f2a4a', GOLD = '#fbbf24';
