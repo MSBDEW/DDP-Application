@@ -1,5 +1,4 @@
 import { sfx } from '../audio/sound';
-import { useObsVariant } from './observerProposal';
 import { bkkDateKey } from '../game/time';
 import { session } from '../data/safeStorage';
 import { lazy, Suspense, useEffect, useState , useRef} from 'react';
@@ -127,7 +126,6 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
   const openAvatar = () => { setDraftAv(user.avatar); setSheet('avatar'); };
   const openLms = () => { if (user.lmSetBy) return show('🔒 หัวหน้าแผนกกำหนด LM ให้คุณแล้ว ถ้าอยากเปลี่ยนให้คุยกับหัวหน้า'); setDraftLms(user.activeLmIds); setSheet('lms'); };
 
-  const obsV = useObsVariant(); // proposal 2026-12-25
   const isMgr = user.role === 'manager'; const isObs = user.role === 'observer';
   // reward sound whenever my coins go up (LM, quiz, special, award…)
   const myCoins = coinsOf(s, user.id); const lastCoins = useRef(myCoins);
@@ -191,8 +189,8 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
           return <button className="banner warn" onClick={openLms}>👔 หัวหน้าแผนกกำหนดให้เลือก LM อย่างน้อย {minNeed} ข้อ → แตะเพื่อเลือกเพิ่ม</button>;
         const unread = unreadNews(s, user.id, now);
         if (unread.length)
-          return <button className="banner news-banner" onClick={() => setSheet('news')}>📡 ประกาศยังไม่ได้อ่าน {unread.length} เรื่อง: {unread[0].title}{unread.length > 1 ? ' …' : ''} → แตะเพื่ออ่าน {isObs && obsV ? '' : `(ครบ +${REWARD.readAllNews}🪙)`}</button>;
-        if (sp && sp.done[user.id] == null && !(isObs && obsV))
+          return <button className="banner news-banner" onClick={() => setSheet('news')}>📡 ประกาศยังไม่ได้อ่าน {unread.length} เรื่อง: {unread[0].title}{unread.length > 1 ? ' …' : ''} → แตะเพื่ออ่าน {isObs ? '' : `(ครบ +${REWARD.readAllNews}🪙)`}</button>;
+        if (sp && sp.done[user.id] == null && !isObs)
           return <button className="banner special" onClick={() => setSheet('special')}>🎯 กิจกรรมพิเศษเดือนนี้: {sp.kind === 'hunt' ? 'หาตัวละครลับในเมือง 🔍' : 'ตอบคำถาม DDP 5 ข้อ ❓'} รับ 🪙{sp.coins} 🧱{sp.bricks}</button>;
         return null;
       })()}
@@ -222,8 +220,8 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
           )}
           <nav className="dock">
             <button className={view.kind === 'city' ? 'on' : ''} onClick={() => { onView({ kind: 'city' }); setSheet(null); }}>🏙️<span>เมือง</span></button>
-            {isObs && obsV && <button className={view.kind === 'observer' || view.kind === 'lookout' ? 'on' : ''} onClick={() => { onView({ kind: 'observer' }); setSheet(null); }}>{obsV === 'balloon' ? '🎈' : '🏡'}<span>โซนฉัน</span></button>}
-            {isObs && obsV && <button className={sheet === 'news' ? 'on' : ''} onClick={() => setSheet('news')}>📡<span>ประกาศ</span></button>}
+            {isObs && <button className={view.kind === 'observer' || view.kind === 'lookout' ? 'on' : ''} onClick={() => { onView({ kind: 'observer' }); setSheet(null); }}>🎈<span>โซนฉัน</span></button>}
+            {isObs && <button className={sheet === 'news' ? 'on' : ''} onClick={() => setSheet('news')}>📡<span>ประกาศ</span></button>}
             {isObs ? <button onClick={() => { setBoard(true); setSheet(null); }}>📊<span>บอร์ด</span></button>
               : <button className={view.kind === 'zone' ? 'on' : ''} onClick={() => { onView({ kind: 'zone', dept: user.deptId }); setSheet('zone'); }}>🏗️<span>โซนทีม</span></button>}
             <button className={s.meeting.open || canHost(s, user.id) ? '' : 'locked'} onClick={() => { const e = store.dispatch({ type: 'joinMeeting', userId: user.id, at: nowIso() }); if (e) { show(e); return; } sfx('join'); onView({ kind: 'meeting' }); setSheet(null); }}>{s.meeting.open ? '🎤' : canHost(s, user.id) ? '🎤' : '🔒'}<span>{s.meeting.open ? 'ประชุม 🟢' : 'ประชุม'}</span></button>
@@ -237,14 +235,14 @@ export function Hud({ user, view, onView, onLogout }: { user: User; view: View; 
       )}
 
       {view.kind === 'hq' && sheet === null && <div className="zone-pills mail-pills">
-        <button className="mail-letter" onClick={() => onView({ kind: 'mail', box: 'letter' })}>{isObs && obsV ? '🔒' : '💬'} กล่องรับความคิดเห็น (ไม่ระบุชื่อ){mailCounts.letter > 0 && <b className="badge">{mailCounts.letter}</b>}</button>
-        <button className="mail-report" onClick={() => onView({ kind: 'mail', box: 'report' })}>💡 ข้อเสนอแนะปรับปรุงกิจกรรม {isObs && obsV ? '' : '(มีรางวัล)'}{mailCounts.report > 0 && <b className="badge">{mailCounts.report}</b>}</button></div>}
+        <button className="mail-letter" onClick={() => onView({ kind: 'mail', box: 'letter' })}>{isObs ? '🔒' : '💬'} กล่องรับความคิดเห็น (ไม่ระบุชื่อ){mailCounts.letter > 0 && <b className="badge">{mailCounts.letter}</b>}</button>
+        <button className="mail-report" onClick={() => onView({ kind: 'mail', box: 'report' })}>💡 ข้อเสนอแนะปรับปรุงกิจกรรม {isObs ? '' : '(มีรางวัล)'}{mailCounts.report > 0 && <b className="badge">{mailCounts.report}</b>}</button></div>}
       {(view.kind === 'observer' || view.kind === 'lookout') && sheet === null && <div className="zone-pills mail-pills">
-        {view.kind === 'observer' ? <button className="hq-btn" onClick={() => onView({ kind: 'lookout' })}>🔭 {obsV === 'house' ? 'ชมเมืองมุมสูง' : 'ขึ้นบอลลูนชมเมือง'}</button> : <button className="hq-btn" onClick={() => onView({ kind: 'observer' })}>↩️ กลับโซน Observer</button>}</div>}
+        {view.kind === 'observer' ? <button className="hq-btn" onClick={() => onView({ kind: 'lookout' })}>🔭 ขึ้นบอลลูนชมเมือง</button> : <button className="hq-btn" onClick={() => onView({ kind: 'observer' })}>↩️ กลับโซน Observer</button>}</div>}
       {view.kind === 'mail' && <MailboxPanel user={user} box={view.box} onBox={b => onView({ kind: 'mail', box: b })} onClose={() => onView({ kind: 'hq' })} toast={show} />}
       {view.kind === 'zone' && sheet === 'zone' && <ZonePanel user={user} dept={view.dept} onClose={() => setSheet(null)} onSwitch={d => onView({ kind: 'zone', dept: d })} onDecor={() => { onView({ kind: 'decor', dept: view.dept }); setSheet(null); }} onHead={() => { setHeadDept(view.dept); setSheet('head'); }} onDuel={openDuel} toast={show} />}
       {view.kind === 'city' && sheet === null && (
-        <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button><button className="hq-btn" onClick={() => { onView({ kind: 'hq' }); setSheet(null); }}>👑 HQ</button><button className="ty-btn" onClick={() => { onView({ kind: 'thanks' }); setSheet(null); }}>✈️ Thank-you</button>{obsV && <button className="hq-btn" onClick={() => { onView({ kind: 'observer' }); setSheet(null); }}>{obsV === 'balloon' ? '🎈' : '🏡'} Observer</button>}{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
+        <div className="zone-pills"><button className="board-btn" onClick={() => setBoard(true)}>📊 บอร์ด</button><button className="hq-btn" onClick={() => { onView({ kind: 'hq' }); setSheet(null); }}>👑 HQ</button><button className="ty-btn" onClick={() => { onView({ kind: 'thanks' }); setSheet(null); }}>✈️ Thank-you</button><button className="hq-btn" onClick={() => { onView({ kind: 'observer' }); setSheet(null); }}>🎈 Observer</button>{DEPARTMENTS.map(d => <button key={d.id} style={{ borderColor: d.color }} onClick={() => { onView({ kind: 'zone', dept: d.id }); setSheet('zone'); }}>{d.nameTh}</button>)}</div>
       )}
       {sheet === 'avatar' && (
         <aside className="sheet tall">

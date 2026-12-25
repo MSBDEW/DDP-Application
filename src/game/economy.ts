@@ -358,7 +358,7 @@ export function lmShare(u: User, dayKey = '9999-12-31') {
 
 // ---------- reducer ----------
 /** Observers (executives / DDP team) watch and join meetings but never log LMs, spend team bricks or count toward a department. */
-const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue', 'setHand', 'buyShield', 'duel', 'answerDuelQuiz']);
+const OBSERVER_BLOCKED = new Set<Action['type']>(['donate', 'teamLevelUp', 'setActiveLms', 'logLm', 'buyDecoration', 'placeDecoration', 'storeDecoration', 'sellDecoration', 'logCases', 'buyFireworks', 'nudge', 'claimSanta', 'completeSpecial', 'commit', 'reportIssue', 'setHand', 'buyShield', 'duel', 'answerDuelQuiz', 'buyCosmetic', 'sellCosmetic', 'setPet']);
 /** v0.22: Sunday is a rest day — no LMs and no daily-mission rewards (weekly totals are spread over Mon–Sat). */
 export const REST_MSG = 'วันอาทิตย์เป็นวันพัก 😴 ไม่ต้องทำ LM หรือภารกิจ พรุ่งนี้ค่อยลุยกันใหม่';
 const REST_BLOCKED = new Set<Action['type']>(['logLm', 'readBoard', 'answerQuiz', 'nudge', 'logCases', 'duel']);
@@ -372,7 +372,7 @@ export const isOnline = (s: GameState, userId: string, now: Date) => { const t =
 export const isObserver = (s: GameState, id?: string) => !!id && userById(s, id)?.role === 'observer';
 export function applyAction(s: GameState, a: Action): { state: GameState; error?: string } {
   setLmRegistry(s.lmCustom);
-  if (OBSERVER_BLOCKED.has(a.type) && isObserver(s, actorOf(a))) return { state: s, error: 'ผู้สังเกตการณ์ดูได้อย่างเดียว ไม่ต้องทำ LM หรือใช้อิฐทีม' };
+  if (OBSERVER_BLOCKED.has(a.type) && isObserver(s, actorOf(a))) return { state: s, error: 'ผู้สังเกตการณ์ดูได้อย่างเดียว ไม่ต้องทำ LM และไม่ใช้เหรียญหรืออิฐ' };
   if (REST_BLOCKED.has(a.type) && (a as any).at && isRestDay(new Date((a as any).at))) return { state: s, error: REST_MSG };
   if (!RESIGNED_OK.has(a.type) && userById(s, actorOf(a) ?? '')?.status === 'resigned') return { state: s, error: CLOSED_MSG };
   const r = applyActionInner(s, a);
@@ -578,6 +578,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (!isManager(s, a.by)) return fail('เฉพาะ Manager');
       const q = s.quests.find(x => x.id === a.questId); const u = userById(s, a.userId);
       if (!q || !u || q.completedBy.includes(u.id)) return fail('ให้รางวัลไปแล้ว');
+      if (u.role === 'observer') return fail('ผู้สังเกตการณ์ไม่รับเหรียญหรืออิฐ');
       return ok({ quests: s.quests.map(x => (x.id === q.id ? { ...x, completedBy: [...x.completedBy, u.id] } : x)),
         ledger: [...s.ledger, { userId: u.id, deptId: u.deptId, coins: q.rewardCoins, bricks: q.rewardBricks, reason: `Quest: ${q.titleTh}`, at: a.at }],
         // award ceremony on the plaza stage: recipient steps up beside the Manager + golden fireworks
@@ -1013,7 +1014,7 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
       if (!a.ann.title.trim()) return fail('ใส่หัวข้อประกาศก่อน');
       const ledger = [...s.ledger];
       for (const w of a.ann.winners) {
-        if (w.kind === 'user') { const u = userById(s, w.id); if (u) ledger.push({ userId: u.id, deptId: u.deptId, coins: w.coins, bricks: w.bricks, reason: `รางวัลประจำเดือน ${a.ann.month}`, at: a.ann.at }); }
+        if (w.kind === 'user') { const u = userById(s, w.id); if (u && u.role !== 'observer') ledger.push({ userId: u.id, deptId: u.deptId, coins: w.coins, bricks: w.bricks, reason: `รางวัลประจำเดือน ${a.ann.month}`, at: a.ann.at }); }
         else { const members = s.users.filter(u => u.deptId === w.id && u.status === 'approved' && u.role === 'player');
           members.forEach((u, i) => ledger.push({ userId: u.id, deptId: u.deptId, coins: w.coins, bricks: i === 0 ? w.bricks : 0, reason: `ทีมยอดเยี่ยมประจำเดือน ${a.ann.month}`, at: a.ann.at })); }
       }
@@ -1118,6 +1119,8 @@ function applyActionInner(s: GameState, a: Action): { state: GameState; error?: 
         if (!note) return fail('ใส่เหตุผลที่ไม่รับก่อนนะ');
         return ok({ reports: (s.reports ?? []).map(x => x.id === r.id ? { ...x, status: 'rejected' as const, note, decidedAt: a.at } : x) });
       }
+      if (isObserver(s, r.userId)) // v0.33 (Dew 2026-12-25): an observer's suggestion gets thanks and a status, never coins
+        return ok({ reports: (s.reports ?? []).map(x => x.id === r.id ? { ...x, status: 'accepted' as const, note, decidedAt: a.at } : x) });
       const tier = a.tier && REWARD_TIERS[a.tier] ? a.tier : undefined; if (!tier) return fail('เลือกระดับรางวัลก่อนนะ');
       const coins = REWARD_TIERS[tier].coins; const u = userById(s, r.userId);
       const ledger = u ? [...s.ledger, { userId: u.id, deptId: u.deptId, coins, bricks: 0, fb: true, reason: `📮 รางวัลแจ้ง${r.kind === 'bug' ? ' Bug' : 'ข้อเสนอแนะ'}: ${r.title}`, at: a.at }] : s.ledger;
