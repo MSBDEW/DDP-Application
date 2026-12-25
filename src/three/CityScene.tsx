@@ -14,6 +14,8 @@ import { Decoration } from './Decorations';
 import { Festive } from './Festive';
 import { palette, World } from './World';
 import { ManagerHQ } from './ManagerHQ';
+import { deckSpot, groundSpot, ObserverZone } from './ObserverZone';
+import { getObsVariant, useObsVariant } from '../ui/observerProposal';
 import { MAILBOX_SPOT, Mailboxes } from './Mailboxes';
 import { useMailCounts } from '../ui/MailboxPanel';
 import { useSky, usePlacing, useLevelPreview, stopPlacing, Placing, selectDeco, useDecoSel, useDecoTrial, setDecoTrial, DecoTrial } from '../ui/hooks';
@@ -54,6 +56,11 @@ const TY_DEMO: Farewell[] = [
   { id: 'f3', name: 'ปิยะ รักงาน', gameName: 'Piya', deptId: 'inventory', from: 'ธ.ค. 69', to: 'พ.ค. 70' },
 ];
 
+/** Proposal: z of the Observer zone, moves outward with the Asset zone like the HAVI warehouse does with Inventory. */
+const OBS_Z = { now: 23.5 };
+/** The balloon stands further left so that it never hides the Asset zone in the city view. */
+const obsX = () => (getObsVariant() === 'balloon' ? -20 : DISTRICT_POS.asset[0]);
+
 function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   // portrait phones need the camera further back to keep the 80M tower top in frame
   const k = aspect < 1 ? Math.min(1.9, 0.85 / aspect) : 1;
@@ -66,6 +73,9 @@ function cameraFor(v: View, aspect: number): { pos: Vector3; target: Vector3 } {
   if (v.kind === 'thanks') return aspect < 1 ? at(new Vector3(THANKS_POS[0], 3, THANKS_POS[2]), new Vector3(-5, 8, 20)) : at(new Vector3(THANKS_POS[0] + 0.6, 2.6, THANKS_POS[2] - 1.5), new Vector3(-4.5, 5, 16));
   // v0.32.0: the two mailboxes beside the HQ (sheet covers the bottom on phones / the right on PC)
   if (v.kind === 'mail') { const sp = MAILBOX_SPOT[v.box]; const m = new Vector3(HQ_POS[0] + sp[0], 0, HQ_POS[2] + sp[2]); return aspect < 1 ? at(m.clone().add(new Vector3(0, -0.6, 0)), new Vector3(v.box === 'report' ? -2 : 2, 2.4, 5.6)) : at(m.clone().add(new Vector3(2.4, 1.3, 0)), new Vector3(v.box === 'report' ? -2.5 : 3.2, 2.4, 9)); }
+  // proposal: Observer zone (outside view) and the view of the city from its deck
+  if (v.kind === 'observer') { const z = OBS_Z.now; const b = getObsVariant() === 'balloon'; return aspect < 1 ? at(new Vector3(obsX(), b ? 4.6 : 1.6, z), new Vector3(1.5, b ? 3.5 : 5, b ? 13.5 : 9.5)) : at(new Vector3(obsX() + (b ? 1.5 : 1), b ? 6 : 2.6, z), new Vector3(3, b ? 3 : 5, b ? 19 : 14)); }
+  if (v.kind === 'lookout') { const h = getObsVariant() === 'balloon' ? 16 : 11; return { pos: new Vector3(obsX() * k, h * (0.5 + k / 2), OBS_Z.now * k + 3), target: new Vector3(-1, 3, 1) }; }
   if (v.kind === 'hq') return aspect < 1 ? at(new Vector3(HQ_POS[0], 9.5, HQ_POS[2]), new Vector3(7, 1, 15)) : at(new Vector3(HQ_POS[0] + 1, 8, HQ_POS[2]), new Vector3(10, 3, 22));
   if (v.kind === 'decor') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], 0, p[2] + 2.6), new Vector3(0, 13.5, 6.5)) : at(new Vector3(p[0], 0, p[2] + 2.2), new Vector3(0, 13, 7)); }
   if (v.kind === 'zone') { const p = DISTRICT_POS[v.dept]; return aspect < 1 ? at(new Vector3(p[0], -2.5, p[2]), new Vector3(p[0] * 0.1, 8, 10)) : at(new Vector3(p[0] + 3, 2, p[2]), new Vector3(p[0] * 0.15, 9, 12)); }
@@ -476,6 +486,7 @@ const emptyClick = () => window.dispatchEvent(new Event('ddp:empty-click'));
 export default function CityScene({ view, onView, me }: { view: View; onView: (v: View) => void; me: string }) {
   const s = useGame(); const now = useNow(1000); const sky = useSky(now);
   // v0.29.1 perf: the city itself (zones, HQ, billboard, clock) only needs minute precision; only the plaza effects follow the 1 s tick
+  const obsVariant = useObsVariant();
   const minute = Math.floor(now.getTime() / 60000); const mNow = useMemo(() => now, [minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, MAX_DPR)); const store = useStore(); const placing = usePlacing(); const preview = useLevelPreview(); const sel = useDecoSel(); const trial = useDecoTrial();
   const night = !sky.isDay; const mailCounts = useMailCounts(me);
@@ -531,6 +542,12 @@ export default function CityScene({ view, onView, me }: { view: View; onView: (v
           {shiftUsers.slice(0, 12).map((u, i) => <Person key={u.id} s={s} u={u} me={me} color={deptById(u.deptId).color} position={[-3 + (i % 6) * 1.2, 0, 1.6 + Math.floor(i / 6) * 1.1]} scale={0.8} />)}
         </ShiftDepot>
       </group>; })()}
+      {obsVariant && view.kind !== 'lookout' && (() => { const ast = teamStage(preview || teamLevel(s, 'asset', mNow).level); const z = districtPos('asset', ast)[2] + zoneHalf(ast) + 8; OBS_Z.now = z;
+        const all = s.users.filter(u => u.role === 'observer' && u.status === 'approved'); const here = all.filter(u => !s.inMeeting.includes(u.id));
+        const on = here.filter(u => isOnline(s, u.id, mNow)).slice(0, 8), off = here.filter(u => !on.includes(u)).slice(0, 12);
+        const who = (list: User[], spot: (i: number) => [number, number, number]) => list.map((u, i) => <Person key={u.id} s={s} u={u} me={me} color="#14b8a6" position={spot(i)} />);
+        return <ObserverZone variant={obsVariant} position={[obsX(), 0, z]} night={night} online={on.length} total={all.length} onClick={() => onView({ kind: 'observer' })}
+          up={who(on, i => deckSpot(obsVariant, i, on.length))} down={who(off, i => groundSpot(i, off.length))} />; })()}
       <ThankYouGarden position={THANKS_POS} night={night} demoFlight={new URLSearchParams(location.search).has('tyfly')} list={farewells} onClick={() => onView({ kind: 'thanks' })} />
       {hunt && <HiddenPallet position={hunt.pos} onFind={onFind} />}
       <Festive festival={festivalOf(now)} plaza={PLAZA} onSanta={onSanta} />

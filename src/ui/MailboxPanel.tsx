@@ -4,6 +4,7 @@ import { FEEDBACK, KIND_TH, Letter, managerInbox, Report, ReportKind, reportUpda
 import type { Box } from '../three/Mailboxes';
 import { local } from '../data/safeStorage';
 import { sfx } from '../audio/sound';
+import { useObsVariant } from './observerProposal';
 import { nowIso, uid, useGame, useStore } from './hooks';
 
 /** v0.32.0 (Dew 2026-12-20): the two mailboxes at the Manager HQ. */
@@ -25,15 +26,16 @@ function markSeen(userId: string, reports: Report[] | undefined) {
 }
 
 export function MailboxPanel({ user, box, onBox, onClose, toast }: { user: User; box: Box; onBox: (b: Box) => void; onClose: () => void; toast: (t: string, g?: boolean) => void }) {
-  const counts = useMailCounts(user.id);
+  const counts = useMailCounts(user.id); const obs = !!useObsVariant() && user.role === 'observer'; // proposal 2026-12-25
   return (
     <aside className="sheet tall mailbox">
       <div className="sheet-head"><h3>📮 กล่องข้อความ Manager HQ</h3><button className="x" onClick={onClose}>✕</button></div>
       <div className="mb-switch">
-        <button className={'letter ' + (box === 'letter' ? 'on' : '')} onClick={() => onBox('letter')}>💬 กล่องรับความคิดเห็น<small>ไม่ระบุชื่อ · ถึง Manager</small>{counts.letter > 0 && <b className="badge">{counts.letter}</b>}</button>
-        <button className={'report ' + (box === 'report' ? 'on' : '')} onClick={() => onBox('report')}>💡 ข้อเสนอแนะปรับปรุงกิจกรรม<small>ระบุชื่อ · มีรางวัล</small>{counts.report > 0 && <b className="badge">{counts.report}</b>}</button>
+        <button className={'letter ' + (box === 'letter' ? 'on' : '')} onClick={() => onBox('letter')}>💬 กล่องรับความคิดเห็น<small>{obs ? '🔒 เฉพาะพนักงาน' : 'ไม่ระบุชื่อ · ถึง Manager'}</small>{counts.letter > 0 && <b className="badge">{counts.letter}</b>}</button>
+        <button className={'report ' + (box === 'report' ? 'on' : '')} onClick={() => onBox('report')}>💡 ข้อเสนอแนะปรับปรุงกิจกรรม<small>{obs ? 'ระบุชื่อ · Observer ส่งได้' : 'ระบุชื่อ · มีรางวัล'}</small>{counts.report > 0 && <b className="badge">{counts.report}</b>}</button>
       </div>
-      {box === 'letter' ? (user.role === 'manager' ? <LetterInbox user={user} toast={toast} /> : <LetterForm toast={toast} />)
+      {box === 'letter' && obs ? <div className="mb-sent"><div className="env">🔒</div><b>กล่องนี้สำหรับพนักงานในแผนก</b><p className="muted">ผู้สังเกตการณ์ส่งความคิดเห็นแบบไม่ระบุชื่อไม่ได้ แต่ส่งข้อเสนอแนะเกี่ยวกับเกมแบบระบุชื่อได้</p><button className="primary" onClick={() => onBox('report')}>💡 ไปกล่องข้อเสนอแนะ</button></div>
+        : box === 'letter' ? (user.role === 'manager' ? <LetterInbox user={user} toast={toast} /> : <LetterForm toast={toast} />)
         : <ReportBox user={user} toast={toast} />}
     </aside>
   );
@@ -133,6 +135,7 @@ function ReportBox({ user, toast }: { user: User; toast: (t: string, g?: boolean
 }
 
 function ReportForm({ user, toast, onSent }: { user: User; toast: (t: string, g?: boolean) => void; onSent: () => void }) {
+  const obs = !!useObsVariant() && user.role === 'observer';
   const store = useStore(); const [kind, setKind] = useState<ReportKind>('bug'); const [title, setTitle] = useState(''); const [detail, setDetail] = useState('');
   const send = () => {
     const e = store.dispatch({ type: 'sendReport', id: uid(), userId: user.id, kind, title, detail, at: nowIso() }); if (e) return toast(e);
@@ -142,9 +145,9 @@ function ReportForm({ user, toast, onSent }: { user: User; toast: (t: string, g?
     <div className="kind-pick">{(['bug', 'idea'] as ReportKind[]).map(k => <button key={k} className={kind === k ? 'on ' + k : k} onClick={() => setKind(k)}>{KIND_TH[k]}</button>)}</div>
     <label>หัวเรื่อง<input value={title} maxLength={FEEDBACK.titleMax} placeholder={kind === 'bug' ? 'เช่น กดปุ่มทำแล้วแต่เหรียญไม่ขึ้น' : 'เช่น อยากให้มีโหมดมืดในบอร์ด'} onChange={e => setTitle(e.target.value)} /></label>
     <label>รายละเอียด<textarea rows={5} value={detail} maxLength={FEEDBACK.detailMax} placeholder={kind === 'bug' ? 'เกิดตอนไหน ทำอะไรก่อนเกิด ใช้มือถือหรือคอม' : 'อธิบายไอเดีย และช่วยให้เกมดีขึ้นอย่างไร'} onChange={e => setDetail(e.target.value)} /></label>
-    <div className="reward-box"><b>🎁 รางวัลเมื่อ Manager รับเรื่อง</b>
+    {obs ? <div className="reward-box"><b>🙏 ทุกข้อเสนอแนะมีค่า</b><small className="muted">เมื่อ Manager รับเรื่อง คุณจะได้รับแจ้งผลและคำขอบคุณ (ผู้สังเกตการณ์ไม่ได้รับเหรียญ)</small></div> : <div className="reward-box"><b>🎁 รางวัลเมื่อ Manager รับเรื่อง</b>
       <ul>{(Object.keys(REWARD_TIERS) as RewardTier[]).map(t => <li key={t}><span>{REWARD_TIERS[t].th}</span><b>+{REWARD_TIERS[t].coins}🪙</b></li>)}</ul>
-      <small className="muted">เหรียญเข้ากระเป๋าส่วนตัว ไม่มีผลกับอันดับ LM หรือคะแนนทีม</small></div>
+      <small className="muted">เหรียญเข้ากระเป๋าส่วนตัว ไม่มีผลกับอันดับ LM หรือคะแนนทีม</small></div>}
     <button className="primary big" disabled={!title.trim() || !detail.trim()} onClick={send}>📨 ส่งให้ Manager</button>
   </div>;
 }

@@ -34,7 +34,7 @@ export function NewsCenter({ user, onClose, onSpecial, toast }: { user: User; on
       <div className="news-scan" />
       <header>
         <div><small className="news-code">HAVI://DDP-CITY/COMMAND-BOARD</small><h2>📡 ศูนย์ประกาศ</h2></div>
-        <div className="news-status">{left ? <b className="blink">❗ ยังไม่ได้อ่าน {left}/{items.length}</b> : <b className="ok">✔ อ่านครบวันนี้</b>}<small>อ่านครบทุกวัน +{REWARD.readAllNews}🪙</small></div>
+        <div className="news-status">{left ? <b className="blink">❗ ยังไม่ได้อ่าน {left}/{items.length}</b> : <b className="ok">✔ อ่านครบวันนี้</b>}{user.role !== 'observer' && <small>อ่านครบทุกวัน +{REWARD.readAllNews}🪙</small>}</div>
         <button className="x" onClick={onClose} aria-label="ปิด">✕</button>
       </header>
       <div className="news-tabs"><button className={tab === 'now' ? 'on' : ''} onClick={() => setTab('now')}>📡 ประกาศปัจจุบัน ({items.length})</button><button className={tab === 'old' ? 'on' : ''} onClick={() => setTab('old')}>🗄️ ประกาศเก่า ({old.length})</button></div>

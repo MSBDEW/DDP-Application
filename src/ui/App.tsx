@@ -13,7 +13,7 @@ import { Hud } from './Hud';
 import type { DeptId } from '../game/catalog';
 
 const CityScene = lazy(() => import('../three/CityScene'));
-export type View = { kind: 'city' } | { kind: 'zone'; dept: DeptId } | { kind: 'decor'; dept: DeptId } | { kind: 'meeting' } | { kind: 'hq' } | { kind: 'thanks' } | { kind: 'mail'; box: 'letter' | 'report' };
+export type View = { kind: 'city' } | { kind: 'zone'; dept: DeptId } | { kind: 'decor'; dept: DeptId } | { kind: 'meeting' } | { kind: 'hq' } | { kind: 'thanks' } | { kind: 'observer' } | { kind: 'lookout' } | { kind: 'mail'; box: 'letter' | 'report' };
 const SESSION = 'ddpcity.session';
 
 /** In the published artifact every device shares one database; elsewhere (local preview/tests) data stays in this browser. */
